@@ -9,6 +9,7 @@ from .config import (
     load_game_types, save_game_types,
     load_config, save_config,
     load_raw_videos, load_segments, save_segments,
+    load_global_tags, save_global_tags,
 )
 from ..publish.bilibili import Credential, upload_video_sync
 
@@ -209,13 +210,13 @@ async function renderRawVideos(){
             <td>${badge(v.status,v.status)}</td>
             <td>
               ${v.status==='pending'?
-                `<button class="btn btn-success btn-sm" onclick="processVideo('${v.id}')">✂️ 剪辑</button>
-                 <button class="btn btn-primary btn-sm" onclick="showBindGame('${v.id}','${(v.game_type||'').replace(/'/g,"\\'")}')">🎮 绑定游戏</button>`
+                `<button class="btn btn-success btn-sm" onclick="processVideo('${v.id}')">✂️ 剪辑</button>`
               :v.status==='processing'?
                 `<button class="btn btn-primary btn-sm" onclick="showLog('${v.id}')">📋 查看日志</button>`
               :v.status==='done'?
                 `<span class="text-muted">已完成</span> <button class="btn btn-sm" style="background:#eee" onclick="showLog('${v.id}')">📋 日志</button>`
               :''}
+              <button class="btn btn-primary btn-sm" onclick="showBindGame('${v.id}','${(v.game_type||'').replace(/'/g,"\\'")}')">🎮 绑定游戏</button>
             </td>
           </tr>`).join('')}
         </tbody>
@@ -432,6 +433,7 @@ async function deleteGame(name){
 // ── Settings ──
 async function renderSettings(){
   const cfg=await api('GET','/api/config');
+  const globalTags=await api('GET','/api/global-tags');
   render(`
     <div class="page-title">设置</div>
     <div class="card">
@@ -458,6 +460,13 @@ async function renderSettings(){
       <button class="btn btn-primary" onclick="saveSettings()">保存设置</button>
       <div id="settingsResult" class="mt-12"></div>
     </div>
+    <div class="card">
+      <h2>全局默认标签</h2>
+      <p class="text-muted" style="margin-bottom:8px">所有视频发布时自动附加这些标签</p>
+      <div class="field"><label>标签（英文逗号分隔）</label><input id="globalTags" value="${(globalTags||[]).join(',')}"></div>
+      <button class="btn btn-primary" onclick="saveGlobalTags()">保存全局标签</button>
+      <div id="globalTagsResult" class="mt-12"></div>
+    </div>
   `);
 }
 
@@ -478,6 +487,12 @@ async function saveSettings(){
   };
   const r=await api('POST','/api/config',body);
   document.getElementById('settingsResult').innerHTML=r.ok?`<div class="msg msg-success">设置已保存</div>`:`<div class="msg msg-error">保存失败</div>`;
+}
+
+async function saveGlobalTags(){
+  const tags=document.getElementById('globalTags').value.split(',').map(s=>s.trim()).filter(Boolean);
+  const r=await api('POST','/api/global-tags',{tags});
+  document.getElementById('globalTagsResult').innerHTML=r.ok?`<div class="msg msg-success">全局标签已保存</div>`:`<div class="msg msg-error">保存失败</div>`;
 }
 
 // ── Video Player ──
@@ -1028,6 +1043,19 @@ def api_config():
     cfg.trim_defaults.low_motion_noise = float(td.get("low_motion_noise", cfg.trim_defaults.low_motion_noise))
     cfg.trim_defaults.ffmpeg_path = td.get("ffmpeg_path", cfg.trim_defaults.ffmpeg_path)
     save_config(cfg)
+    return jsonify({"ok": True})
+
+
+# ── API: Global Tags ────────────────────────────────────────────────
+
+@app.route("/api/global-tags", methods=["GET", "POST"])
+def api_global_tags():
+    if request.method == "GET":
+        return jsonify(load_global_tags())
+
+    data = request.get_json(force=True) or {}
+    tags = data.get("tags", [])
+    save_global_tags(tags)
     return jsonify({"ok": True})
 
 

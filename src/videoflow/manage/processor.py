@@ -20,6 +20,7 @@ from .config import (
     save_raw_videos,
     load_game_types,
     save_game_types,
+    load_global_tags,
 )
 
 
@@ -278,6 +279,12 @@ def assign_segment_info(
 
     # assign tags
     final_tags = tags if tags is not None else list(game_types[game_type].get("default_tags", []))
+
+    # merge global default tags, deduplicate
+    global_tags = load_global_tags()
+    for gt in global_tags:
+        if gt not in final_tags:
+            final_tags.append(gt)
 
     full_name = f"{game_type}{final_number}：{title}"
 

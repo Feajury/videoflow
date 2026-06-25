@@ -1,22 +1,71 @@
-"""Configuration and data persistence for the management system.
+"""Configuration and data persistence for the video management system.
 
-Data is stored as JSON files under the network share's .videoflow/ directory.
+Platform-aware: Windows uses network share; macOS/Linux uses local project data/.
 """
 
 import json
 import os
+import platform
 from dataclasses import dataclass, field, asdict
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Optional
 
-# ── data root on the network share ──────────────────────────────────
-DEFAULT_SHARE = r"\\192.168.31.241\test"
+# ── platform-aware data root ─────────────────────────────────────────
+
+def _is_windows() -> bool:
+    return platform.system() == "Windows"
+
+
+def _project_root() -> Path:
+    """Resolve the project root (3 levels up from this file: src/videoflow/manage/config.py)."""
+    return Path(__file__).resolve().parents[3]
+
+
+def _default_data_root() -> str:
+    """Data root for video storage (scan/watch/output)."""
+    if _is_windows():
+        return r"\\192.168.31.241\test"
+    # macOS: use external drive if mounted
+    external = Path("/Volumes/test")
+    if external.is_dir():
+        return str(external)
+    return str(_project_root() / "data")
+
+
+def _default_local_work() -> str:
+    """Local working directory for temporary processing."""
+    if _is_windows():
+        return r"D:\code\videoflow\temp"
+    return str(_project_root() / "temp")
+
+
+def _default_watch_dir() -> str:
+    if _is_windows():
+        return r"\\192.168.31.241\test\待剪辑"
+    external = Path("/Volumes/test")
+    if external.is_dir():
+        return str(external / "待剪辑")
+    return str(_project_root() / "data" / "待剪辑")
+
+
+def _default_output_dir() -> str:
+    if _is_windows():
+        return r"\\192.168.31.241\test\已剪辑"
+    external = Path("/Volumes/test")
+    if external.is_dir():
+        return str(external / "已剪辑")
+    return str(_project_root() / "data" / "已剪辑")
+
+
+DEFAULT_SHARE = _default_data_root()
 DATA_DIR = os.path.join(DEFAULT_SHARE, ".videoflow")
 
 CONFIG_PATH = os.path.join(DATA_DIR, "config.json")
 GAME_TYPES_PATH = os.path.join(DATA_DIR, "game_types.json")
 RAW_VIDEOS_PATH = os.path.join(DATA_DIR, "raw_videos.json")
 SEGMENTS_PATH = os.path.join(DATA_DIR, "segments.json")
+GLOBAL_TAGS_PATH = os.path.join(DATA_DIR, "global_tags.json")
 
 
 # ── config defaults ─────────────────────────────────────────────────
@@ -34,9 +83,9 @@ class TrimDefaults:
 
 @dataclass
 class Config:
-    watch_dir: str = os.path.join(DEFAULT_SHARE, "待剪辑")
-    output_dir: str = os.path.join(DEFAULT_SHARE, "已剪辑")
-    local_work_dir: str = r"D:\code\videoflow\temp"
+    watch_dir: str = field(default_factory=_default_watch_dir)
+    output_dir: str = field(default_factory=_default_output_dir)
+    local_work_dir: str = field(default_factory=_default_local_work)
     trim_defaults: TrimDefaults = field(default_factory=TrimDefaults)
 
 
@@ -44,19 +93,25 @@ def _ensure_data_dir():
     os.makedirs(DATA_DIR, exist_ok=True)
 
 
+def _default_config() -> Config:
+    """Create a Config with all platform-aware defaults."""
+    return Config()
+
+
 def load_config() -> Config:
     _ensure_data_dir()
     if not os.path.isfile(CONFIG_PATH):
-        cfg = Config()
+        cfg = _default_config()
         save_config(cfg)
         return cfg
     with open(CONFIG_PATH, encoding="utf-8") as f:
         data = json.load(f)
     td = data.get("trim_defaults", {})
+    defaults = _default_config()
     return Config(
-        watch_dir=data.get("watch_dir", Config.watch_dir),
-        output_dir=data.get("output_dir", Config.output_dir),
-        local_work_dir=data.get("local_work_dir", Config.local_work_dir),
+        watch_dir=data.get("watch_dir", defaults.watch_dir),
+        output_dir=data.get("output_dir", defaults.output_dir),
+        local_work_dir=data.get("local_work_dir", defaults.local_work_dir),
         trim_defaults=TrimDefaults(
             segment_duration=td.get("segment_duration", 180.0),
             freeze_duration=td.get("freeze_duration", 5.0),
@@ -80,16 +135,17 @@ def save_config(cfg: Config):
         }
         # auto-detect ffmpeg before saving
         if data["trim_defaults"]["ffmpeg_path"] == "ffmpeg":
-            candidates = [
-                r"D:\soft\ffmpeg-2026-03-18-git-106616f13d-full_build\bin\ffmpeg.exe",
-                r"D:\soft\ffmpeg\bin\ffmpeg.exe",
-                r"C:\ffmpeg\bin\ffmpeg.exe",
-            ]
-            for c in candidates:
-                if os.path.isfile(c):
-                    data["trim_defaults"]["ffmpeg_path"] = c
-                    cfg.trim_defaults.ffmpeg_path = c
-                    break
+            if _is_windows():
+                candidates = [
+                    r"D:\soft\ffmpeg-2026-03-18-git-106616f13d-full_build\bin\ffmpeg.exe",
+                    r"D:\soft\ffmpeg\bin\ffmpeg.exe",
+                    r"C:\ffmpeg\bin\ffmpeg.exe",
+                ]
+                for c in candidates:
+                    if os.path.isfile(c):
+                        data["trim_defaults"]["ffmpeg_path"] = c
+                        cfg.trim_defaults.ffmpeg_path = c
+                        break
         json.dump(data, f, indent=2, ensure_ascii=False)
 
 
@@ -104,6 +160,7 @@ def load_game_types() -> dict:
             "原神": {"default_tags": ["原神", "Genshin", "开放世界", "冒险"], "last_number": 0},
             "绝区零": {"default_tags": ["绝区零", "Zenless Zone Zero", "动作"], "last_number": 0},
             "崩坏：星穹铁道": {"default_tags": ["崩坏：星穹铁道", "Honkai Star Rail", "回合制"], "last_number": 0},
+            "穿越火线": {"default_tags": ["穿越火线", "CF", "FPS", "射击游戏", "游戏实况"], "last_number": 0},
         }
         save_game_types(base)
         return base
@@ -147,3 +204,22 @@ def save_segments(segments: list[dict]):
     _ensure_data_dir()
     with open(SEGMENTS_PATH, "w", encoding="utf-8") as f:
         json.dump(segments, f, indent=2, ensure_ascii=False)
+
+
+# ── global default tags ────────────────────────────────────────────────
+
+def load_global_tags() -> list[str]:
+    """Return list of global default tags applied to all published videos."""
+    _ensure_data_dir()
+    if not os.path.isfile(GLOBAL_TAGS_PATH):
+        default = ["游戏实况", "老三带你玩"]
+        save_global_tags(default)
+        return default
+    with open(GLOBAL_TAGS_PATH, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def save_global_tags(tags: list[str]):
+    _ensure_data_dir()
+    with open(GLOBAL_TAGS_PATH, "w", encoding="utf-8") as f:
+        json.dump(tags, f, indent=2, ensure_ascii=False)
