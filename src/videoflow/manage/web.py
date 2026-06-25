@@ -675,10 +675,11 @@ function onSegTitleChange(){
   const num=document.getElementById('segNumber').value;
   const title=document.getElementById('segTitle').value;
   const preview=document.getElementById('fullNamePreview');
-  if(game&&num&&title){
-    preview.textContent=game+num+'：'+title;
-  }else if(game&&num){
-    preview.textContent=game+num+'：';
+  const padded=num?String(num).padStart(2,'0'):'';
+  if(game&&padded&&title){
+    preview.textContent=game+padded+'：'+title;
+  }else if(game&&padded){
+    preview.textContent=game+padded+'：';
   }else{
     preview.textContent='';
   }

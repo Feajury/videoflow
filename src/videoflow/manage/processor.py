@@ -286,14 +286,14 @@ def assign_segment_info(
         if gt not in final_tags:
             final_tags.append(gt)
 
-    full_name = f"{game_type}{final_number}：{title}"
+    full_name = f"{game_type}{final_number:02d}：{title}"
 
     segment["game_type"] = game_type
     segment["number"] = final_number
     segment["title"] = title
     segment["tags"] = final_tags
     segment["full_name"] = full_name
-    segment["status"] = "ready"
+    segment["status"] = "draft"
 
     save_segments(segs)
     return segment
