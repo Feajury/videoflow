@@ -9,6 +9,8 @@ description = "Video auto editing and publishing system"
 requires-python = ">=3.10"
 dependencies = [
     "loguru>=0.7",
+    "aiohttp>=3.9",
+    "flask>=3.0",
 ]
 
 [project.scripts]

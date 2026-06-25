@@ -24,3 +24,9 @@ output/
 
 # logs
 *.log
+
+# credentials & secrets
+.env
+cookies.json
+*.secret
+*.key
