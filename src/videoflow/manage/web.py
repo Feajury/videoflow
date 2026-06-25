@@ -188,6 +188,8 @@ let _processingPoll = null;
 
 async function renderRawVideos(){
   const d=await api('GET','/api/raw-videos');
+  const games=await api('GET','/api/game-types');
+  const gameNames=Object.keys(games);
   const hasProcessing = d.some(v=>v.status==='processing');
   render(`
     <div class="page-title">待剪辑视频</div>
@@ -197,14 +199,24 @@ async function renderRawVideos(){
     <div id="scanResult" class="mb-12"></div>
     <div class="card">
       <table>
-        <thead><tr><th>文件名</th><th>大小</th><th>发现时间</th><th>状态</th><th>操作</th></tr></thead>
+        <thead><tr><th>文件名</th><th>游戏</th><th>大小</th><th>发现时间</th><th>状态</th><th>操作</th></tr></thead>
         <tbody>
           ${d.map(v=>`<tr>
             <td><a href="javascript:void(0)" class="video-link" data-path="${v.file_path}">${v.file_name}</a></td>
+            <td>${v.game_type||'-'}</td>
             <td>${fmtSize(v.file_size)}</td>
             <td>${fmtDate(v.discovered_at)}</td>
             <td>${badge(v.status,v.status)}</td>
-            <td>${v.status==='pending'?`<button class="btn btn-success btn-sm" onclick="processVideo('${v.id}')">✂️ 剪辑</button>`:v.status==='processing'?`<button class="btn btn-primary btn-sm" onclick="showLog('${v.id}')">📋 查看日志</button>`:v.status==='done'?`<span class="text-muted">已完成</span> <button class="btn btn-sm" style="background:#eee" onclick="showLog('${v.id}')">📋 日志</button>`:''}</td>
+            <td>
+              ${v.status==='pending'?
+                `<button class="btn btn-success btn-sm" onclick="processVideo('${v.id}')">✂️ 剪辑</button>
+                 <button class="btn btn-primary btn-sm" onclick="showBindGame('${v.id}','${(v.game_type||'').replace(/'/g,"\\'")}')">🎮 绑定游戏</button>`
+              :v.status==='processing'?
+                `<button class="btn btn-primary btn-sm" onclick="showLog('${v.id}')">📋 查看日志</button>`
+              :v.status==='done'?
+                `<span class="text-muted">已完成</span> <button class="btn btn-sm" style="background:#eee" onclick="showLog('${v.id}')">📋 日志</button>`
+              :''}
+            </td>
           </tr>`).join('')}
         </tbody>
       </table>
@@ -217,6 +229,46 @@ async function renderRawVideos(){
   if(_pollRawTimer) clearTimeout(_pollRawTimer);
   if(hasProcessing && !_processingId){
     _pollRawTimer = setTimeout(()=>renderRawVideos(), 3000);
+  }
+}
+
+// ── Bind Game Modal ──
+function showBindGame(videoId, currentGame){
+  api('GET','/api/game-types').then(games=>{
+    const gameNames=Object.keys(games);
+    const m=document.getElementById('gameModal');
+    const gameOpts=gameNames.map(g=>`<option value="${g}" ${g===currentGame?'selected':''}>${g}</option>`).join('');
+    m.innerHTML=`
+      <div class="modal">
+        <h2>🎮 绑定游戏</h2>
+        <div class="field">
+          <label>游戏类型</label>
+          <select id="bindGameType">${gameOpts}<option value="">-- 选择游戏 --</option></select>
+        </div>
+        <div class="field">
+          <label>自定义标题（可选）</label>
+          <input id="bindGameTitle" placeholder="留空则使用文件名">
+        </div>
+        <div class="flex" style="margin-top:16px">
+          <button class="btn btn-primary" onclick="doBindGame('${videoId}')">保存</button>
+          <button class="btn" style="background:#eee" onclick="closeGameModal()">取消</button>
+        </div>
+      </div>
+    `;
+    m.classList.add('open');
+  });
+}
+
+async function doBindGame(videoId){
+  const gameType=document.getElementById('bindGameType').value;
+  const title=document.getElementById('bindGameTitle').value.trim();
+  if(!gameType){alert('请选择游戏类型');return}
+  const r=await api('POST','/api/raw-video/'+videoId+'/bind',{game_type:gameType,title:title});
+  if(r.ok){
+    closeGameModal();
+    renderRawVideos();
+  }else{
+    alert('绑定失败：'+r.error);
   }
 }
 
@@ -468,6 +520,40 @@ async function scanAndRefresh(){
 }
 
 async function processVideo(id){
+  // Check if video has a game binding first
+  const videoInfo=await api('GET','/api/raw-video/'+id);
+  if(!videoInfo.game_type){
+    // No game bound — ask user to choose one first
+    const games=await api('GET','/api/game-types');
+    const gameNames=Object.keys(games);
+    if(gameNames.length===0){
+      alert('请先在「游戏管理」中添加游戏类型后再剪辑');
+      return;
+    }
+    const m=document.getElementById('gameModal');
+    const gameOpts=gameNames.map(g=>`<option value="${g}">${g}</option>`).join('');
+    m.innerHTML=`
+      <div class="modal">
+        <h2>🎮 请先绑定游戏</h2>
+        <p class="text-muted" style="margin-bottom:12px">该视频未绑定游戏，剪辑后将自动继承游戏信息</p>
+        <div class="field">
+          <label>游戏类型</label>
+          <select id="bindGameType">${gameOpts}</select>
+        </div>
+        <div class="field">
+          <label>自定义标题（可选）</label>
+          <input id="bindGameTitle" placeholder="留空则使用文件名">
+        </div>
+        <div class="flex" style="margin-top:16px">
+          <button class="btn btn-success" onclick="bindAndProcess('${id}')">绑定并剪辑</button>
+          <button class="btn" style="background:#eee" onclick="closeGameModal()">取消</button>
+        </div>
+      </div>
+    `;
+    m.classList.add('open');
+    return;
+  }
+
   _processingId = id;
   const m=document.getElementById('gameModal');
   m.innerHTML=`
@@ -509,6 +595,16 @@ async function processVideo(id){
   },1000);
 }
 
+async function bindAndProcess(id){
+  const gameType=document.getElementById('bindGameType').value;
+  const title=document.getElementById('bindGameTitle').value.trim();
+  if(!gameType){alert('请选择游戏类型');return}
+  const r=await api('POST','/api/raw-video/'+id+'/bind',{game_type:gameType,title:title});
+  if(!r.ok){alert('绑定失败：'+r.error);return}
+  closeGameModal();
+  processVideo(id);
+}
+
 // ── Edit Segment Modal ──
 async function editSegment(id){
   const segs=await api('GET','/api/segments');
@@ -519,9 +615,13 @@ async function editSegment(id){
   const m=document.getElementById('gameModal');
   const gameOpts=gameNames.map(g=>`<option value="${g}" ${seg.game_type===g?'selected':''}>${g}</option>`).join('');
 
+  // Check if game_type was inherited from raw video
+  const inheritedNote = seg.game_type ? `<div class="msg msg-info" style="font-size:12px">🎮 游戏信息来自原始视频，可手动修改</div>` : '';
+
   m.innerHTML=`
     <div class="modal">
       <h2>编辑发布信息</h2>
+      ${inheritedNote}
       <div class="field">
         <label>游戏类型</label>
         <select id="segGameType" onchange="onGameChange()">${gameOpts}<option value="">-- 自定义 --</option></select>
@@ -693,6 +793,32 @@ def api_scan():
 @app.route("/api/raw-videos")
 def api_raw_videos():
     return jsonify(load_raw_videos())
+
+
+@app.route("/api/raw-video/<video_id>")
+def api_raw_video(video_id):
+    """Get a single raw video by ID."""
+    raws = load_raw_videos()
+    for v in raws:
+        if v["id"] == video_id:
+            return jsonify(v)
+    return jsonify({"ok": False, "error": "视频不存在"}), 404
+
+
+@app.route("/api/raw-video/<video_id>/bind", methods=["POST"])
+def api_raw_video_bind(video_id):
+    """Bind a game type to a raw video."""
+    data = request.get_json(force=True) or {}
+    game_type = data.get("game_type", "").strip()
+    title = data.get("title", "").strip()
+
+    if not game_type:
+        return jsonify({"ok": False, "error": "游戏类型不能为空"})
+
+    updated = scanner.bind_game(video_id, game_type, title)
+    if updated:
+        return jsonify({"ok": True, "video": updated})
+    return jsonify({"ok": False, "error": "视频不存在"}), 404
 
 
 # ── API: Process ────────────────────────────────────────────────────

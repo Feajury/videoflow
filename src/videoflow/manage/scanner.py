@@ -14,8 +14,11 @@ def _is_video_file(name: str) -> bool:
     return ext.lower() in VIDEO_EXTS
 
 
-def scan_raw_folder() -> list[dict]:
+def scan_raw_folder(game_type: str = "") -> list[dict]:
     """Scan the watch directory for new video files not yet in the database.
+
+    Args:
+        game_type: Optional game name to bind to all newly discovered videos.
 
     Returns the list of newly discovered video records.
     """
@@ -49,6 +52,9 @@ def scan_raw_folder() -> list[dict]:
             "status": "pending",
             "discovered_at": now,
             "processed_at": None,
+            "game_type": game_type,
+            "game_number": 0,
+            "game_title": "",
         }
         new_videos.append(vid)
 
@@ -75,3 +81,19 @@ def update_raw_video(video_id: str, updates: dict) -> dict | None:
             save_raw_videos(videos)
             return v
     return None
+
+
+def bind_game(raw_video_id: str, game_type: str, title: str = "") -> dict | None:
+    """Bind a game type to an existing raw video.
+
+    Args:
+        raw_video_id: The ID of the raw video to update.
+        game_type: The game name (e.g. "明日方舟").
+        title: Optional custom title for the video.
+
+    Returns the updated video record, or None if not found.
+    """
+    return update_raw_video(raw_video_id, {
+        "game_type": game_type,
+        "game_title": title,
+    })

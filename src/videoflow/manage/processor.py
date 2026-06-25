@@ -166,8 +166,26 @@ def process_raw_video(raw_video: dict) -> list[dict]:
             }
             new_segments.append(seg)
 
+        # Save all segments first so assign_segment_info can find them
         existing_segments.extend(new_segments)
         save_segments(existing_segments)
+
+        # Inherit game binding from raw video if available
+        raw_game_type = raw_video.get("game_type", "")
+        if raw_game_type:
+            raw_game_title = raw_video.get("game_title", "")
+            title = raw_game_title if raw_game_title else video_name
+            for seg in new_segments:
+                try:
+                    assign_segment_info(
+                        segment_id=seg["id"],
+                        game_type=raw_game_type,
+                        title=title,
+                    )
+                    _log(f"  → 自动绑定游戏 [{raw_game_type}]，标题: {title}")
+                except ValueError as e:
+                    _log(f"  → 游戏绑定失败: {e}")
+
         _log(f"  → 生成 {len(new_segments)} 个片段")
 
     # 5. Clean up local work dir
