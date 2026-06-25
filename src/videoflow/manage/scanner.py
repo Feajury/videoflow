@@ -4,7 +4,7 @@ import os
 import time
 from datetime import datetime, timezone
 
-from .config import load_config, load_raw_videos, save_raw_videos
+from .config import load_config, load_raw_videos, save_raw_videos, load_segments, save_segments, load_game_types, save_game_types
 
 VIDEO_EXTS = {".mp4", ".mkv", ".mov", ".avi", ".flv", ".wmv", ".ts", ".m4v"}
 
@@ -86,6 +86,8 @@ def update_raw_video(video_id: str, updates: dict) -> dict | None:
 def bind_game(raw_video_id: str, game_type: str, title: str = "") -> dict | None:
     """Bind a game type to an existing raw video.
 
+    Also syncs game info to all child segments of this raw video.
+
     Args:
         raw_video_id: The ID of the raw video to update.
         game_type: The game name (e.g. "明日方舟").
@@ -93,7 +95,44 @@ def bind_game(raw_video_id: str, game_type: str, title: str = "") -> dict | None
 
     Returns the updated video record, or None if not found.
     """
-    return update_raw_video(raw_video_id, {
+    updated = update_raw_video(raw_video_id, {
         "game_type": game_type,
         "game_title": title,
     })
+    if updated:
+        _sync_segments_game(raw_video_id, game_type, title)
+    return updated
+
+
+def _sync_segments_game(raw_video_id: str, game_type: str, title: str):
+    """Sync game info to all child segments of a raw video."""
+    from .processor import assign_segment_info
+
+    game_types = load_game_types()
+    if game_type not in game_types:
+        return
+
+    segs = load_segments()
+    changed = False
+    number = 0
+    for s in segs:
+        if s.get("raw_video_id") == raw_video_id:
+            number += 1
+            seg_title = title if title else s["file_name"].rsplit(".", 1)[0]
+            try:
+                assign_segment_info(
+                    segment_id=s["id"],
+                    game_type=game_type,
+                    title=seg_title,
+                    number=number,
+                )
+                changed = True
+            except ValueError:
+                pass
+
+    if changed:
+        # reload and save to persist number counter
+        game_types = load_game_types()
+        if game_type in game_types:
+            game_types[game_type]["last_number"] = number
+            save_game_types(game_types)
