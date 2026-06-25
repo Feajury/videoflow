@@ -2,7 +2,7 @@
 
 import os
 
-from flask import Flask, jsonify, render_template_string, request
+from flask import Flask, Response, jsonify, render_template_string, request
 
 from . import scanner, processor
 from .config import (
@@ -174,11 +174,11 @@ async function renderDashboard(){
 
 function renderRecentRaw(list){
   if(!list||!list.length)return'<span class="text-muted">暂无</span>';
-  return list.map(v=>`<div style="padding:4px 0;font-size:13px">${v.file_name} ${badge(v.status,v.status)}</div>`).join('');
+  return list.map(v=>`<div style="padding:4px 0;font-size:13px"><a href="javascript:void(0)" class="video-link" data-path="${v.file_path}">${v.file_name}</a> ${badge(v.status,v.status)}</div>`).join('');
 }
 function renderRecentPub(list){
   if(!list||!list.length)return'<span class="text-muted">暂无</span>';
-  return list.map(v=>`<div style="padding:4px 0;font-size:13px">${v.full_name||v.file_name} ${badge(v.status,v.status)}</div>`).join('');
+  return list.map(v=>`<div style="padding:4px 0;font-size:13px"><a href="javascript:void(0)" class="video-link" data-path="${v.file_path}">${v.full_name||v.file_name}</a> ${badge(v.status,v.status)}</div>`).join('');
 }
 
 // ── Raw Videos ──
@@ -200,7 +200,7 @@ async function renderRawVideos(){
         <thead><tr><th>文件名</th><th>大小</th><th>发现时间</th><th>状态</th><th>操作</th></tr></thead>
         <tbody>
           ${d.map(v=>`<tr>
-            <td>${v.file_name}</td>
+            <td><a href="javascript:void(0)" class="video-link" data-path="${v.file_path}">${v.file_name}</a></td>
             <td>${fmtSize(v.file_size)}</td>
             <td>${fmtDate(v.discovered_at)}</td>
             <td>${badge(v.status,v.status)}</td>
@@ -247,7 +247,7 @@ async function renderSegments(){
         <thead><tr><th>片段</th><th>来源</th><th>时长</th><th>大小</th><th>游戏</th><th>编号</th><th>标题</th><th>全名</th><th>状态</th><th>操作</th></tr></thead>
         <tbody>
           ${d.map(v=>`<tr>
-            <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${v.file_name}</td>
+            <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><a href="javascript:void(0)" class="video-link" data-path="${v.file_path}">${v.file_name}</a></td>
             <td style="max-width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${v.raw_video_name||'-'}</td>
             <td>${fmtDur(v.duration)}</td>
             <td>${fmtSize(v.file_size)}</td>
@@ -280,8 +280,8 @@ async function renderPublished(){
         <thead><tr><th>全名</th><th>文件</th><th>游戏</th><th>编号</th><th>发布时间</th><th>BVID</th></tr></thead>
         <tbody>
           ${d.map(v=>`<tr>
-            <td>${v.full_name||v.file_name}</td>
-            <td style="max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${v.file_name}</td>
+            <td><a href="javascript:void(0)" class="video-link" data-path="${v.file_path}">${v.full_name||v.file_name}</a></td>
+            <td style="max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><a href="javascript:void(0)" class="video-link" data-path="${v.file_path}">${v.file_name}</a></td>
             <td>${v.game_type||'-'}</td>
             <td>${v.number||'-'}</td>
             <td>${v.upload_result?fmtDate(v.upload_result.uploaded_at):'-'}</td>
@@ -427,6 +427,32 @@ async function saveSettings(){
   const r=await api('POST','/api/config',body);
   document.getElementById('settingsResult').innerHTML=r.ok?`<div class="msg msg-success">设置已保存</div>`:`<div class="msg msg-error">保存失败</div>`;
 }
+
+// ── Video Player ──
+
+function playVideo(path){
+  const m=document.getElementById('gameModal');
+  m.innerHTML=`
+    <div class="modal" style="max-width:800px;width:90%">
+      <video controls autoplay style="width:100%;max-height:70vh;border-radius:4px;background:#000">
+        <source src="/api/video/play?path=${encodeURIComponent(path)}">
+      </video>
+      <div style="margin-top:12px;text-align:right">
+        <button class="btn" style="background:#eee" onclick="closeGameModal()">关闭</button>
+      </div>
+    </div>
+  `;
+  m.classList.add('open');
+}
+
+// Delegated click for all video-link elements
+document.addEventListener('click',function(e){
+  var el=e.target.closest('.video-link');
+  if(el&&el.dataset.path){
+    e.preventDefault();
+    playVideo(el.dataset.path);
+  }
+});
 
 // ── Actions ──
 
@@ -877,6 +903,65 @@ def api_config():
     cfg.trim_defaults.ffmpeg_path = td.get("ffmpeg_path", cfg.trim_defaults.ffmpeg_path)
     save_config(cfg)
     return jsonify({"ok": True})
+
+
+# ── API: Video Play ─────────────────────────────────────────────────
+
+@app.route("/api/video/play")
+def api_video_play():
+    """Stream a video file with Range support for browser playback."""
+    video_path = request.args.get("path", "")
+
+    # Security: only serve files under /Volumes/test/
+    if not video_path.startswith("/Volumes/test/"):
+        return jsonify({"error": "Forbidden"}), 403
+
+    if not os.path.isfile(video_path):
+        return jsonify({"error": "File not found"}), 404
+
+    file_size = os.path.getsize(video_path)
+    range_header = request.headers.get("Range", "")
+
+    if range_header:
+        # Parse Range header: "bytes=start-end"
+        byte_range = range_header.strip().split("=")[1]
+        start_str, end_str = byte_range.split("-", 1)
+        start = int(start_str) if start_str else 0
+        end = int(end_str) if end_str else file_size - 1
+        length = end - start + 1
+
+        def _stream_range():
+            with open(video_path, "rb") as f:
+                f.seek(start)
+                remaining = length
+                while remaining > 0:
+                    chunk = f.read(min(65536, remaining))
+                    if not chunk:
+                        break
+                    remaining -= len(chunk)
+                    yield chunk
+
+        resp = Response(_stream_range(), status=206, mimetype="video/mp4")
+        resp.headers["Content-Range"] = f"bytes {start}-{end}/{file_size}"
+        resp.headers["Accept-Ranges"] = "bytes"
+        resp.headers["Content-Length"] = str(length)
+        resp.headers["Cache-Control"] = "no-cache"
+        return resp
+
+    # Full file (no Range header)
+    def _stream_full():
+        with open(video_path, "rb") as f:
+            while True:
+                chunk = f.read(65536)
+                if not chunk:
+                    break
+                yield chunk
+
+    resp = Response(_stream_full(), status=200, mimetype="video/mp4")
+    resp.headers["Content-Length"] = str(file_size)
+    resp.headers["Accept-Ranges"] = "bytes"
+    resp.headers["Cache-Control"] = "no-cache"
+    return resp
 
 
 # ── Entry point ─────────────────────────────────────────────────────
