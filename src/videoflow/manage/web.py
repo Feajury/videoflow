@@ -13,6 +13,23 @@ from .config import (
 )
 from ..publish.bilibili import Credential, upload_video_sync, get_zone_tree, get_available_topics_sync
 
+# golive Cookie 路径
+_GOLIVE_COOKIE_PATH = os.path.join(os.path.dirname(__file__), "..", "..", "..", "..", "golive", "cookies.json")
+
+
+def _load_golive_cookies():
+    """从 golive 项目读取 B站 Cookie"""
+    path = os.path.abspath(_GOLIVE_COOKIE_PATH)
+    if not os.path.isfile(path):
+        return {}
+    try:
+        import json
+        with open(path) as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
 app = Flask(__name__)
 
 
@@ -310,8 +327,8 @@ async function renderSegments(){
             <td style="max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${v.full_name||'-'}</td>
             <td>${badge(v.status,v.status)}</td>
             <td>
-              ${v.status==='draft'?`<button class="btn btn-primary btn-sm" onclick="editSegment('${v.id}')">✏️ 编辑</button>`:''}
-              ${v.status==='ready'?`<button class="btn btn-success btn-sm" onclick="showUpload('${v.id}')">📤 上传</button>`:''}
+              ${v.status==='draft'||v.status==='ready'?`<button class="btn btn-primary btn-sm" onclick="editSegment('${v.id}')">✏️ 编辑</button>`:''}
+              ${v.status==='ready'||v.status==='draft'?`<button class="btn btn-success btn-sm" onclick="showUpload('${v.id}')">📤 上传</button>`:''}
               ${v.status==='uploaded'?`<span class="text-muted">已发布</span>`:''}
               ${v.status==='uploading'?'上传中…':''}
             </td>
@@ -794,11 +811,7 @@ async function showUpload(id){
       <h2>上传到B站</h2>
       <div class="msg msg-info">即将上传：${seg.full_name||seg.file_name}</div>
       <div class="msg msg-info" style="font-size:12px">📺 分区：${zoneName} (tid=${tid}) ${topicInfo}</div>
-      <div class="field"><label>SESSDATA</label><input id="upSessdata" placeholder="从浏览器 Cookie 获取"></div>
-      <div class="row">
-        <div class="field"><label>BILI_JCT</label><input id="upBiliJct" placeholder="csrf token"></div>
-        <div class="field"><label>BUVID3</label><input id="upBuvid3" placeholder="选填"></div>
-      </div>
+      <div class="msg msg-info" style="font-size:12px">🔑 使用 golive 已保存的 B站登录凭证</div>
       <div id="uploadResult"></div>
       <div class="flex" style="margin-top:16px">
         <button class="btn btn-success" onclick="doUpload('${id}')">开始上传</button>
@@ -813,11 +826,9 @@ async function doUpload(id){
   const btn=document.querySelector('#gameModal .btn-success');
   btn.disabled=true;
   btn.textContent='上传中…';
+  // 不传 sessdata/bili_jct，由后端自动从 golive cookies.json 读取
   const body={
     segment_id: id,
-    sessdata: document.getElementById('upSessdata').value.trim(),
-    bili_jct: document.getElementById('upBiliJct').value.trim(),
-    buvid3: document.getElementById('upBuvid3').value.trim(),
   };
   const r=await api('POST','/api/upload',body);
   const el=document.getElementById('uploadResult');
@@ -1025,12 +1036,20 @@ def api_published():
 def api_upload():
     data = request.get_json(force=True) or {}
     segment_id = data.get("segment_id", "")
+
+    # 优先使用请求中传入的凭证，否则从 golive cookies.json 读取
     sessdata = (data.get("sessdata") or "").strip()
     bili_jct = (data.get("bili_jct") or "").strip()
     buvid3 = (data.get("buvid3") or "").strip()
 
     if not sessdata or not bili_jct:
-        return jsonify({"ok": False, "error": "SESSDATA 和 BILI_JCT 不能为空"})
+        golive_cookies = _load_golive_cookies()
+        sessdata = golive_cookies.get("SESSDATA", "")
+        bili_jct = golive_cookies.get("bili_jct", "")
+        buvid3 = golive_cookies.get("buvid3", "")
+
+    if not sessdata or not bili_jct:
+        return jsonify({"ok": False, "error": "SESSDATA 和 BILI_JCT 不能为空，请先通过 golive 登录 B站"})
 
     segs = load_segments()
     seg = None
