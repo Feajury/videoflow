@@ -650,19 +650,7 @@ async function getZoneTree(){
 function renderZoneOptions(zones, selectedTypeId){
   let html = '<option value="">-- 选择分区 --</option>';
   for(const zone of zones){
-    const children = zone.children || [];
-    if(children.length === 0){
-      // Flat category (no sub-categories)
-      html += `<option value="${zone.type_id}" ${zone.type_id===selectedTypeId?'selected':''}>${zone.name}</option>`;
-    }else{
-      // Category with sub-categories
-      html += `<optgroup label="${zone.name}">`;
-      html += `<option value="${zone.type_id}" ${zone.type_id===selectedTypeId?'selected':''}>${zone.name}（全部）</option>`;
-      for(const child of children){
-        html += `<option value="${child.type_id}" ${child.type_id===selectedTypeId?'selected':''}>&nbsp;&nbsp;${child.name}</option>`;
-      }
-      html += '</optgroup>';
-    }
+    html += `<option value="${zone.type_id}" ${zone.type_id===selectedTypeId?'selected':''}>${zone.name}</option>`;
   }
   return html;
 }
@@ -682,7 +670,7 @@ async function onZoneChange(){
 
   // Try to load topics from API (auto uses golive cookies on backend)
   try{
-    const topics = await api('GET','/api/topics?tid='+tid);
+    const topics = await api('GET','/api/topics?type_id='+typeId);
     if(topics && topics.length && !topics.error){
       let html = '<option value="">-- 不选择话题 --</option>';
       for(const t of topics){
@@ -732,7 +720,7 @@ async function editSegment(id){
         <select id="segTypeId" onchange="onZoneChange()">${zoneOpts}</select>
       </div>
       <div class="field">
-        <label>活动/话题（需先填写Cookie）</label>
+        <label>活动/话题</label>
         <select id="segTopic" data-current-topic="${seg.topic_id||0}" disabled><option value="">-- 请先选择分区 --</option></select>
       </div>
       <div class="full-name" id="fullNamePreview">${seg.full_name||''}</div>
@@ -801,9 +789,6 @@ async function showUpload(id){
   const typeId = seg.type_id || 1008;
   for(const z of zones){
     if(z.type_id===typeId) { zoneName = z.name; break; }
-    for(const c of (z.children||[])){
-      if(c.type_id===typeId) { zoneName = z.name+' > '+c.name; break; }
-    }
   }
   const topicInfo = seg.topic_id ? `（话题ID: ${seg.topic_id}）` : '';
   const m=document.getElementById('gameModal');
