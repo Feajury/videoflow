@@ -674,27 +674,22 @@ async function onZoneChange(){
     return;
   }
 
-  // Try to load topics from API
+  // Try to load topics from API (auto uses golive cookies on backend)
   try{
-    const sessdata = document.getElementById('upSessdata')?.value || '';
-    const biliJct = document.getElementById('upBiliJct')?.value || '';
-    const buvid3 = document.getElementById('upBuvid3')?.value || '';
-    if(sessdata && biliJct){
-      const topics = await api('GET','/api/topics?tid='+tid+'&sessdata='+encodeURIComponent(sessdata)+'&bili_jct='+encodeURIComponent(biliJct)+'&buvid3='+encodeURIComponent(buvid3));
-      if(topics && topics.length && !topics.error){
-        let html = '<option value="">-- 不选择话题 --</option>';
-        for(const t of topics){
-          const sel = t.id === selectedTopicId ? 'selected' : '';
-          html += `<option value="${t.id}" ${sel}>${t.name}</option>`;
-        }
-        topicSelect.innerHTML = html;
-        topicSelect.disabled = false;
-        return;
+    const topics = await api('GET','/api/topics?tid='+tid);
+    if(topics && topics.length && !topics.error){
+      let html = '<option value="">-- 不选择话题 --</option>';
+      for(const t of topics){
+        const sel = t.topic_id === selectedTopicId ? 'selected' : '';
+        html += `<option value="${t.topic_id}" ${sel}>${t.topic_name}</option>`;
       }
+      topicSelect.innerHTML = html;
+      topicSelect.disabled = false;
+      return;
     }
   }catch(e){}
 
-  topicSelect.innerHTML = '<option value="">-- 暂无可用话题（需先填写Cookie） --</option>';
+  topicSelect.innerHTML = '<option value="">-- 暂无可用话题 --</option>';
   topicSelect.disabled = true;
 }
 
@@ -1115,20 +1110,21 @@ def api_zones():
 @app.route("/api/topics")
 def api_topics():
     """Get available topics for a given tid.
-    Requires credential cookies (sessdata, bili_jct) to be passed as query params.
+    Uses golive saved cookies automatically.
     """
     tid = request.args.get("tid", type=int)
-    sessdata = request.args.get("sessdata", "")
-    bili_jct = request.args.get("bili_jct", "")
-    buvid3 = request.args.get("buvid3", "")
-
     if not tid:
         return jsonify([])
+
+    # Auto-load credentials from golive cookies.json
+    golive_cookies = _load_golive_cookies()
+    sessdata = golive_cookies.get("SESSDATA", "")
+    bili_jct = golive_cookies.get("bili_jct", "")
     if not sessdata or not bili_jct:
-        return jsonify({"ok": False, "error": "需要 SESSDATA 和 BILI_JCT"})
+        return jsonify({"ok": False, "error": "请先通过 golive 登录 B站"})
 
     try:
-        cred = Credential(sessdata=sessdata, bili_jct=bili_jct, buvid3=buvid3)
+        cred = Credential(sessdata=sessdata, bili_jct=bili_jct)
         topics = get_available_topics_sync(tid, cred)
         return jsonify(topics)
     except Exception as e:
