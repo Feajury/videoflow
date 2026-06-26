@@ -11,7 +11,7 @@ from .config import (
     load_raw_videos, load_segments, save_segments,
     load_global_tags, save_global_tags,
 )
-from ..publish.bilibili import Credential, upload_video_sync
+from ..publish.bilibili import Credential, upload_video_sync, get_zone_tree, get_available_topics_sync
 
 app = Flask(__name__)
 
@@ -620,6 +620,67 @@ async function bindAndProcess(id){
   processVideo(id);
 }
 
+// ── Zone / Topic helpers ──
+let _zoneTree = null;
+let _cachedCred = null;
+
+async function getZoneTree(){
+  if(_zoneTree) return _zoneTree;
+  _zoneTree = await api('GET','/api/zones');
+  return _zoneTree;
+}
+
+function renderZoneOptions(zones, selectedTid){
+  let html = '<option value="">-- 选择分区 --</option>';
+  for(const zone of zones){
+    // Parent zone as optgroup header (not selectable)
+    html += `<optgroup label="${zone.name}">`;
+    html += `<option value="${zone.tid}" ${zone.tid===selectedTid?'selected':''}>${zone.name}（全部分区）</option>`;
+    for(const child of (zone.children||[])){
+      html += `<option value="${child.tid}" ${child.tid===selectedTid?'selected':''}>&nbsp;&nbsp;${child.name}</option>`;
+    }
+    html += '</optgroup>';
+  }
+  return html;
+}
+
+async function onZoneChange(){
+  const tid = parseInt(document.getElementById('segTid').value);
+  const topicSelect = document.getElementById('segTopic');
+  const selectedTopicId = parseInt(topicSelect.dataset.currentTopic || '0');
+  topicSelect.innerHTML = '<option value="">加载中…</option>';
+  topicSelect.disabled = true;
+
+  if(!tid){
+    topicSelect.innerHTML = '<option value="">-- 请先选择分区 --</option>';
+    topicSelect.disabled = true;
+    return;
+  }
+
+  // Try to load topics from API
+  try{
+    const sessdata = document.getElementById('upSessdata')?.value || '';
+    const biliJct = document.getElementById('upBiliJct')?.value || '';
+    const buvid3 = document.getElementById('upBuvid3')?.value || '';
+    if(sessdata && biliJct){
+      const topics = await api('GET','/api/topics?tid='+tid+'&sessdata='+encodeURIComponent(sessdata)+'&bili_jct='+encodeURIComponent(biliJct)+'&buvid3='+encodeURIComponent(buvid3));
+      if(topics && topics.length && !topics.error){
+        let html = '<option value="">-- 不选择话题 --</option>';
+        for(const t of topics){
+          const sel = t.id === selectedTopicId ? 'selected' : '';
+          html += `<option value="${t.id}" ${sel}>${t.name}</option>`;
+        }
+        topicSelect.innerHTML = html;
+        topicSelect.disabled = false;
+        return;
+      }
+    }
+  }catch(e){}
+
+  topicSelect.innerHTML = '<option value="">-- 暂无可用话题（需先填写Cookie） --</option>';
+  topicSelect.disabled = true;
+}
+
 // ── Edit Segment Modal ──
 async function editSegment(id){
   const segs=await api('GET','/api/segments');
@@ -627,14 +688,16 @@ async function editSegment(id){
   if(!seg)return;
   const games=await api('GET','/api/game-types');
   const gameNames=Object.keys(games);
+  const zones=await getZoneTree();
   const m=document.getElementById('gameModal');
   const gameOpts=gameNames.map(g=>`<option value="${g}" ${seg.game_type===g?'selected':''}>${g}</option>`).join('');
+  const zoneOpts=renderZoneOptions(zones, seg.tid||4);
 
   // Check if game_type was inherited from raw video
   const inheritedNote = seg.game_type ? `<div class="msg msg-info" style="font-size:12px">🎮 游戏信息来自原始视频，可手动修改</div>` : '';
 
   m.innerHTML=`
-    <div class="modal">
+    <div class="modal" style="max-width:560px">
       <h2>编辑发布信息</h2>
       ${inheritedNote}
       <div class="field">
@@ -646,6 +709,14 @@ async function editSegment(id){
         <div class="field"><label>标题</label><input id="segTitle" value="${seg.title||''}" placeholder="如 绝杀" oninput="onSegTitleChange()"></div>
       </div>
       <div class="field"><label>标签（英文逗号分隔）</label><input id="segTags" value="${(seg.tags||[]).join(',')}"></div>
+      <div class="field">
+        <label>B站分区</label>
+        <select id="segTid" onchange="onZoneChange()">${zoneOpts}</select>
+      </div>
+      <div class="field">
+        <label>活动/话题（需先填写Cookie）</label>
+        <select id="segTopic" data-current-topic="${seg.topic_id||0}" disabled><option value="">-- 请先选择分区 --</option></select>
+      </div>
       <div class="full-name" id="fullNamePreview">${seg.full_name||''}</div>
       <div class="flex" style="margin-top:16px">
         <button class="btn btn-primary" onclick="saveSegment('${id}')">保存</button>
@@ -655,6 +726,8 @@ async function editSegment(id){
   `;
   m.classList.add('open');
   if(!seg.game_type&&gameNames.length) onGameChange();
+  // Load topics after modal is shown
+  setTimeout(()=>onZoneChange(), 100);
 }
 
 async function onGameChange(){
@@ -690,8 +763,11 @@ async function saveSegment(id){
   const number=parseInt(document.getElementById('segNumber').value)||0;
   const title=document.getElementById('segTitle').value.trim();
   const tags=document.getElementById('segTags').value.split(',').map(s=>s.trim()).filter(Boolean);
+  const tid=parseInt(document.getElementById('segTid').value)||4;
+  const topicSelect=document.getElementById('segTopic');
+  const topicId=topicSelect.value?parseInt(topicSelect.value):null;
   if(!title){alert('请输入标题');return}
-  await api('POST','/api/segment/'+id,{game_type:gameType,number,title,tags});
+  await api('POST','/api/segment/'+id,{game_type:gameType,number,title,tags,tid,topic_id:topicId});
   closeGameModal();
   route();
 }
@@ -701,11 +777,23 @@ async function showUpload(id){
   const segs=await api('GET','/api/segments');
   const seg=segs.find(s=>s.id===id);
   if(!seg)return;
+  const zones=await getZoneTree();
+  // Find zone name
+  let zoneName = '游戏（默认）';
+  const tid = seg.tid || 4;
+  for(const z of zones){
+    if(z.tid===tid) { zoneName = z.name; break; }
+    for(const c of (z.children||[])){
+      if(c.tid===tid) { zoneName = z.name+' > '+c.name; break; }
+    }
+  }
+  const topicInfo = seg.topic_id ? `（话题ID: ${seg.topic_id}）` : '';
   const m=document.getElementById('gameModal');
   m.innerHTML=`
     <div class="modal">
       <h2>上传到B站</h2>
       <div class="msg msg-info">即将上传：${seg.full_name||seg.file_name}</div>
+      <div class="msg msg-info" style="font-size:12px">📺 分区：${zoneName} (tid=${tid}) ${topicInfo}</div>
       <div class="field"><label>SESSDATA</label><input id="upSessdata" placeholder="从浏览器 Cookie 获取"></div>
       <div class="row">
         <div class="field"><label>BILI_JCT</label><input id="upBiliJct" placeholder="csrf token"></div>
@@ -878,6 +966,9 @@ def api_update_segment(segment_id):
     title = data.get("title", "").strip()
     tags = data.get("tags", [])
     number = data.get("number")
+    tid = data.get("tid")
+    topic_id = data.get("topic_id")
+    mission_id = data.get("mission_id")
 
     if not title:
         return jsonify({"ok": False, "error": "标题不能为空"})
@@ -891,6 +982,18 @@ def api_update_segment(segment_id):
             number=number,
         )
         if seg:
+            # Save zone/topic info separately
+            segs = load_segments()
+            for s in segs:
+                if s["id"] == segment_id:
+                    if tid is not None:
+                        s["tid"] = tid
+                    if topic_id is not None:
+                        s["topic_id"] = topic_id
+                    if mission_id is not None:
+                        s["mission_id"] = mission_id
+                    save_segments(segs)
+                    break
             return jsonify({"ok": True, "segment": seg})
         return jsonify({"ok": False, "error": "片段不存在"})
     except ValueError as e:
@@ -949,6 +1052,10 @@ def api_upload():
     if not tags:
         return jsonify({"ok": False, "error": "至少需要一个标签，请先编辑"})
 
+    tid = seg.get("tid", 4)
+    topic_id = seg.get("topic_id")
+    mission_id = seg.get("mission_id")
+
     cred = Credential(sessdata=sessdata, bili_jct=bili_jct, buvid3=buvid3)
     seg["status"] = "uploading"
     save_segments(segs)
@@ -959,8 +1066,10 @@ def api_upload():
             file_path=file_path,
             title=title,
             desc=title,
-            tid=4,
+            tid=tid,
             tags=tags,
+            topic_id=topic_id,
+            mission_id=mission_id,
         )
         seg["status"] = "uploaded"
         seg["upload_result"] = {
@@ -973,6 +1082,37 @@ def api_upload():
     except Exception as e:
         seg["status"] = "ready"
         save_segments(segs)
+        return jsonify({"ok": False, "error": str(e)})
+
+
+# ── API: Zone / Topic ──────────────────────────────────────────────
+
+@app.route("/api/zones")
+def api_zones():
+    """Return the Bilibili zone/tid tree."""
+    return jsonify(get_zone_tree())
+
+
+@app.route("/api/topics")
+def api_topics():
+    """Get available topics for a given tid.
+    Requires credential cookies (sessdata, bili_jct) to be passed as query params.
+    """
+    tid = request.args.get("tid", type=int)
+    sessdata = request.args.get("sessdata", "")
+    bili_jct = request.args.get("bili_jct", "")
+    buvid3 = request.args.get("buvid3", "")
+
+    if not tid:
+        return jsonify([])
+    if not sessdata or not bili_jct:
+        return jsonify({"ok": False, "error": "需要 SESSDATA 和 BILI_JCT"})
+
+    try:
+        cred = Credential(sessdata=sessdata, bili_jct=bili_jct, buvid3=buvid3)
+        topics = get_available_topics_sync(tid, cred)
+        return jsonify(topics)
+    except Exception as e:
         return jsonify({"ok": False, "error": str(e)})
 
 

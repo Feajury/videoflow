@@ -1,0 +1,14 @@
+{
+  "watch_dir": "\\\\192.168.31.241\\test/待剪辑",
+  "output_dir": "\\\\192.168.31.241\\test/已剪辑",
+  "local_work_dir": "D:\\code\\videoflow\\temp",
+  "trim_defaults": {
+    "segment_duration": 180.0,
+    "freeze_duration": 5.0,
+    "black_duration": 3.0,
+    "white_duration": 3.0,
+    "low_motion_duration": 5.0,
+    "low_motion_noise": 0.01,
+    "ffmpeg_path": "ffmpeg"
+  }
+}
