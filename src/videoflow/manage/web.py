@@ -11,7 +11,7 @@ from .config import (
     load_raw_videos, load_segments, save_segments,
     load_global_tags, save_global_tags,
 )
-from ..publish.bilibili import Credential, upload_video_sync, get_zone_tree, get_available_topics_sync
+from ..publish.bilibili import Credential, upload_video_sync, get_zone_tree, get_available_topics_sync, type2_to_tid
 
 # golive Cookie 路径
 _GOLIVE_COOKIE_PATH = os.path.join(os.path.dirname(__file__), "..", "..", "..", "..", "golive", "cookies.json")
@@ -647,28 +647,34 @@ async function getZoneTree(){
   return _zoneTree;
 }
 
-function renderZoneOptions(zones, selectedTid){
+function renderZoneOptions(zones, selectedTypeId){
   let html = '<option value="">-- 选择分区 --</option>';
   for(const zone of zones){
-    // Parent zone as optgroup header (not selectable)
-    html += `<optgroup label="${zone.name}">`;
-    html += `<option value="${zone.tid}" ${zone.tid===selectedTid?'selected':''}>${zone.name}（全部分区）</option>`;
-    for(const child of (zone.children||[])){
-      html += `<option value="${child.tid}" ${child.tid===selectedTid?'selected':''}>&nbsp;&nbsp;${child.name}</option>`;
+    const children = zone.children || [];
+    if(children.length === 0){
+      // Flat category (no sub-categories)
+      html += `<option value="${zone.type_id}" ${zone.type_id===selectedTypeId?'selected':''}>${zone.name}</option>`;
+    }else{
+      // Category with sub-categories
+      html += `<optgroup label="${zone.name}">`;
+      html += `<option value="${zone.type_id}" ${zone.type_id===selectedTypeId?'selected':''}>${zone.name}（全部）</option>`;
+      for(const child of children){
+        html += `<option value="${child.type_id}" ${child.type_id===selectedTypeId?'selected':''}>&nbsp;&nbsp;${child.name}</option>`;
+      }
+      html += '</optgroup>';
     }
-    html += '</optgroup>';
   }
   return html;
 }
 
 async function onZoneChange(){
-  const tid = parseInt(document.getElementById('segTid').value);
+  const typeId = parseInt(document.getElementById('segTypeId').value);
   const topicSelect = document.getElementById('segTopic');
   const selectedTopicId = parseInt(topicSelect.dataset.currentTopic || '0');
   topicSelect.innerHTML = '<option value="">加载中…</option>';
   topicSelect.disabled = true;
 
-  if(!tid){
+  if(!typeId){
     topicSelect.innerHTML = '<option value="">-- 请先选择分区 --</option>';
     topicSelect.disabled = true;
     return;
@@ -703,7 +709,7 @@ async function editSegment(id){
   const zones=await getZoneTree();
   const m=document.getElementById('gameModal');
   const gameOpts=gameNames.map(g=>`<option value="${g}" ${seg.game_type===g?'selected':''}>${g}</option>`).join('');
-  const zoneOpts=renderZoneOptions(zones, seg.tid||4);
+  const zoneOpts=renderZoneOptions(zones, seg.type_id||1008);
 
   // Check if game_type was inherited from raw video
   const inheritedNote = seg.game_type ? `<div class="msg msg-info" style="font-size:12px">🎮 游戏信息来自原始视频，可手动修改</div>` : '';
@@ -723,7 +729,7 @@ async function editSegment(id){
       <div class="field"><label>标签（英文逗号分隔）</label><input id="segTags" value="${(seg.tags||[]).join(',')}"></div>
       <div class="field">
         <label>B站分区</label>
-        <select id="segTid" onchange="onZoneChange()">${zoneOpts}</select>
+        <select id="segTypeId" onchange="onZoneChange()">${zoneOpts}</select>
       </div>
       <div class="field">
         <label>活动/话题（需先填写Cookie）</label>
@@ -775,11 +781,11 @@ async function saveSegment(id){
   const number=parseInt(document.getElementById('segNumber').value)||0;
   const title=document.getElementById('segTitle').value.trim();
   const tags=document.getElementById('segTags').value.split(',').map(s=>s.trim()).filter(Boolean);
-  const tid=parseInt(document.getElementById('segTid').value)||4;
+  const typeId=parseInt(document.getElementById('segTypeId').value)||1008;
   const topicSelect=document.getElementById('segTopic');
   const topicId=topicSelect.value?parseInt(topicSelect.value):null;
   if(!title){alert('请输入标题');return}
-  await api('POST','/api/segment/'+id,{game_type:gameType,number,title,tags,tid,topic_id:topicId});
+  await api('POST','/api/segment/'+id,{game_type:gameType,number,title,tags,type_id:typeId,topic_id:topicId});
   closeGameModal();
   route();
 }
@@ -792,11 +798,11 @@ async function showUpload(id){
   const zones=await getZoneTree();
   // Find zone name
   let zoneName = '游戏（默认）';
-  const tid = seg.tid || 4;
+  const typeId = seg.type_id || 1008;
   for(const z of zones){
-    if(z.tid===tid) { zoneName = z.name; break; }
+    if(z.type_id===typeId) { zoneName = z.name; break; }
     for(const c of (z.children||[])){
-      if(c.tid===tid) { zoneName = z.name+' > '+c.name; break; }
+      if(c.type_id===typeId) { zoneName = z.name+' > '+c.name; break; }
     }
   }
   const topicInfo = seg.topic_id ? `（话题ID: ${seg.topic_id}）` : '';
@@ -805,7 +811,7 @@ async function showUpload(id){
     <div class="modal">
       <h2>上传到B站</h2>
       <div class="msg msg-info">即将上传：${seg.full_name||seg.file_name}</div>
-      <div class="msg msg-info" style="font-size:12px">📺 分区：${zoneName} (tid=${tid}) ${topicInfo}</div>
+      <div class="msg msg-info" style="font-size:12px">📺 分区：${zoneName} (type_id=${typeId}) ${topicInfo}</div>
       <div class="msg msg-info" style="font-size:12px">🔑 使用 golive 已保存的 B站登录凭证</div>
       <div id="uploadResult"></div>
       <div class="flex" style="margin-top:16px">
@@ -972,7 +978,7 @@ def api_update_segment(segment_id):
     title = data.get("title", "").strip()
     tags = data.get("tags", [])
     number = data.get("number")
-    tid = data.get("tid")
+    type_id = data.get("type_id")
     topic_id = data.get("topic_id")
     mission_id = data.get("mission_id")
 
@@ -992,8 +998,8 @@ def api_update_segment(segment_id):
             segs = load_segments()
             for s in segs:
                 if s["id"] == segment_id:
-                    if tid is not None:
-                        s["tid"] = tid
+                    if type_id is not None:
+                        s["type_id"] = type_id
                     if topic_id is not None:
                         s["topic_id"] = topic_id
                     if mission_id is not None:
@@ -1066,9 +1072,11 @@ def api_upload():
     if not tags:
         return jsonify({"ok": False, "error": "至少需要一个标签，请先编辑"})
 
-    tid = seg.get("tid", 4)
+    type_id = seg.get("type_id", 1008)
     topic_id = seg.get("topic_id")
     mission_id = seg.get("mission_id")
+    # 转换为传统 tid 供 bilibili_api 使用
+    upload_tid = type2_to_tid(type_id)
 
     cred = Credential(sessdata=sessdata, bili_jct=bili_jct, buvid3=buvid3)
     seg["status"] = "uploading"
@@ -1080,7 +1088,7 @@ def api_upload():
             file_path=file_path,
             title=title,
             desc=title,
-            tid=tid,
+            tid=upload_tid,
             tags=tags,
             topic_id=topic_id,
             mission_id=mission_id,
@@ -1112,8 +1120,8 @@ def api_topics():
     """Get available topics for a given tid.
     Uses golive saved cookies automatically.
     """
-    tid = request.args.get("tid", type=int)
-    if not tid:
+    type_id = request.args.get("type_id", type=int)
+    if not type_id:
         return jsonify([])
 
     # Auto-load credentials from golive cookies.json
@@ -1125,6 +1133,12 @@ def api_topics():
 
     try:
         cred = Credential(sessdata=sessdata, bili_jct=bili_jct)
+        # 话题按父级分类查询
+        if type_id >= 10000:
+            parent_type_id = type_id // 10
+        else:
+            parent_type_id = type_id
+        tid = type2_to_tid(parent_type_id)
         topics = get_available_topics_sync(tid, cred)
         return jsonify(topics)
     except Exception as e:

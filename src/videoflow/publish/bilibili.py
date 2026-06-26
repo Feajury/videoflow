@@ -10,7 +10,7 @@ import os
 from typing import Any, Optional
 
 from bilibili_api import Credential as BiliCredential
-from bilibili_api import video_uploader, video_zone
+from bilibili_api import video_uploader
 from bilibili_api.utils.picture import Picture
 from bilibili_api.utils.network import Api
 
@@ -52,47 +52,144 @@ class Credential:
         )
 
 
-# ── Video zone list (from bilibili_api.video_zone) ──────────────────
+# ── B站创作类型列表 (from type2/list API) ────────────────────────
+# 对应官方上传页面使用的分类体系，type_id 可直接用于投稿提交
+# 数据来源：https://member.bilibili.com/x/vupre/web/archive/human/type2/list
 
-def _build_zone_tree():
-    """Build zone tree from bilibili_api.video_zone.get_zone_list()."""
-    raw = video_zone.get_zone_list()
-    # Collect top-level zones (those without 'father')
-    tops = {}
-    for z in raw:
-        tid = z.get("tid")
-        if tid is None or tid == 0:
-            continue
-        if "father" not in z:
-            tops[tid] = {"tid": tid, "name": z["name"], "children": []}
-    # Assign children
-    for z in raw:
-        if "father" in z:
-            ftid = z["father"].get("tid")
-            if ftid and ftid in tops:
-                tid = z.get("tid")
-                if tid is not None:
-                    tops[ftid]["children"].append({"tid": tid, "name": z["name"]})
-    return list(tops.values())
+# type_id → tid 映射（用于向后兼容的需要 tid 的场景）
+_TYPE2_TO_TID = {
+    1001: 181,  # 影视
+    1002: 5,    # 娱乐
+    1003: 3,    # 音乐
+    1004: 129,  # 舞蹈
+    1005: 1,    # 动画
+    1006: 162,  # 绘画
+    1007: 119,  # 鬼畜
+    1008: 4,    # 游戏
+    1009: 202,  # 资讯
+    1010: 36,   # 知识
+    1011: 201,  # 人工智能
+    1012: 95,   # 科技数码
+    1013: 223,  # 汽车
+    1014: 155,  # 时尚美妆
+    1015: 239,  # 家装房产
+    1016: 250,  # 户外潮流
+    1017: 164,  # 健身
+    1018: 234,  # 体育运动
+    1019: 161,  # 手工
+    1020: 211,  # 美食
+    1021: 85,   # 小剧场
+    1022: 250,  # 旅游出行
+    1023: 251,  # 三农
+    1024: 217,  # 动物
+    1025: 254,  # 亲子
+    1026: 266,  # 健康
+    1027: 267,  # 情感
+    1029: 21,   # vlog
+    1030: 160,  # 生活兴趣
+    1031: 209,  # 生活经验
+    # 游戏子分区
+    10081: 17,   # 单机游戏
+    10082: 65,   # 网络游戏
+    10083: 172,  # 手机游戏
+    10084: 171,  # 电子竞技
+    10085: 173,  # 桌游棋牌
+    10086: 136,  # 音游
+    10087: 121,  # GMV
+    10088: 19,   # Mugen
+}
+
+# 子分区数据（从 pre API typelist 获取，按 type_id 分组）
+_TYPE2_CHILDREN = {
+    # 游戏 (type_id=1008) 的子分区
+    1008: [
+        {"type_id": 10081, "name": "单机游戏", "tid": 17},
+        {"type_id": 10082, "name": "网络游戏", "tid": 65},
+        {"type_id": 10083, "name": "手机游戏", "tid": 172},
+        {"type_id": 10084, "name": "电子竞技", "tid": 171},
+        {"type_id": 10085, "name": "桌游棋牌", "tid": 173},
+        {"type_id": 10086, "name": "音游", "tid": 136},
+        {"type_id": 10087, "name": "GMV", "tid": 121},
+        {"type_id": 10088, "name": "Mugen", "tid": 19},
+    ],
+}
 
 
-# Cached zone tree (built once at import time)
-BILIBILI_ZONES = _build_zone_tree()
+# B站创作类型列表（静态数据，对应 type2/list API 返回）
+_TYPE2_LIST = [
+    {"type_id": 1001, "name": "影视"},
+    {"type_id": 1002, "name": "娱乐"},
+    {"type_id": 1003, "name": "音乐"},
+    {"type_id": 1004, "name": "舞蹈"},
+    {"type_id": 1005, "name": "动画"},
+    {"type_id": 1006, "name": "绘画"},
+    {"type_id": 1007, "name": "鬼畜"},
+    {"type_id": 1008, "name": "游戏"},
+    {"type_id": 1009, "name": "资讯"},
+    {"type_id": 1010, "name": "知识"},
+    {"type_id": 1011, "name": "人工智能"},
+    {"type_id": 1012, "name": "科技数码"},
+    {"type_id": 1013, "name": "汽车"},
+    {"type_id": 1014, "name": "时尚美妆"},
+    {"type_id": 1015, "name": "家装房产"},
+    {"type_id": 1016, "name": "户外潮流"},
+    {"type_id": 1017, "name": "健身"},
+    {"type_id": 1018, "name": "体育运动"},
+    {"type_id": 1019, "name": "手工"},
+    {"type_id": 1020, "name": "美食"},
+    {"type_id": 1021, "name": "小剧场"},
+    {"type_id": 1022, "name": "旅游出行"},
+    {"type_id": 1023, "name": "三农"},
+    {"type_id": 1024, "name": "动物"},
+    {"type_id": 1025, "name": "亲子"},
+    {"type_id": 1026, "name": "健康"},
+    {"type_id": 1027, "name": "情感"},
+    {"type_id": 1029, "name": "vlog"},
+    {"type_id": 1030, "name": "生活兴趣"},
+    {"type_id": 1031, "name": "生活经验"},
+]
 
 
-def get_zone_list() -> list[dict]:
-    """Return the full zone list as a flat list with parent info."""
-    result = []
-    for zone in BILIBILI_ZONES:
-        result.append({"tid": zone["tid"], "name": zone["name"], "parent": ""})
-        for child in zone.get("children", []):
-            result.append({"tid": child["tid"], "name": child["name"], "parent": zone["name"]})
-    return result
+def get_type2_list() -> list[dict]:
+    """Return the type2 category list (flat)."""
+    return _TYPE2_LIST
 
 
 def get_zone_tree() -> list[dict]:
-    """Return the full zone list as a tree structure."""
-    return BILIBILI_ZONES
+    """Return zone tree with type2 categories and their sub-categories.
+    
+    Each item: {"type_id": int, "name": str, "children": [{"type_id": int, "name": str, "tid": int}, ...]}
+    """
+    result = []
+    for t in _TYPE2_LIST:
+        children = _TYPE2_CHILDREN.get(t["type_id"], [])
+        result.append({
+            "type_id": t["type_id"],
+            "name": t["name"],
+            "children": children,
+        })
+    return result
+
+
+def type2_to_tid(type_id: int) -> int:
+    """Convert type2 type_id to traditional tid (fallback for backward compatibility)."""
+    # 先查精确映射，如果找不到则查父级 type_id（去掉最后一位）
+    tid = _TYPE2_TO_TID.get(type_id)
+    if tid is not None:
+        return tid
+    # 尝试父级 type_id（如 10083 → 1008）
+    parent = type_id // 10
+    return _TYPE2_TO_TID.get(parent, 4)
+
+
+def get_zone_list() -> list[dict]:
+    """Return all zones as a flat list (legacy, for backward compatibility)."""
+    result = []
+    for t in _TYPE2_LIST:
+        result.append({"type_id": t["type_id"], "name": t["name"], "parent": ""})
+        for c in _TYPE2_CHILDREN.get(t["type_id"], []):
+            result.append({"type_id": c["type_id"], "name": c["name"], "parent": t["name"]})
+    return result
 
 
 async def get_available_topics(tid: int, credential: Credential) -> list[dict]:

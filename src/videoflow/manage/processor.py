@@ -161,7 +161,7 @@ def process_raw_video(raw_video: dict) -> list[dict]:
                 "title": "",
                 "full_name": "",
                 "tags": [],
-                "tid": 4,
+                "type_id": 1008,
                 "topic_id": None,
                 "mission_id": None,
                 "status": "draft",
