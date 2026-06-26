@@ -296,7 +296,7 @@ def assign_segment_info(
     segment["title"] = title
     segment["tags"] = final_tags
     segment["full_name"] = full_name
-    segment["status"] = "draft"
+    segment["status"] = "ready"
 
     save_segments(segs)
     return segment
