@@ -637,6 +637,19 @@ async function bindAndProcess(id){
   processVideo(id);
 }
 
+// ── Topic Search Filter ──
+function filterTopics(){
+  const input = document.getElementById('segTopicSearch');
+  const select = document.getElementById('segTopic');
+  if(!input || !select) return;
+  const q = input.value.trim().toLowerCase();
+  for(const opt of select.options){
+    if(!opt.value){ continue; } // skip placeholder
+    const match = !q || opt.text.toLowerCase().includes(q);
+    opt.style.display = match ? '' : 'none';
+  }
+}
+
 // ── Zone / Topic helpers ──
 let _zoneTree = null;
 let _cachedCred = null;
@@ -679,6 +692,13 @@ async function onZoneChange(){
       }
       topicSelect.innerHTML = html;
       topicSelect.disabled = false;
+      // Show search input and clear previous filter
+      const searchInput = document.getElementById('segTopicSearch');
+      if(searchInput){
+        searchInput.style.display = '';
+        searchInput.value = '';
+        filterTopics();
+      }
       return;
     }
   }catch(e){}
@@ -721,6 +741,7 @@ async function editSegment(id){
       </div>
       <div class="field">
         <label>活动/话题</label>
+        <input id="segTopicSearch" type="text" placeholder="搜索话题..." style="display:none;margin-bottom:4px;width:100%" oninput="filterTopics()">
         <select id="segTopic" data-current-topic="${seg.topic_id||0}" disabled><option value="">-- 请先选择分区 --</option></select>
       </div>
       <div class="full-name" id="fullNamePreview">${seg.full_name||''}</div>
