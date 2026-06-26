@@ -88,31 +88,8 @@ _TYPE2_TO_TID = {
     1029: 21,   # vlog
     1030: 160,  # 生活兴趣
     1031: 209,  # 生活经验
-    # 游戏子分区
-    10081: 17,   # 单机游戏
-    10082: 65,   # 网络游戏
-    10083: 172,  # 手机游戏
-    10084: 171,  # 电子竞技
-    10085: 173,  # 桌游棋牌
-    10086: 136,  # 音游
-    10087: 121,  # GMV
-    10088: 19,   # Mugen
 }
-
-# 子分区数据（从 pre API typelist 获取，按 type_id 分组）
-_TYPE2_CHILDREN = {
-    # 游戏 (type_id=1008) 的子分区
-    1008: [
-        {"type_id": 10081, "name": "单机游戏", "tid": 17},
-        {"type_id": 10082, "name": "网络游戏", "tid": 65},
-        {"type_id": 10083, "name": "手机游戏", "tid": 172},
-        {"type_id": 10084, "name": "电子竞技", "tid": 171},
-        {"type_id": 10085, "name": "桌游棋牌", "tid": 173},
-        {"type_id": 10086, "name": "音游", "tid": 136},
-        {"type_id": 10087, "name": "GMV", "tid": 121},
-        {"type_id": 10088, "name": "Mugen", "tid": 19},
-    ],
-}
+# No sub-categories for type2 (B站官方 type2/list 无子分区)
 
 
 # B站创作类型列表（静态数据，对应 type2/list API 返回）
@@ -156,19 +133,11 @@ def get_type2_list() -> list[dict]:
 
 
 def get_zone_tree() -> list[dict]:
-    """Return zone tree with type2 categories and their sub-categories.
+    """Return zone tree with type2 categories (flat, no sub-categories).
     
-    Each item: {"type_id": int, "name": str, "children": [{"type_id": int, "name": str, "tid": int}, ...]}
+    Matches B站官方 type2/list API.
     """
-    result = []
-    for t in _TYPE2_LIST:
-        children = _TYPE2_CHILDREN.get(t["type_id"], [])
-        result.append({
-            "type_id": t["type_id"],
-            "name": t["name"],
-            "children": children,
-        })
-    return result
+    return [{"type_id": t["type_id"], "name": t["name"]} for t in _TYPE2_LIST]
 
 
 def type2_to_tid(type_id: int) -> int:
@@ -183,13 +152,8 @@ def type2_to_tid(type_id: int) -> int:
 
 
 def get_zone_list() -> list[dict]:
-    """Return all zones as a flat list (legacy, for backward compatibility)."""
-    result = []
-    for t in _TYPE2_LIST:
-        result.append({"type_id": t["type_id"], "name": t["name"], "parent": ""})
-        for c in _TYPE2_CHILDREN.get(t["type_id"], []):
-            result.append({"type_id": c["type_id"], "name": c["name"], "parent": t["name"]})
-    return result
+    """Return all zones as a flat list (same as type2/list)."""
+    return [{"type_id": t["type_id"], "name": t["name"]} for t in _TYPE2_LIST]
 
 
 async def get_available_topics(tid: int, credential: Credential) -> list[dict]:
