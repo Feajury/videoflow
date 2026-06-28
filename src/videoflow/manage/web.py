@@ -1,20 +1,28 @@
 """Flask web UI for video management system."""
 
+import logging
+import logging.handlers
 import os
+import threading
+import time
+from datetime import datetime
 
 from flask import Flask, Response, jsonify, render_template_string, request
+from loguru import logger
 
 from . import scanner, processor
 from .config import (
+    DATA_DIR,
     load_game_types, save_game_types,
     load_config, save_config,
     load_raw_videos, load_segments, save_segments,
     load_global_tags, save_global_tags,
 )
-from ..publish.bilibili import Credential, upload_video_sync, get_zone_tree, get_available_topics_sync, type2_to_tid
+from ..publish.bilibili import Credential, upload_video_sync, get_zone_tree, get_available_topics_v2_sync, search_topics_sync, type2_to_tid, generate_screenshots
 
 # golive Cookie 路径
 _GOLIVE_COOKIE_PATH = os.path.join(os.path.dirname(__file__), "..", "..", "..", "..", "golive", "cookies.json")
+_SCREENSHOTS_DIR = os.path.join(DATA_DIR, "screenshots")
 
 
 def _load_golive_cookies():
@@ -28,6 +36,28 @@ def _load_golive_cookies():
             return json.load(f)
     except Exception:
         return {}
+
+
+# ── Upload file logger ────────────────────────────────────────────────
+
+_upload_logger = logging.getLogger("videoflow.upload")
+_upload_logger.setLevel(logging.DEBUG)
+_upload_log_handler = logging.handlers.RotatingFileHandler(
+    "/Volumes/test/.videoflow/logs/upload.log",
+    maxBytes=10 * 1024 * 1024,  # 10 MB
+    backupCount=5,
+    encoding="utf-8",
+)
+_upload_log_handler.setFormatter(
+    logging.Formatter("[%(asctime)s] %(levelname)s  %(message)s", datefmt="%Y-%m-%d %H:%M:%S")
+)
+_upload_logger.addHandler(_upload_log_handler)
+_upload_logger.propagate = False  # 不传播到 root logger
+
+
+def _log_upload(msg: str, level: str = "info"):
+    """Write a message to the upload file log."""
+    getattr(_upload_logger, level, _upload_logger.info)(msg)
 
 
 app = Flask(__name__)
@@ -70,6 +100,7 @@ _HTML = r"""<!DOCTYPE html>
   .badge-draft{background:#e2e3e5;color:#383d41}
   .badge-uploading{background:#cce5ff;color:#004085}
   .badge-uploaded{background:#d4edda;color:#155724}
+  .badge-scheduled{display:inline-block;font-size:11px;padding:2px 6px;border-radius:4px;background:#e8f4fd;color:#0066cc;white-space:nowrap;margin-top:2px}
   .badge-failed{background:#f8d7da;color:#721c24}
   .btn{display:inline-flex;align-items:center;gap:4px;padding:6px 14px;font-size:13px;font-weight:500;border:none;border-radius:6px;cursor:pointer;transition:background .15s}
   .btn-primary{background:#00a1d6;color:#fff}
@@ -105,18 +136,74 @@ _HTML = r"""<!DOCTYPE html>
   .action-group{margin-top:16px;padding-top:12px;border-top:1px solid #eee}
   .text-muted{color:#888;font-size:12px}
   .full-name{font-size:15px;font-weight:600;color:#1a1a2e;padding:6px 10px;background:#f0f4ff;border-radius:6px;margin-top:8px}
+  .combo-wrap{position:relative}
+  .combo-trigger{display:flex;align-items:center;justify-content:space-between;width:100%;padding:7px 10px;font-size:13px;border:1px solid #d0d5dd;border-radius:6px;background:#fff;cursor:pointer;user-select:none;min-height:34px}
+  .combo-trigger:hover{border-color:#00a1d6}
+  .combo-trigger.disabled{background:#f5f5f5;cursor:not-allowed;color:#999}
+  .combo-arrow{font-size:10px;color:#999;margin-left:6px;transition:transform .15s}
+  .combo-dropdown{position:absolute;top:100%;left:0;right:0;z-index:100;background:#fff;border:1px solid #d0d5dd;border-radius:6px;box-shadow:0 4px 12px rgba(0,0,0,.12);margin-top:2px;max-height:250px;display:flex;flex-direction:column}
+  .combo-dropdown .search{padding:8px 8px 0}
+  .combo-dropdown input{width:100%;padding:6px 8px;font-size:13px;border:1px solid #d0d5dd;border-radius:4px;outline:none;font-family:inherit;box-sizing:border-box}
+  .combo-dropdown input:focus{border-color:#00a1d6}
+  .combo-options{overflow-y:auto;max-height:200px;padding:4px}
+  .combo-option{padding:6px 10px;font-size:13px;border-radius:4px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .combo-option:hover{background:#e8f4fd;color:#005c8a}
+  .combo-option.selected{background:#00a1d6;color:#fff}
+  .combo-option.hidden{display:none}
+  .cover-grid{display:flex;gap:6px;overflow-x:auto;padding:4px 0;max-width:100%}
+  .cover-grid::-webkit-scrollbar{height:4px}
+  .cover-grid::-webkit-scrollbar-thumb{background:#d0d5dd;border-radius:2px}
+  .cover-item{flex:0 0 auto;width:120px;border:2px solid transparent;border-radius:6px;cursor:pointer;overflow:hidden;transition:border-color .15s}
+  .cover-item:hover{border-color:#00a1d6}
+  .cover-item.selected{border-color:#00a1d6;box-shadow:0 0 0 2px #00a1d644}
+  .cover-item img{width:100%;height:68px;object-fit:cover;display:block;border-radius:4px}
+  .cover-item.custom{height:68px;display:flex;align-items:center;justify-content:center;font-size:11px;color:#999;background:#f5f5f5;border-radius:4px;width:120px}
+  .nav-toggle{display:none;background:none;border:none;color:#fff;font-size:22px;cursor:pointer;padding:0;line-height:1}
+  @media(max-width:768px){
+    .nav{flex-wrap:wrap;gap:0;padding:0 16px;height:auto;min-height:52px}
+    .nav h1{flex:1;padding:14px 0}
+    .nav a{width:100%;padding:12px 16px;border-radius:0;border-top:1px solid rgba(255,255,255,.06)}
+    .nav a:hover{background:rgba(255,255,255,.08)}
+    .nav a.active{background:rgba(255,255,255,.12)}
+    .nav-links{display:none;width:100%}
+    .nav-links.open{display:block}
+    .nav-toggle{display:block}
+    .container{padding:16px 12px}
+    .page-title{font-size:18px}
+    .stats{grid-template-columns:repeat(2,1fr);gap:8px}
+    .stat-card{padding:12px}
+    .stat-card .num{font-size:22px}
+    .card{padding:14px;overflow-x:auto}
+    .card h2{font-size:14px}
+    table{font-size:12px}
+    th,td{padding:6px 8px}
+    .table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+    .row{flex-direction:column;gap:0}
+    .modal{padding:16px}
+    .cover-item{width:90px}
+    .cover-item img{height:52px}
+    .cover-item.custom{height:52px;width:90px}
+    .full-name{font-size:13px;padding:4px 8px}
+    .btn{font-size:12px;padding:5px 10px}
+    .log-box{font-size:11px;max-height:200px}
+    .combo-dropdown{position:fixed;top:auto;left:12px;right:12px;bottom:12px;max-height:60vh;border-radius:10px}
+    .msg{font-size:12px;padding:8px 12px}
+  }
 </style>
 </head>
 <body>
 
 <div class="nav">
   <h1>🎬 VideoFlow</h1>
-  <a href="/" class="active">工作台</a>
-  <a href="/raw-videos">待剪辑</a>
-  <a href="/segments">待发布</a>
-  <a href="/published">已发布</a>
-  <a href="/game-types">游戏管理</a>
-  <a href="/settings">设置</a>
+  <button class="nav-toggle" id="navToggle" onclick="toggleNav()">☰</button>
+  <div class="nav-links" id="navLinks">
+    <a href="/" class="active">工作台</a>
+    <a href="/raw-videos">待剪辑</a>
+    <a href="/segments">待发布</a>
+    <a href="/published">已发布</a>
+    <a href="/game-types">游戏管理</a>
+    <a href="/settings">设置</a>
+  </div>
 </div>
 
 <div class="container" id="app"></div>
@@ -125,7 +212,10 @@ _HTML = r"""<!DOCTYPE html>
 const $ = id=>document.getElementById(id);
 const app = document.getElementById('app');
 
-function render(html){app.innerHTML=html}
+function render(html){app.innerHTML=html;closeNav()}
+
+function toggleNav(){document.getElementById('navLinks').classList.toggle('open')}
+function closeNav(){document.getElementById('navLinks').classList.remove('open')}
 
 function e(tag,attrs={},...children){
   const el=document.createElement(tag);
@@ -150,6 +240,7 @@ function fmtDate(d){if(!d)return'-';return new Date(d).toLocaleString('zh-CN')}
 // ── Router ──
 async function route(){
   const path=location.pathname;
+  document.querySelectorAll('.nav a').forEach(a=>a.classList.toggle('active',a.getAttribute('href')===path));
   if(path==='/')return renderDashboard();
   if(path==='/raw-videos')return renderRawVideos();
   if(path==='/segments')return renderSegments();
@@ -325,10 +416,12 @@ async function renderSegments(){
             <td>${v.number||'-'}</td>
             <td style="max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${v.title||'-'}</td>
             <td style="max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${v.full_name||'-'}</td>
-            <td>${badge(v.status,v.status)}</td>
+            <td>${badge(v.status,v.status)}${v.scheduled_at?`<br><span class="badge badge-scheduled">⏰ ${fmtDate(v.scheduled_at)}</span>`:''}</td>
             <td>
               ${v.status==='draft'||v.status==='ready'?`<button class="btn btn-primary btn-sm" onclick="editSegment('${v.id}')">✏️ 编辑</button>`:''}
-              ${v.status==='ready'||v.status==='draft'?`<button class="btn btn-success btn-sm" onclick="showUpload('${v.id}')">📤 上传</button>`:''}
+              ${v.status==='ready'&&!v.scheduled_at?`<button class="btn btn-success btn-sm" onclick="showUpload('${v.id}')">📤 上传</button>`:''}
+              ${v.status==='ready'&&v.scheduled_at?`<span class="text-muted">⏰ 等待定时</span>`:''}
+              ${v.status==='draft'?`<button class="btn btn-success btn-sm" onclick="showUpload('${v.id}')">📤 上传</button>`:''}
               ${v.status==='uploaded'?`<span class="text-muted">已发布</span>`:''}
               ${v.status==='uploading'?'上传中…':''}
             </td>
@@ -428,7 +521,11 @@ function editGame(name){
   });
 }
 
-function closeGameModal(){document.getElementById('gameModal').classList.remove('open')}
+function closeGameModal(){
+  const m=document.getElementById('gameModal');
+  m.querySelectorAll('video').forEach(v=>v.pause());
+  m.classList.remove('open');
+}
 
 async function saveGame(oldName){
   const name=document.getElementById('gameName').value.trim();
@@ -637,18 +734,84 @@ async function bindAndProcess(id){
   processVideo(id);
 }
 
-// ── Topic Search Filter ──
-function filterTopics(){
-  const input = document.getElementById('segTopicSearch');
-  const select = document.getElementById('segTopic');
-  if(!input || !select) return;
-  const q = input.value.trim().toLowerCase();
-  for(const opt of select.options){
-    if(!opt.value){ continue; } // skip placeholder
-    const match = !q || opt.text.toLowerCase().includes(q);
-    opt.style.display = match ? '' : 'none';
+// ── Custom Combobox ──
+let _searchTimer = null;
+const _selectedTopicId = {value: 0};
+let _selectedTopicName = '';
+let _selectedMissionId = 0;
+
+function toggleCombo(){
+  const dd = document.getElementById('segTopicDropdown');
+  if(!dd) return;
+  const trigger = document.getElementById('segTopicTrigger');
+  if(trigger.classList.contains('disabled')) return;
+  const opening = dd.style.display === 'none';
+  dd.style.display = opening ? '' : 'none';
+  if(opening){
+    dd.querySelector('input').focus();
+    dd.querySelector('input').value = '';
+    searchTopics();
   }
 }
+
+async function searchTopics(q){
+  const typeId = parseInt(document.getElementById('segTypeId').value);
+  const keywords = (q || '').trim();
+  if(!typeId && !keywords) return;
+  const list = document.getElementById('segTopicOptions');
+  const select = document.getElementById('segTopic');
+  // show loading
+  list.innerHTML = '<div class="combo-option" style="color:#999;cursor:default">搜索中…</div>';
+  let topics;
+  try{
+    const url = '/api/topics?keywords='+encodeURIComponent(keywords)+'&type_id='+(typeId||'');
+    const r = await fetch(url); // defaults to GET
+    topics = await r.json();
+    if(topics.error){ throw new Error(topics.error); }
+  }catch(e){
+    list.innerHTML = '<div class="combo-option" style="color:#999;cursor:default">加载失败</div>';
+    return;
+  }
+  let optsHtml = '<div class="combo-option" data-value="" data-mission="" data-label="-- 不选择话题 --" onclick="selectTopic(this)">-- 不选择话题 --</div>';
+  let selHtml = '<option value="">-- 不选择话题 --</option>';
+  for(const t of topics){
+    const sel = t.topic_id === _selectedTopicId.value;
+    optsHtml += `<div class="combo-option${sel?' selected':''}" data-value="${t.topic_id}" data-mission="${t.mission_id||0}" data-label="${t.topic_name}" onclick="selectTopic(this)">${t.topic_name}</div>`;
+    selHtml += `<option value="${t.topic_id}" ${sel?'selected':''}>${t.topic_name}</option>`;
+  }
+  list.innerHTML = optsHtml;
+  select.innerHTML = selHtml;
+  select.value = _selectedTopicId.value;
+}
+
+function onSearchInput(v){
+  clearTimeout(_searchTimer);
+  _searchTimer = setTimeout(() => searchTopics(v), 200);
+}
+
+function selectTopic(el){
+  const value = el.dataset.value;
+  const label = el.dataset.label || el.textContent;
+  const mission = parseInt(el.dataset.mission) || 0;
+  _selectedTopicId.value = parseInt(value) || 0;
+  _selectedTopicName = label;
+  _selectedMissionId = mission;
+  const select = document.getElementById('segTopic');
+  select.value = value;
+  document.getElementById('segTopicText').textContent = label;
+  document.getElementById('segTopicDropdown').style.display = 'none';
+  document.querySelectorAll('#segTopicOptions .combo-option').forEach(o => o.classList.remove('selected'));
+  el.classList.add('selected');
+}
+
+// close combo on outside click
+document.addEventListener('click', function(e){
+  const wrap = document.getElementById('segTopicWrap');
+  if(wrap && !wrap.contains(e.target)){
+    const dd = document.getElementById('segTopicDropdown');
+    if(dd) dd.style.display = 'none';
+  }
+});
 
 // ── Zone / Topic helpers ──
 let _zoneTree = null;
@@ -670,41 +833,27 @@ function renderZoneOptions(zones, selectedTypeId){
 
 async function onZoneChange(){
   const typeId = parseInt(document.getElementById('segTypeId').value);
-  const topicSelect = document.getElementById('segTopic');
-  const selectedTopicId = parseInt(topicSelect.dataset.currentTopic || '0');
-  topicSelect.innerHTML = '<option value="">加载中…</option>';
-  topicSelect.disabled = true;
+  const trigger = document.getElementById('segTopicTrigger');
+  const text = document.getElementById('segTopicText');
+  const dd = document.getElementById('segTopicDropdown');
 
   if(!typeId){
-    topicSelect.innerHTML = '<option value="">-- 请先选择分区 --</option>';
-    topicSelect.disabled = true;
+    text.textContent = '-- 请先选择分区 --';
+    _selectedTopicId.value = 0;
+    _selectedTopicName = '';
+    _selectedMissionId = 0;
+    trigger.classList.add('disabled');
+    if(dd) dd.style.display = 'none';
     return;
   }
 
-  // Try to load topics from API (auto uses golive cookies on backend)
-  try{
-    const topics = await api('GET','/api/topics?type_id='+typeId);
-    if(topics && topics.length && !topics.error){
-      let html = '<option value="">-- 不选择话题 --</option>';
-      for(const t of topics){
-        const sel = t.topic_id === selectedTopicId ? 'selected' : '';
-        html += `<option value="${t.topic_id}" ${sel}>${t.topic_name}</option>`;
-      }
-      topicSelect.innerHTML = html;
-      topicSelect.disabled = false;
-      // Show search input and clear previous filter
-      const searchInput = document.getElementById('segTopicSearch');
-      if(searchInput){
-        searchInput.style.display = '';
-        searchInput.value = '';
-        filterTopics();
-      }
-      return;
-    }
-  }catch(e){}
-
-  topicSelect.innerHTML = '<option value="">-- 暂无可用话题 --</option>';
-  topicSelect.disabled = true;
+  const hadTopic = _selectedTopicId.value > 0 && _selectedTopicName;
+  trigger.classList.remove('disabled');
+  if(dd) dd.style.display = 'none';
+  if(!hadTopic){
+    text.textContent = '选择活动/话题';
+  }
+  await searchTopics('');
 }
 
 // ── Edit Segment Modal ──
@@ -741,10 +890,27 @@ async function editSegment(id){
       </div>
       <div class="field">
         <label>活动/话题</label>
-        <input id="segTopicSearch" type="text" placeholder="搜索话题..." style="display:none;margin-bottom:4px;width:100%" oninput="filterTopics()">
-        <select id="segTopic" data-current-topic="${seg.topic_id||0}" disabled><option value="">-- 请先选择分区 --</option></select>
+        <div class="combo-wrap" id="segTopicWrap">
+          <div class="combo-trigger disabled" id="segTopicTrigger" onclick="toggleCombo()">
+            <span id="segTopicText">-- 请先选择分区 --</span>
+            <span class="combo-arrow">▾</span>
+          </div>
+          <div class="combo-dropdown" id="segTopicDropdown" style="display:none">
+            <div class="search"><input type="text" placeholder="搜索话题..." oninput="onSearchInput(this.value)" autocomplete="off"></div>
+            <div class="combo-options" id="segTopicOptions"></div>
+          </div>
+          <select id="segTopic" style="display:none"></select>
+        </div>
       </div>
       <div class="full-name" id="fullNamePreview">${seg.full_name||''}</div>
+      <div class="field">
+        <label>定时上传（选填，到点自动执行上传）</label>
+        <input type="datetime-local" id="segScheduledAt" value="${seg.scheduled_at||''}">
+      </div>
+      <div class="field">
+        <label>视频封面（点击截图选择）</label>
+        <div class="cover-grid" id="coverGrid"></div>
+      </div>
       <div class="flex" style="margin-top:16px">
         <button class="btn btn-primary" onclick="saveSegment('${id}')">保存</button>
         <button class="btn" style="background:#eee" onclick="closeGameModal()">取消</button>
@@ -752,9 +918,72 @@ async function editSegment(id){
     </div>
   `;
   m.classList.add('open');
+  _selectedTopicId.value = seg.topic_id || 0;
+  _selectedTopicName = seg.topic_name || '';
+  _selectedMissionId = seg.mission_id || 0;
+  _selectedCoverIndex = -1;
+  _selectedCoverPath = seg.cover_path || '';
+  const topicSelect = document.getElementById('segTopic');
+  topicSelect.value = seg.topic_id || '';
+  const topicText = document.getElementById('segTopicText');
+  if(seg.topic_name){
+    topicText.textContent = seg.topic_name;
+  }
   if(!seg.game_type&&gameNames.length) onGameChange();
-  // Load topics after modal is shown
   setTimeout(()=>onZoneChange(), 100);
+
+  // Load screenshots
+  loadScreenshots(id, seg.cover_path);
+}
+
+let _selectedCoverIndex = -1;
+let _selectedCoverPath = '';
+
+async function loadScreenshots(segmentId, currentCover){
+  const grid=document.getElementById('coverGrid');
+  grid.innerHTML='<div style="color:#999">正在生成截图...</div>';
+  try{
+    const res=await api('GET','/api/segment/'+segmentId+'/screenshots');
+    if(!res.ok||!res.screenshots||res.screenshots.length===0){
+      grid.innerHTML='<div style="color:#999">无法生成截图</div>';
+      return;
+    }
+    grid.innerHTML='';
+    _selectedCoverIndex = -1;
+    res.screenshots.forEach((url,i)=>{
+      const div=document.createElement('div');
+      div.className='cover-item';
+      div.dataset.index=i;
+      div.dataset.url=url;
+      div.dataset.localPath=res.local_paths[i];
+      const img=document.createElement('img');
+      img.src=url;
+      img.loading='lazy';
+      div.appendChild(img);
+      if(currentCover && currentCover===res.local_paths[i]){
+        div.classList.add('selected');
+        _selectedCoverIndex=i;
+        _selectedCoverPath=res.local_paths[i];
+      }
+      div.onclick=function(){
+        document.querySelectorAll('.cover-item').forEach(el=>el.classList.remove('selected'));
+        this.classList.add('selected');
+        _selectedCoverIndex=parseInt(this.dataset.index);
+        _selectedCoverPath=this.dataset.localPath;
+      };
+      grid.appendChild(div);
+    });
+    if(currentCover && _selectedCoverIndex===-1){
+      // Current cover is a custom path, show it
+      const info=document.createElement('div');
+      info.className='cover-item custom';
+      info.textContent='当前封面（自定义路径）';
+      info.title=currentCover;
+      grid.prepend(info);
+    }
+  }catch(e){
+    grid.innerHTML='<div style="color:#999">截图加载失败</div>';
+  }
 }
 
 async function onGameChange(){
@@ -791,10 +1020,18 @@ async function saveSegment(id){
   const title=document.getElementById('segTitle').value.trim();
   const tags=document.getElementById('segTags').value.split(',').map(s=>s.trim()).filter(Boolean);
   const typeId=parseInt(document.getElementById('segTypeId').value)||1008;
-  const topicSelect=document.getElementById('segTopic');
-  const topicId=topicSelect.value?parseInt(topicSelect.value):null;
+  const topicId = _selectedTopicId.value || null;
+  const topicName = topicId ? _selectedTopicName : '';
+  const missionId = topicId ? (_selectedMissionId || null) : null;
+  const scheduledAt = document.getElementById('segScheduledAt').value || '';
   if(!title){alert('请输入标题');return}
-  await api('POST','/api/segment/'+id,{game_type:gameType,number,title,tags,type_id:typeId,topic_id:topicId});
+  // Save cover path if user selected a screenshot
+  const coverPath = _selectedCoverIndex >= 0 ? _selectedCoverPath : null;
+  await api('POST','/api/segment/'+id,{
+    game_type:gameType,number,title,tags,type_id:typeId,
+    topic_id:topicId,topic_name:topicName,mission_id:missionId,cover_path:coverPath,
+    scheduled_at:scheduledAt
+  });
   closeGameModal();
   route();
 }
@@ -986,7 +1223,10 @@ def api_update_segment(segment_id):
     number = data.get("number")
     type_id = data.get("type_id")
     topic_id = data.get("topic_id")
+    topic_name = data.get("topic_name")
     mission_id = data.get("mission_id")
+    cover_path = data.get("cover_path")
+    scheduled_at = data.get("scheduled_at")
 
     if not title:
         return jsonify({"ok": False, "error": "标题不能为空"})
@@ -1000,7 +1240,7 @@ def api_update_segment(segment_id):
             number=number,
         )
         if seg:
-            # Save zone/topic info separately
+            # Save zone/topic/cover info separately
             segs = load_segments()
             for s in segs:
                 if s["id"] == segment_id:
@@ -1008,14 +1248,56 @@ def api_update_segment(segment_id):
                         s["type_id"] = type_id
                     if topic_id is not None:
                         s["topic_id"] = topic_id
+                    if topic_name is not None:
+                        s["topic_name"] = topic_name
                     if mission_id is not None:
                         s["mission_id"] = mission_id
+                    if cover_path is not None:
+                        s["cover_path"] = cover_path
+                    if "scheduled_at" in data:
+                        s["scheduled_at"] = scheduled_at or None
                     save_segments(segs)
                     break
             return jsonify({"ok": True, "segment": seg})
         return jsonify({"ok": False, "error": "片段不存在"})
     except ValueError as e:
         return jsonify({"ok": False, "error": str(e)})
+
+
+# ── API: Screenshots ────────────────────────────────────────────────
+
+@app.route("/api/segment/<segment_id>/screenshots")
+def api_segment_screenshots(segment_id):
+    """Generate (if needed) and return screenshot URLs for a segment."""
+    segs = load_segments()
+    seg = next((s for s in segs if s["id"] == segment_id), None)
+    if not seg:
+        return jsonify({"ok": False, "error": "片段不存在"})
+    video_path = seg.get("file_path", "")
+    if not video_path or not os.path.isfile(video_path):
+        return jsonify({"ok": False, "error": "视频文件不存在"})
+
+    out_dir = os.path.join(_SCREENSHOTS_DIR, segment_id)
+
+    # Only generate if not already present
+    existing = sorted(
+        [f for f in os.listdir(out_dir) if f.endswith(".jpg")] if os.path.isdir(out_dir) else []
+    )
+    if not existing:
+        generate_screenshots(video_path, out_dir)
+        existing = sorted(f for f in os.listdir(out_dir) if f.endswith(".jpg"))
+
+    urls = [f"/api/screenshots/{segment_id}/{f}" for f in existing]
+    local_paths = [os.path.join(out_dir, f) for f in existing]
+    return jsonify({"ok": True, "screenshots": urls, "local_paths": local_paths})
+
+
+@app.route("/api/screenshots/<segment_id>/<filename>")
+def api_serve_screenshot(segment_id, filename):
+    """Serve a screenshot image file."""
+    from flask import send_from_directory
+    out_dir = os.path.join(_SCREENSHOTS_DIR, segment_id)
+    return send_from_directory(out_dir, filename)
 
 
 # ── API: Next number ────────────────────────────────────────────────
@@ -1056,6 +1338,7 @@ def api_upload():
         buvid3 = golive_cookies.get("buvid3", "")
 
     if not sessdata or not bili_jct:
+        _log_upload(f"[手动上传] segment={segment_id} 凭证缺失，跳过")
         return jsonify({"ok": False, "error": "SESSDATA 和 BILI_JCT 不能为空，请先通过 golive 登录 B站"})
 
     segs = load_segments()
@@ -1065,17 +1348,21 @@ def api_upload():
             seg = s
             break
     if not seg:
+        _log_upload(f"[手动上传] segment={segment_id} 片段不存在")
         return jsonify({"ok": False, "error": "片段不存在"})
     if seg["status"] not in ("ready", "draft"):
+        _log_upload(f"[手动上传] segment={segment_id} 状态无法上传: {seg['status']}")
         return jsonify({"ok": False, "error": f"当前状态无法上传: {seg['status']}"})
 
     file_path = seg["file_path"]
     if not os.path.isfile(file_path):
+        _log_upload(f"[手动上传] segment={segment_id} 视频文件不存在: {file_path}")
         return jsonify({"ok": False, "error": f"视频文件不存在: {file_path}"})
 
     title = seg.get("full_name") or seg.get("file_name", "untitled")
     tags = seg.get("tags", [])
     if not tags:
+        _log_upload(f"[手动上传] segment={segment_id} 标签为空")
         return jsonify({"ok": False, "error": "至少需要一个标签，请先编辑"})
 
     type_id = seg.get("type_id", 1008)
@@ -1088,7 +1375,11 @@ def api_upload():
     seg["status"] = "uploading"
     save_segments(segs)
 
+    _log_upload(f"[手动上传] 开始上传 segment={segment_id} file={file_path} title={title} type_id={type_id} upload_tid={upload_tid} topic_id={topic_id} mission_id={mission_id}")
+    logger.info(f"[上传] segment={segment_id} file={file_path} type_id={type_id} upload_tid={upload_tid} topic_id={topic_id} mission_id={mission_id}")
+
     try:
+        _log_upload(f"[手动上传] segment={segment_id} 调用 B站 preupload / 分片上传 / 封面上传 / submit API")
         result = upload_video_sync(
             cred=cred,
             file_path=file_path,
@@ -1098,18 +1389,27 @@ def api_upload():
             tags=tags,
             topic_id=topic_id,
             mission_id=mission_id,
+            type_id=type_id,
+            cover_path=seg.get("cover_path"),
         )
         seg["status"] = "uploaded"
+        seg["scheduled_at"] = None
         seg["upload_result"] = {
             "bvid": result.get("bvid", ""),
             "aid": result.get("aid", ""),
             "uploaded_at": __import__("datetime").datetime.now().isoformat(),
         }
         save_segments(segs)
-        return jsonify({"ok": True, "bvid": seg["upload_result"]["bvid"], "aid": seg["upload_result"]["aid"]})
+        bvid = seg["upload_result"]["bvid"]
+        _log_upload(f"[手动上传] 成功 segment={segment_id} bvid={bvid} result={result}")
+        logger.info(f"[上传] 成功 segment={segment_id} bvid={bvid}")
+        return jsonify({"ok": True, "bvid": bvid, "aid": seg["upload_result"]["aid"]})
     except Exception as e:
         seg["status"] = "ready"
+        seg["scheduled_at"] = None  # 清空定时，避免调度器无限重试
         save_segments(segs)
+        _log_upload(f"[手动上传] 失败 segment={segment_id}: {e}", level="error")
+        logger.error(f"[上传] 失败 segment={segment_id}: {e}")
         return jsonify({"ok": False, "error": str(e)})
 
 
@@ -1123,11 +1423,13 @@ def api_zones():
 
 @app.route("/api/topics")
 def api_topics():
-    """Get available topics for a given tid.
+    """Get B站 topics.  ?type_id=xxx (list all) or ?keywords=xxx&type_id=xxx (search)
     Uses golive saved cookies automatically.
     """
+    keywords = request.args.get("keywords", "").strip()
     type_id = request.args.get("type_id", type=int)
-    if not type_id:
+
+    if not type_id and not keywords:
         return jsonify([])
 
     # Auto-load credentials from golive cookies.json
@@ -1139,13 +1441,15 @@ def api_topics():
 
     try:
         cred = Credential(sessdata=sessdata, bili_jct=bili_jct)
-        # 话题按父级分类查询
-        if type_id >= 10000:
-            parent_type_id = type_id // 10
+        if keywords:
+            topics = search_topics_sync(keywords=keywords, credential=cred)
         else:
-            parent_type_id = type_id
-        tid = type2_to_tid(parent_type_id)
-        topics = get_available_topics_sync(tid, cred)
+            # no keywords: use v2 list API to get ALL activities
+            type_pid = type_id
+            tid = type2_to_tid(type_id)
+            topics = get_available_topics_v2_sync(type_id=tid, type_pid=type_pid, credential=cred)
+        # 只保留官方活动
+        topics = [t for t in topics if t.get("show_activity_icon")]
         return jsonify(topics)
     except Exception as e:
         return jsonify({"ok": False, "error": str(e)})
@@ -1294,8 +1598,115 @@ def api_video_play():
     return resp
 
 
+# ── Scheduler: 定时上传 ─────────────────────────────────────────────
+
+_scheduler_started = False
+
+
+def _scheduler_loop():
+    """Background thread: every 30s, check for segments with scheduled_at ≤ now and auto-upload."""
+    _log_upload("[定时调度] 调度器已启动")
+    logger.info("[定时] 调度器已启动")
+    while True:
+        try:
+            segs = load_segments()
+            now = datetime.now().isoformat(timespec="seconds")
+            for s in segs:
+                scheduled = s.get("scheduled_at")
+                if s["status"] == "ready" and scheduled and scheduled <= now:
+                    _log_upload(f"[定时调度] 触发上传 segment={s['id']} scheduled={scheduled}")
+                    logger.info(f"[定时] 触发上传 segment={s['id']} scheduled={scheduled}")
+                    _trigger_scheduled_upload(s["id"])
+        except Exception as e:
+            _log_upload(f"[定时调度] 调度器异常: {e}", level="error")
+            logger.error(f"[定时] 调度器异常: {e}")
+        time.sleep(30)
+
+
+def _trigger_scheduled_upload(segment_id: str):
+    """Call api_upload logic for a scheduled segment (skip credential lookup, use golive cookies)."""
+    golive_cookies = _load_golive_cookies()
+    sessdata = golive_cookies.get("SESSDATA", "")
+    bili_jct = golive_cookies.get("bili_jct", "")
+    buvid3 = golive_cookies.get("buvid3", "")
+    if not sessdata or not bili_jct:
+        _log_upload(f"[定时调度] segment={segment_id} golive Cookie 缺失")
+        logger.error(f"[定时] 无法上传 {segment_id}：golive Cookie 缺失")
+        return
+
+    segs = load_segments()
+    seg = next((s for s in segs if s["id"] == segment_id), None)
+    if not seg or seg["status"] != "ready":
+        return
+
+    file_path = seg["file_path"]
+    if not os.path.isfile(file_path):
+        seg["status"] = "ready"
+        save_segments(segs)
+        _log_upload(f"[定时调度] segment={segment_id} 文件不存在: {file_path}")
+        logger.error(f"[定时] 文件不存在: {file_path}")
+        return
+
+    title = seg.get("full_name") or seg.get("file_name", "untitled")
+    tags = seg.get("tags", [])
+    if not tags:
+        _log_upload(f"[定时调度] segment={segment_id} 标签为空")
+        logger.error(f"[定时] 标签为空 segment={segment_id}")
+        return
+
+    type_id = seg.get("type_id", 1008)
+    topic_id = seg.get("topic_id")
+    mission_id = seg.get("mission_id")
+    upload_tid = type2_to_tid(type_id)
+
+    cred = Credential(sessdata=sessdata, bili_jct=bili_jct, buvid3=buvid3)
+    seg["status"] = "uploading"
+    save_segments(segs)
+
+    _log_upload(f"[定时调度] 开始上传 segment={segment_id} file={file_path} title={title} type_id={type_id} upload_tid={upload_tid} topic_id={topic_id} mission_id={mission_id}")
+
+    try:
+        _log_upload(f"[定时调度] segment={segment_id} 调用 B站 preupload / 分片上传 / 封面上传 / submit API")
+        result = upload_video_sync(
+            cred=cred,
+            file_path=file_path,
+            title=title,
+            desc=title,
+            tid=upload_tid,
+            tags=tags,
+            topic_id=topic_id,
+            mission_id=mission_id,
+            type_id=type_id,
+            cover_path=seg.get("cover_path"),
+        )
+        seg["status"] = "uploaded"
+        seg["scheduled_at"] = None
+        seg["upload_result"] = {
+            "bvid": result.get("bvid", ""),
+            "aid": result.get("aid", ""),
+            "uploaded_at": datetime.now().isoformat(),
+        }
+        save_segments(segs)
+        bvid = seg["upload_result"]["bvid"]
+        _log_upload(f"[定时调度] 成功 segment={segment_id} bvid={bvid} result={result}")
+        logger.info(f"[定时] 上传成功 segment={segment_id} bvid={bvid}")
+    except Exception as e:
+        seg["status"] = "ready"
+        seg["scheduled_at"] = None  # 清空定时，避免调度器无限重试
+        save_segments(segs)
+        _log_upload(f"[定时调度] 失败 segment={segment_id}: {e}", level="error")
+        logger.error(f"[定时] 上传失败 segment={segment_id}: {e}")
+
+
 # ── Entry point ─────────────────────────────────────────────────────
 
 def run(host: str = "127.0.0.1", port: int = 5001, debug: bool = True):
+    global _scheduler_started
+    if not _scheduler_started:
+        # 非 debug 模式或不使用 reloader 时直接启动调度器
+        if not debug or os.environ.get("WERKZEUG_RUN_MAIN") == "true":
+            _scheduler_started = True
+            t = threading.Thread(target=_scheduler_loop, daemon=True)
+            t.start()
     print(f"VideoFlow 管理系统: http://{host}:{port}")
     app.run(host=host, port=port, debug=debug)
