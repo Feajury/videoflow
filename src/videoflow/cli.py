@@ -6,7 +6,6 @@ import sys
 from . import trimmer
 from .publish import web as publish_web
 from .manage import web as manage_web
-from . import download_web
 
 
 def main():
@@ -38,13 +37,13 @@ def main():
     web_parser.add_argument("--port", type=int, default=5000, help="Bind port (default: 5000)")
     web_parser.add_argument("--debug", action="store_true", default=True, help="Enable debug mode")
 
-    # download subcommand
+    # download subcommand (redirects to manage web on port 5001)
     download_parser = subparsers.add_parser(
         "download",
-        help="Bilibili video download web UI",
+        help="Bilibili video download (integrated in management UI on port 5001)",
     )
     download_parser.add_argument("--host", default="127.0.0.1", help="Bind host (default: 127.0.0.1)")
-    download_parser.add_argument("--port", type=int, default=5002, help="Bind port (default: 5002)")
+    download_parser.add_argument("--port", type=int, default=5001, help="Bind port (default: 5001)")
     download_parser.add_argument("--debug", action="store_true", default=True, help="Enable debug mode")
 
     # manage subcommand
@@ -76,7 +75,9 @@ def main():
         else:
             publish_parser.print_help()
     elif args.command == "download":
-        download_web.run(host=args.host, port=args.port, debug=args.debug)
+        print("📥 下载功能已整合到管理后台 (端口 5001)")
+        print(f"   访问 http://{args.host}:{args.port}/download")
+        manage_web.run(host=args.host, port=args.port, debug=args.debug)
     elif args.command == "manage":
         if args.manage_command == "web":
             manage_web.run(host=args.host, port=args.port, debug=args.debug)
