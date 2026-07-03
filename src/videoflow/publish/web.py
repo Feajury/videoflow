@@ -234,8 +234,8 @@ def upload():
     tags_raw = (data.get("tags") or "").strip()
     cover_path = (data.get("cover") or "").strip()
     page_title = (data.get("page_title") or "").strip()
-    topic_id = data.get("topic_id", type=int)
-    mission_id = data.get("mission_id", type=int)
+    topic_id = int(data.get("topic_id") or 0)
+    mission_id = int(data.get("mission_id") or 0)
 
     if not path or not title or not tags_raw:
         return jsonify({"ok": False, "error": "视频路径、标题、标签为必填项"})
