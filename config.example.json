@@ -1,0 +1,14 @@
+{
+  "watch_dir": "/path/to/watch",
+  "output_dir": "/path/to/output",
+  "local_work_dir": "/path/to/temp",
+  "trim_defaults": {
+    "segment_duration": 180.0,
+    "freeze_duration": 5.0,
+    "black_duration": 3.0,
+    "white_duration": 3.0,
+    "low_motion_duration": 5.0,
+    "low_motion_noise": 0.01,
+    "ffmpeg_path": "ffmpeg"
+  }
+}

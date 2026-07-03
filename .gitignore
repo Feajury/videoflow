@@ -30,3 +30,7 @@ output/
 cookies.json
 *.secret
 *.key
+
+# config
+config.json
+*.videoflow/config.json
