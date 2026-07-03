@@ -1,8 +1,11 @@
 """Flask web UI for video management system."""
 
+import json
 import logging
 import logging.handlers
 import os
+import random
+import subprocess
 import threading
 import time
 from datetime import datetime
@@ -156,7 +159,9 @@ _HTML = r"""<!DOCTYPE html>
   .cover-item{flex:0 0 auto;width:120px;border:2px solid transparent;border-radius:6px;cursor:pointer;overflow:hidden;transition:border-color .15s}
   .cover-item:hover{border-color:#00a1d6}
   .cover-item.selected{border-color:#00a1d6;box-shadow:0 0 0 2px #00a1d644}
+  .cover-item{position:relative}
   .cover-item img{width:100%;height:68px;object-fit:cover;display:block;border-radius:4px}
+  .cover-item .ts{position:absolute;bottom:2px;left:2px;font-size:10px;color:#fff;background:rgba(0,0,0,.6);padding:1px 4px;border-radius:3px;line-height:1.4}
   .cover-item.custom{height:68px;display:flex;align-items:center;justify-content:center;font-size:11px;color:#999;background:#f5f5f5;border-radius:4px;width:120px}
   .nav-toggle{display:none;background:none;border:none;color:#fff;font-size:22px;cursor:pointer;padding:0;line-height:1}
   @media(max-width:768px){
@@ -235,6 +240,7 @@ function badge(text,cls){return `<span class="badge badge-${cls}">${text}</span>
 
 function fmtSize(s){if(!s)return'-';const u=['B','KB','MB','GB'];let i=0;let n=s;while(n>=1024&&i<3){n/=1024;i++}return n.toFixed(1)+u[i]}
 function fmtDur(s){if(!s)return'-';const m=Math.floor(s/60),sec=Math.floor(s%60);return m+':'+String(sec).padStart(2,'0')}
+function fmtTs(s){if(s==null)return'-';const h=Math.floor(s/3600),m=Math.floor((s%3600)/60),sec=Math.floor(s%60);return h>0?h+':'+String(m).padStart(2,'0')+':'+String(sec).padStart(2,'0'):m+':'+String(sec).padStart(2,'0')}
 function fmtDate(d){if(!d)return'-';return new Date(d).toLocaleString('zh-CN')}
 
 // ── Router ──
@@ -398,39 +404,58 @@ async function showLog(id){
 }
 
 // ── Segments ──
+let _segFilterGame='';
 async function renderSegments(){
   const d=await api('GET','/api/segments');
   const games=await api('GET','/api/game-types');
+  window._segData=d;
   render(`
     <div class="page-title">待发布片段</div>
     <div class="card">
-      <table>
-        <thead><tr><th>片段</th><th>来源</th><th>时长</th><th>大小</th><th>游戏</th><th>编号</th><th>标题</th><th>全名</th><th>状态</th><th>操作</th></tr></thead>
-        <tbody>
-          ${d.map(v=>`<tr>
-            <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><a href="javascript:void(0)" class="video-link" data-path="${v.file_path}">${v.file_name}</a></td>
-            <td style="max-width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${v.raw_video_name||'-'}</td>
-            <td>${fmtDur(v.duration)}</td>
-            <td>${fmtSize(v.file_size)}</td>
-            <td>${v.game_type||'-'}</td>
-            <td>${v.number||'-'}</td>
-            <td style="max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${v.title||'-'}</td>
-            <td style="max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${v.full_name||'-'}</td>
-            <td>${badge(v.status,v.status)}${v.scheduled_at?`<br><span class="badge badge-scheduled">⏰ ${fmtDate(v.scheduled_at)}</span>`:''}</td>
-            <td>
-              ${v.status==='draft'||v.status==='ready'?`<button class="btn btn-primary btn-sm" onclick="editSegment('${v.id}')">✏️ 编辑</button>`:''}
-              ${v.status==='ready'&&!v.scheduled_at?`<button class="btn btn-success btn-sm" onclick="showUpload('${v.id}')">📤 上传</button>`:''}
-              ${v.status==='ready'&&v.scheduled_at?`<span class="text-muted">⏰ 等待定时</span>`:''}
-              ${v.status==='draft'?`<button class="btn btn-success btn-sm" onclick="showUpload('${v.id}')">📤 上传</button>`:''}
-              ${v.status==='uploaded'?`<span class="text-muted">已发布</span>`:''}
-              ${v.status==='uploading'?'上传中…':''}
-            </td>
-          </tr>`).join('')}
-        </tbody>
-      </table>
-      ${d.length===0?'<div class="text-muted" style="padding:12px 0">暂无片段，请先剪辑视频</div>':''}
+      <div style="margin-bottom:12px;display:flex;align-items:center;gap:8px">
+        <label style="font-size:13px;color:#666">按游戏筛选：</label>
+        <select id="gf" onchange="renderSegTbl()" style="padding:4px 8px;border:1px solid #ddd;border-radius:4px;font-size:13px">
+          <option value="">全部游戏</option>
+          ${Object.keys(games).sort().map(g=>`<option value="${g}" ${_segFilterGame===g?'selected':''}>${g}</option>`).join('')}
+        </select>
+        ${_segFilterGame?`<span style="font-size:12px;color:#999">已筛选：${_segFilterGame}</span>`:''}
+      </div>
+      <div id="stc">${segTbl(d,_segFilterGame)}</div>
     </div>
   `);
+}
+function segTbl(d,g){
+  if(g)d=d.filter(v=>v.game_type===g);
+  return`<table>
+    <thead><tr><th>片段</th><th>来源</th><th>时长</th><th>大小</th><th>游戏</th><th>编号</th><th>标题</th><th>全名</th><th>状态</th><th>操作</th></tr></thead>
+    <tbody>
+      ${d.map(v=>`<tr>
+        <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><a href="javascript:void(0)" class="video-link" data-path="${v.file_path}">${v.file_name}</a></td>
+        <td style="max-width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${v.raw_video_name||'-'}</td>
+        <td>${fmtDur(v.duration)}</td>
+        <td>${fmtSize(v.file_size)}</td>
+        <td>${v.game_type||'-'}</td>
+        <td>${v.number||'-'}</td>
+        <td style="max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${v.title||'-'}</td>
+        <td style="max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${v.full_name||'-'}</td>
+        <td>${badge(v.status,v.status)}${v.scheduled_at?`<br><span class="badge badge-scheduled">⏰ ${fmtDate(v.scheduled_at)}</span>`:''}</td>
+        <td>
+          ${v.status==='draft'||v.status==='ready'?`<button class="btn btn-primary btn-sm" onclick="editSegment('${v.id}')">✏️ 编辑</button>`:''}
+          ${v.status==='ready'&&!v.scheduled_at?`<button class="btn btn-success btn-sm" onclick="showUpload('${v.id}')">📤 上传</button>`:''}
+          ${v.status==='ready'&&v.scheduled_at?`<span class="text-muted">⏰ 等待定时</span>`:''}
+          ${v.status==='draft'?`<button class="btn btn-success btn-sm" onclick="showUpload('${v.id}')">📤 上传</button>`:''}
+          ${v.status==='uploaded'?`<span class="text-muted">已发布</span>`:''}
+          ${v.status==='uploading'?'上传中…':''}
+        </td>
+      </tr>`).join('')}
+    </tbody>
+  </table>
+  ${d.length===0?'<div class="text-muted" style="padding:12px 0">暂无片段，请先剪辑视频</div>':''}`;
+}
+function renderSegTbl(){
+  const g=document.getElementById('gf').value;
+  _segFilterGame=g;
+  document.getElementById('stc').innerHTML=segTbl(window._segData,g);
 }
 
 // ── Published ──
@@ -910,6 +935,7 @@ async function editSegment(id){
       <div class="field">
         <label>视频封面（点击截图选择）</label>
         <div class="cover-grid" id="coverGrid"></div>
+        <div style="margin-top:8px"><button class="btn btn-sm" style="background:#f0f0f0" onclick="loadScreenshots(_editSegmentId,_editCoverPath,true)">🔄 重新生成候选图</button></div>
       </div>
       <div class="flex" style="margin-top:16px">
         <button class="btn btn-primary" onclick="saveSegment('${id}')">保存</button>
@@ -933,17 +959,22 @@ async function editSegment(id){
   setTimeout(()=>onZoneChange(), 100);
 
   // Load screenshots
+  _editSegmentId=id;
+  _editCoverPath=seg.cover_path||'';
   loadScreenshots(id, seg.cover_path);
 }
 
+let _editSegmentId='';
+let _editCoverPath='';
 let _selectedCoverIndex = -1;
 let _selectedCoverPath = '';
 
-async function loadScreenshots(segmentId, currentCover){
+async function loadScreenshots(segmentId, currentCover, force){
   const grid=document.getElementById('coverGrid');
-  grid.innerHTML='<div style="color:#999">正在生成截图...</div>';
+  grid.innerHTML='<div style="color:#999">'+(force?'正在重新生成截图...':'正在生成截图...')+'</div>';
   try{
-    const res=await api('GET','/api/segment/'+segmentId+'/screenshots');
+    const url=force?'/api/segment/'+segmentId+'/screenshots?force=1':'/api/segment/'+segmentId+'/screenshots';
+    const res=await api('GET',url);
     if(!res.ok||!res.screenshots||res.screenshots.length===0){
       grid.innerHTML='<div style="color:#999">无法生成截图</div>';
       return;
@@ -957,9 +988,13 @@ async function loadScreenshots(segmentId, currentCover){
       div.dataset.url=url;
       div.dataset.localPath=res.local_paths[i];
       const img=document.createElement('img');
-      img.src=url;
+      img.src=url+(force?'?t='+Date.now():'');
       img.loading='lazy';
       div.appendChild(img);
+      const t=document.createElement('span');
+      t.className='ts';
+      t.textContent=fmtTs(res.timestamps&&res.timestamps[i]?res.timestamps[i]:0);
+      div.appendChild(t);
       if(currentCover && currentCover===res.local_paths[i]){
         div.classList.add('selected');
         _selectedCoverIndex=i;
@@ -1268,7 +1303,10 @@ def api_update_segment(segment_id):
 
 @app.route("/api/segment/<segment_id>/screenshots")
 def api_segment_screenshots(segment_id):
-    """Generate (if needed) and return screenshot URLs for a segment."""
+    """Generate (if needed) and return screenshot URLs for a segment.
+    Query param ?force=1 discards existing screenshots and regenerates
+    with a random time offset for variety.
+    """
     segs = load_segments()
     seg = next((s for s in segs if s["id"] == segment_id), None)
     if not seg:
@@ -1278,18 +1316,48 @@ def api_segment_screenshots(segment_id):
         return jsonify({"ok": False, "error": "视频文件不存在"})
 
     out_dir = os.path.join(_SCREENSHOTS_DIR, segment_id)
+    force = request.args.get("force", "0") == "1"
 
-    # Only generate if not already present
     existing = sorted(
         [f for f in os.listdir(out_dir) if f.endswith(".jpg")] if os.path.isdir(out_dir) else []
     )
-    if not existing:
-        generate_screenshots(video_path, out_dir)
-        existing = sorted(f for f in os.listdir(out_dir) if f.endswith(".jpg"))
 
+    if force:
+        if existing:
+            for f in existing:
+                os.remove(os.path.join(out_dir, f))
+            existing = []
+        offset_ratio = random.uniform(0, 0.9)
+        generate_screenshots(video_path, out_dir, offset_ratio=offset_ratio)
+    elif not existing:
+        generate_screenshots(video_path, out_dir)
+
+    existing = sorted(f for f in os.listdir(out_dir) if f.endswith(".jpg"))
     urls = [f"/api/screenshots/{segment_id}/{f}" for f in existing]
     local_paths = [os.path.join(out_dir, f) for f in existing]
-    return jsonify({"ok": True, "screenshots": urls, "local_paths": local_paths})
+
+    # Read timestamps from sidecar file
+    ts_path = os.path.join(out_dir, "timestamps.json")
+    timestamps = []
+    if os.path.isfile(ts_path):
+        with open(ts_path) as f:
+            timestamps = json.load(f)
+
+    # Recompute for legacy screenshots (no sidecar yet)
+    if not timestamps or len(timestamps) != len(existing):
+        result = subprocess.run(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+             "-of", "default=noprint_wrappers=1:nokey=1", video_path],
+            capture_output=True, text=True,
+        )
+        duration = float(result.stdout.strip())
+        count = len(existing)
+        interval = duration / (count + 1)
+        timestamps = [interval * (i + 1) for i in range(count)]
+        with open(ts_path, "w") as f:
+            json.dump(timestamps, f)
+
+    return jsonify({"ok": True, "screenshots": urls, "local_paths": local_paths, "timestamps": timestamps})
 
 
 @app.route("/api/screenshots/<segment_id>/<filename>")

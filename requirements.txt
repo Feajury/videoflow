@@ -1,3 +1,4 @@
 loguru>=0.7
 aiohttp>=3.9
 flask>=3.0
+bilibili-api-python>=17.4.2
