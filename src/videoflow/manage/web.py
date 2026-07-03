@@ -22,7 +22,8 @@ from .config import (
     load_raw_videos, load_segments, save_segments,
     load_global_tags, save_global_tags,
 )
-from ..publish.bilibili import Credential, upload_video_sync, get_zone_tree, get_available_topics_v2_sync, search_topics_sync, type2_to_tid, generate_screenshots
+from bilibili_api import Credential as BiliCredential
+from ..publish.bilibili import Credential as LocalCredential, upload_video_sync, get_zone_tree, get_available_topics_v2_sync, search_topics_sync, type2_to_tid, generate_screenshots
 from ..downloader import BiliDownloader, DownloadError, find_ffmpeg, parse_video_info
 
 # golive Cookie 路径
@@ -87,14 +88,14 @@ def _add_downloaded_video(file_path: str, title: str, source_url: str, quality: 
 _download_tasks: dict[str, dict] = {}
 
 
-def _make_credential() -> Credential:
-    """Create Credential from golive cookies."""
+def _make_credential() -> BiliCredential:
+    """Create bilibili_api.Credential from golive cookies."""
     cookies = _load_golive_cookies()
-    return Credential(
-        sessdata=cookies.get("SESSDATA", ""),
-        bili_jct=cookies.get("bili_jct", ""),
-        buvid3=cookies.get("buvid3", ""),
-        buvid4=cookies.get("buvid4", ""),
+    return BiliCredential(
+        sessdata=cookies.get("SESSDATA", "") or None,
+        bili_jct=cookies.get("bili_jct", "") or None,
+        buvid3=cookies.get("buvid3", "") or None,
+        buvid4=cookies.get("buvid4", "") or None,
     )
 
 
