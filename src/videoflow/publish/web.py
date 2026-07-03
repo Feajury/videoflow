@@ -11,7 +11,7 @@ from pathlib import Path
 
 from flask import Flask, jsonify, render_template_string, request
 
-from .bilibili import Credential, upload_video_sync
+from .bilibili import Credential, upload_video_sync, get_zone_list, type2_to_tid
 
 app = Flask(__name__)
 
@@ -111,8 +111,8 @@ _HTML_TEMPLATE = r"""
     </div>
     <div class="row">
       <div class="field">
-        <label for="tid">分区 ID</label>
-        <input id="tid" value="4" placeholder="4=游戏">
+        <label for="type_id">分区</label>
+        <select id="type_id">{{ zone_options }}</select>
       </div>
       <div class="field">
         <label for="tags">标签</label>
@@ -162,7 +162,9 @@ async function doUpload() {
     path: $('path').value.trim(),
     title: $('title').value.trim(),
     desc: $('desc').value.trim(),
-    tid: parseInt($('tid').value) || 4,
+    type_id: parseInt($('type_id').value) || 1008,
+    topic_id: 0,
+    mission_id: 0,
     tags: $('tags').value.trim(),
     cover: $('cover').value.trim(),
     page_title: $('page_title').value.trim(),
@@ -203,7 +205,11 @@ async function doUpload() {
 
 @app.route("/")
 def index():
-    return render_template_string(_HTML_TEMPLATE)
+    zone_options = "".join(
+        f'<option value="{z["type_id"]}">{z["name"]}</option>'
+        for z in get_zone_list()
+    )
+    return render_template_string(_HTML_TEMPLATE, zone_options=zone_options)
 
 
 @app.route("/upload", methods=["POST"])
@@ -223,10 +229,13 @@ def upload():
     path = (data.get("path") or "").strip()
     title = (data.get("title") or "").strip()
     desc = (data.get("desc") or "").strip()
-    tid = int(data.get("tid") or 4)
+    type_id = int(data.get("type_id") or 1008)
+    upload_tid = type2_to_tid(type_id)
     tags_raw = (data.get("tags") or "").strip()
     cover_path = (data.get("cover") or "").strip()
     page_title = (data.get("page_title") or "").strip()
+    topic_id = data.get("topic_id", type=int)
+    mission_id = data.get("mission_id", type=int)
 
     if not path or not title or not tags_raw:
         return jsonify({"ok": False, "error": "视频路径、标题、标签为必填项"})
@@ -243,10 +252,13 @@ def upload():
             file_path=path,
             title=title,
             desc=desc or title,
-            tid=tid,
+            tid=upload_tid,
+            type_id=type_id,
             tags=tags,
             cover_path=cover_path or None,
             page_title=page_title or None,
+            topic_id=topic_id if topic_id else None,
+            mission_id=mission_id if mission_id else None,
         )
         bvid = result.get("bvid", "")
         aid = result.get("aid", "")

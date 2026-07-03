@@ -6,13 +6,19 @@ Keeps the Credential class and upload_video_sync() signature for backward compat
 
 import asyncio
 import json
+import math
 import os
+import subprocess
+import urllib.parse
 from typing import Any, Optional
 
+import httpx
 from bilibili_api import Credential as BiliCredential
 from bilibili_api import video_uploader
 from bilibili_api.utils.picture import Picture
 from bilibili_api.utils.network import Api
+
+from loguru import logger
 
 
 # ── Local Credential (backward-compatible wrapper) ──────────────────
@@ -32,13 +38,13 @@ class Credential:
     def get_cookies(self) -> dict:
         c: dict[str, str] = {}
         if self.sessdata:
-            c["SESSDATA"] = self.sessdata
+            c["SESSDATA"] = urllib.parse.unquote(self.sessdata)
         if self.bili_jct:
-            c["bili_jct"] = self.bili_jct
+            c["bili_jct"] = urllib.parse.unquote(self.bili_jct)
         if self.buvid3:
-            c["buvid3"] = self.buvid3
+            c["buvid3"] = urllib.parse.unquote(self.buvid3)
         if self.buvid4:
-            c["buvid4"] = self.buvid4
+            c["buvid4"] = urllib.parse.unquote(self.buvid4)
         c["opus-goback"] = "1"
         return c
 
@@ -157,14 +163,81 @@ def get_zone_list() -> list[dict]:
 
 
 async def get_available_topics(tid: int, credential: Credential) -> list[dict]:
-    """Get available topics for a given tid."""
+    """Get available topics for a given tid (v1 API)."""
     bili_cred = credential.to_bili_api()
     return await video_uploader.get_available_topics(tid, bili_cred)
 
 
 def get_available_topics_sync(tid: int, credential: Credential) -> list[dict]:
-    """Synchronous wrapper for get_available_topics."""
+    """Synchronous wrapper for get_available_topics (v1)."""
     return asyncio.run(get_available_topics(tid, credential))
+
+
+async def get_available_topics_v2(type_id: int, type_pid: int, credential: Credential) -> list[dict]:
+    """Get available topics using the v2 API, which includes activity flags.
+
+    Calls https://member.bilibili.com/x/vupre/web/topic/type/v2
+    """
+    url = "https://member.bilibili.com/x/vupre/web/topic/type/v2"
+    params = {
+        "type_id": type_id,
+        "type_pid": type_pid,
+        "pn": 0,
+        "ps": 200,
+        "platform": "pc",
+    }
+    cookies = credential.get_cookies()
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        "Referer": "https://member.bilibili.com/",
+    }
+    async with httpx.AsyncClient(cookies=cookies) as client:
+        resp = await client.get(url, params=params, headers=headers)
+        data = resp.json()
+    if data.get("code") != 0:
+        raise Exception(f"B站 topic v2 API error: {data.get('message', 'unknown')}")
+    return data["data"]["topics"]
+
+
+def get_available_topics_v2_sync(type_id: int, type_pid: int, credential: Credential) -> list[dict]:
+    """Synchronous wrapper for get_available_topics_v2."""
+    return asyncio.run(get_available_topics_v2(type_id, type_pid, credential))
+
+
+async def search_topics(keywords: str, credential: Credential) -> list[dict]:
+    """Search topics by keywords using B站 topic search API.
+
+    Calls https://member.bilibili.com/x/vupre/web/topic/search
+    Returns topics with fields: topic_id, topic_name, show_activity_icon
+    """
+    url = "https://member.bilibili.com/x/vupre/web/topic/search"
+    params = {"keywords": keywords, "page_size": 50, "offset": 0}
+    cookies = credential.get_cookies()
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        "Referer": "https://member.bilibili.com/",
+    }
+    async with httpx.AsyncClient(cookies=cookies) as client:
+        resp = await client.get(url, params=params, headers=headers)
+        data = resp.json()
+    if data.get("code") != 0:
+        raise Exception(f"B站 topic search API error: {data.get('message', 'unknown')}")
+    raw_topics = data["data"]["result"]["topics"]
+    # normalize field names to match frontend expectations
+    return [
+        {
+            "topic_id": t["id"],
+            "topic_name": t["name"],
+            "show_activity_icon": t.get("show_activity_icon", False),
+            "mission_id": t.get("mission_id", 0),
+        }
+        for t in raw_topics
+    ]
+
+
+def search_topics_sync(keywords: str, credential: Credential) -> list[dict]:
+    """Synchronous wrapper for search_topics."""
+    return asyncio.run(search_topics(keywords, credential))
 
 
 async def get_missions(tid: int = 0, credential: Credential | None = None) -> dict:
@@ -195,7 +268,67 @@ def load_zones(zone_json_path: str | None = None) -> list[dict]:
     return ZONES_CACHE
 
 
+# ── Screenshots ─────────────────────────────────────────────────────
+
+def generate_screenshots(video_path: str, output_dir: str, count: int = 10, offset_ratio: float = 0) -> list[str]:
+    """Extract evenly-spaced frames from a video using ffmpeg.
+
+    Args:
+        offset_ratio: fractional interval shift (0~1) to vary frame positions.
+                      Applied after the base evenly-spaced positions.
+
+    Returns:
+        list of output file paths.
+    """
+    result = subprocess.run(
+        ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+         "-of", "default=noprint_wrappers=1:nokey=1", video_path],
+        capture_output=True, text=True,
+    )
+    duration = float(result.stdout.strip())
+    os.makedirs(output_dir, exist_ok=True)
+
+    interval = duration / (count + 1)
+    shift = interval * offset_ratio
+    paths = []
+    timestamps = []
+    for i in range(count):
+        t = interval * (i + 1) + shift
+        if t >= duration:
+            t = duration * 0.95
+        timestamps.append(t)
+        out = os.path.join(output_dir, f"{i+1:02d}.jpg")
+        subprocess.run(
+            ["ffmpeg", "-y", "-ss", str(t), "-i", video_path,
+             "-vframes", "1", "-q:v", "2", out],
+            check=True, capture_output=True,
+        )
+        paths.append(out)
+
+    # Write timestamps sidecar for frontend display
+    with open(os.path.join(output_dir, "timestamps.json"), "w") as f:
+        json.dump(timestamps, f)
+
+    return paths
+
+
 # ── Async upload (using bilibili_api) ───────────────────────────────
+
+_DEFAULT_COVER: Picture | None = None
+
+
+def _default_cover() -> Picture:
+    global _DEFAULT_COVER
+    if _DEFAULT_COVER is None:
+        import base64
+
+        png_b64 = (
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADUlEQVR4nGNoYGBgAAACBQCB8"
+            "ZBOHwAAAABJRU5ErkJggg=="
+        )
+        _DEFAULT_COVER = Picture.from_content(base64.b64decode(png_b64), "png")
+    return _DEFAULT_COVER
+
 
 async def upload_video(
     cred: Credential,
@@ -208,6 +341,7 @@ async def upload_video(
     page_title: str | None = None,
     topic_id: int | None = None,
     mission_id: int | None = None,
+    type_id: int | None = None,
     original: bool = True,
     source: str = "",
     no_reprint: bool = False,
@@ -246,11 +380,15 @@ async def upload_video(
     )
 
     # Build meta
+    if cover_path:
+        cover = cover_path
+    else:
+        cover = _default_cover()
     meta = video_uploader.VideoMeta(
         tid=tid,
         title=title,
         desc=desc or title,
-        cover=cover_path or "",
+        cover=cover,
         tags=tags,
         topic=topic_id,
         mission_id=mission_id,
@@ -271,6 +409,20 @@ async def upload_video(
     if neutral_mark:
         meta.neutral_mark = neutral_mark
 
+    # B站 v3 submit API uses human_type2 (type2 system) alongside tid.
+    # bilibili_api's VideoMeta.__dict__() only emits tid, not human_type2.
+    # Patch it to include human_type2 so the partition is correct.
+    if type_id is not None:
+        _orig_dict = type(meta).__dict__["__dict__"]
+
+        def _patched_dict(self) -> dict:
+            d = _orig_dict(self)
+            d["human_type2"] = type_id
+            return d
+
+        import types
+        meta.__dict__ = types.MethodType(_patched_dict, meta)
+
     # Choose line
     line = None
     if line_name:
@@ -284,9 +436,17 @@ async def upload_video(
         pages=[page],
         meta=meta,
         credential=bili_cred,
-        cover=cover_path or "",
         line=line,
     )
+
+    # Log the submit payload for debugging
+    try:
+        payload = dict(meta.__dict__())
+        payload.pop("videos", None)  # remove bulky video list
+        logger.info(f"[上传提交] type_id={type_id} human_type2={payload.get('human_type2')} tid={payload.get('tid')}")
+        logger.info(f"[上传提交] payload keys: {list(payload.keys())}")
+    except Exception as e:
+        logger.warning(f"[上传提交] 无法记录提交数据: {e}")
 
     result = await uploader.start()
     return result
@@ -303,6 +463,7 @@ def upload_video_sync(
     page_title: str | None = None,
     topic_id: int | None = None,
     mission_id: int | None = None,
+    type_id: int | None = None,
     original: bool = True,
     source: str = "",
     no_reprint: bool = False,
@@ -332,6 +493,7 @@ def upload_video_sync(
             page_title=page_title,
             topic_id=topic_id,
             mission_id=mission_id,
+            type_id=type_id,
             original=original,
             source=source,
             no_reprint=no_reprint,
