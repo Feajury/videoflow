@@ -1439,7 +1439,7 @@ def api_upload():
     # 转换为传统 tid 供 bilibili_api 使用
     upload_tid = type2_to_tid(type_id)
 
-    cred = Credential(sessdata=sessdata, bili_jct=bili_jct, buvid3=buvid3)
+    cred = LocalCredential(sessdata=sessdata, bili_jct=bili_jct, buvid3=buvid3)
     seg["status"] = "uploading"
     save_segments(segs)
 
@@ -1508,7 +1508,7 @@ def api_topics():
         return jsonify({"ok": False, "error": "请先通过 golive 登录 B站"})
 
     try:
-        cred = Credential(sessdata=sessdata, bili_jct=bili_jct)
+        cred = LocalCredential(sessdata=sessdata, bili_jct=bili_jct)
         if keywords:
             topics = search_topics_sync(keywords=keywords, credential=cred)
         else:
@@ -1727,7 +1727,7 @@ def _trigger_scheduled_upload(segment_id: str):
     mission_id = seg.get("mission_id")
     upload_tid = type2_to_tid(type_id)
 
-    cred = Credential(sessdata=sessdata, bili_jct=bili_jct, buvid3=buvid3)
+    cred = LocalCredential(sessdata=sessdata, bili_jct=bili_jct, buvid3=buvid3)
     seg["status"] = "uploading"
     save_segments(segs)
 
