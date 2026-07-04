@@ -21,7 +21,8 @@ from .config import (
     load_raw_videos, load_segments, save_segments,
     load_global_tags, save_global_tags,
 )
-from ..publish.bilibili import Credential, upload_video_sync, get_zone_tree, get_available_topics_v2_sync, search_topics_sync, type2_to_tid, generate_screenshots
+from bilibili_api import Credential as BiliCredential
+from ..publish.bilibili import Credential as LocalCredential, upload_video_sync, get_zone_tree, get_available_topics_v2_sync, search_topics_sync, type2_to_tid, generate_screenshots
 
 # golive Cookie 路径
 _GOLIVE_COOKIE_PATH = os.path.join(os.path.dirname(__file__), "..", "..", "..", "..", "golive", "cookies.json")
