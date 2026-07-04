@@ -131,8 +131,11 @@ async def _download_file(url: str, out: str, on_progress: Optional[Callable] = N
 
         with open(out, "wb") as f:
             while True:
-                chunk = await get_client().download_chunk(dwn_id)
-                if not chunk:
+                try:
+                    chunk = await get_client().download_chunk(dwn_id)
+                    if not chunk:
+                        break
+                except StopAsyncIteration:
                     break
                 downloaded += f.write(chunk)
                 if on_progress and total:
@@ -143,7 +146,8 @@ async def _download_file(url: str, out: str, on_progress: Optional[Callable] = N
                         on_progress(pct)
         return True
     except Exception as e:
-        logger.error(f"下载文件失败 {out}: {e}")
+        import traceback
+        logger.error(f"下载文件失败 {out}: {e}\n{traceback.format_exc()}")
         return False
 
 
@@ -476,6 +480,7 @@ class BiliDownloader:
 
             results.append({"file": out_file, "title": part_title or title})
             if on_progress:
+                on_progress({"type": "page_complete"})
                 on_progress({"type": "status", "message": f"完成: {part_title or title}"})
 
         return results
