@@ -1,5 +1,6 @@
 """Flask web UI for video management system."""
 
+import asyncio
 import json
 import logging
 import logging.handlers
@@ -23,6 +24,7 @@ from .config import (
 )
 from bilibili_api import Credential as BiliCredential
 from ..publish.bilibili import Credential as LocalCredential, upload_video_sync, get_zone_tree, get_available_topics_v2_sync, search_topics_sync, type2_to_tid, generate_screenshots
+from ..downloader import BiliDownloader, DownloadError, find_ffmpeg, parse_video_info
 
 # golive Cookie 路径
 _GOLIVE_COOKIE_PATH = os.path.join(os.path.dirname(__file__), "..", "..", "..", "..", "golive", "cookies.json")
@@ -40,6 +42,61 @@ def _load_golive_cookies():
             return json.load(f)
     except Exception:
         return {}
+
+
+# ── Download metadata ──────────────────────────────────────────────────
+
+_DOWNLOADED_META_PATH = os.path.join(DATA_DIR, "downloaded_videos.json")
+
+
+def _load_downloaded_videos() -> list[dict]:
+    """Load downloaded video metadata."""
+    if not os.path.isfile(_DOWNLOADED_META_PATH):
+        return []
+    with open(_DOWNLOADED_META_PATH, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def _save_downloaded_videos(videos: list[dict]):
+    """Save downloaded video metadata."""
+    os.makedirs(os.path.dirname(_DOWNLOADED_META_PATH), exist_ok=True)
+    with open(_DOWNLOADED_META_PATH, "w", encoding="utf-8") as f:
+        json.dump(videos, f, indent=2, ensure_ascii=False)
+
+
+def _add_downloaded_video(file_path: str, title: str, source_url: str, quality: str = ""):
+    """Add a downloaded video to metadata."""
+    videos = _load_downloaded_videos()
+    # Check if already exists
+    for v in videos:
+        if v["file_path"] == file_path:
+            return
+    videos.append({
+        "file_name": os.path.basename(file_path),
+        "file_path": file_path,
+        "size": os.path.getsize(file_path) if os.path.isfile(file_path) else 0,
+        "downloaded_at": datetime.now().isoformat(),
+        "source_url": source_url,
+        "quality": quality,
+        "title": title,
+    })
+    _save_downloaded_videos(videos)
+
+
+# ── Download task storage ───────────────────────────────────────────
+
+_download_tasks: dict[str, dict] = {}
+
+
+def _make_credential() -> BiliCredential:
+    """Create bilibili_api.Credential from golive cookies."""
+    cookies = _load_golive_cookies()
+    return BiliCredential(
+        sessdata=cookies.get("SESSDATA", "") or None,
+        bili_jct=cookies.get("bili_jct", "") or None,
+        buvid3=cookies.get("buvid3", "") or None,
+        buvid4=cookies.get("buvid4", "") or None,
+    )
 
 
 # ── Upload file logger ────────────────────────────────────────────────
@@ -195,6 +252,8 @@ _HTML = r"""<!DOCTYPE html>
     .combo-dropdown{position:fixed;top:auto;left:12px;right:12px;bottom:12px;max-height:60vh;border-radius:10px}
     .msg{font-size:12px;padding:8px 12px}
   }
+  .loading{display:inline-block;width:16px;height:16px;border:2px solid #ccc;border-top-color:#00a1d6;border-radius:50%;animation:spin .6s linear infinite;vertical-align:middle}
+  @keyframes spin{to{transform:rotate(360deg)}}
 </style>
 </head>
 <body>
@@ -207,6 +266,8 @@ _HTML = r"""<!DOCTYPE html>
     <a href="/raw-videos">待剪辑</a>
     <a href="/segments">待发布</a>
     <a href="/published">已发布</a>
+    <a href="/download">📥 下载</a>
+    <a href="/downloaded">📂 已下载</a>
     <a href="/game-types">游戏管理</a>
     <a href="/settings">设置</a>
   </div>
@@ -592,6 +653,7 @@ async function renderSettings(){
       <div class="field"><label>待剪辑目录</label><input id="watchDir" value="${cfg.watch_dir}"></div>
       <div class="field"><label>已剪辑输出目录</label><input id="outputDir" value="${cfg.output_dir}"></div>
       <div class="field"><label>本地缓存目录 (SSD)</label><input id="localWorkDir" value="${cfg.local_work_dir}"></div>
+      <div class="field"><label>B站下载目录</label><input id="downloadDir" value="${cfg.download_dir}" placeholder="~/Downloads/Bilibili"></div>
     </div>
     <div class="card">
       <h2>剪辑默认参数</h2>
@@ -626,6 +688,7 @@ async function saveSettings(){
     watch_dir: document.getElementById('watchDir').value.trim(),
     output_dir: document.getElementById('outputDir').value.trim(),
     local_work_dir: document.getElementById('localWorkDir').value.trim(),
+    download_dir: document.getElementById('downloadDir').value.trim(),
     trim_defaults:{
       segment_duration: parseFloat(document.getElementById('segDur').value)||180,
       freeze_duration: parseFloat(document.getElementById('freezeDur').value)||5,
@@ -1133,6 +1196,340 @@ async function doUpload(id){
   }
 }
 
+// ── Download Page ──
+let _parsedInfo = null;
+let _selectedPages = [];
+let _selectedQuality = null;
+let _removeWatermark = true;
+let _pollTimers = {};
+
+async function renderDownload(){
+  render(`
+    <div class="page-title">📥 B站视频下载</div>
+    <div class="card">
+      <h2>🔗 粘贴B站链接</h2>
+      <div class="input-group" style="display:flex;gap:8px">
+        <input id="urlInput" type="url" placeholder="支持：BV号、b23.tv/xxx、合集链接、番剧链接..." autofocus
+               onkeydown="if(event.key==='Enter')parseUrl()" style="flex:1;padding:10px 14px;font-size:14px;border:1px solid #d0d5dd;border-radius:8px;outline:none">
+        <button class="btn btn-primary" id="parseBtn" onclick="parseUrl()">🔍 解析</button>
+      </div>
+      <div id="parseResult" class="mt-12"></div>
+    </div>
+    <div id="infoSection"></div>
+    <div class="card">
+      <h2>📋 下载任务</h2>
+      <div id="taskList"></div>
+    </div>
+  `);
+  refreshTasks();
+}
+
+async function parseUrl(){
+  const url = document.getElementById('urlInput').value.trim();
+  if(!url){alert('请输入B站链接');return}
+  const btn = document.getElementById('parseBtn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="loading"></span> 解析中...';
+  document.getElementById('parseResult').innerHTML = '';
+
+  const r = await api('POST','/api/download/parse',{url});
+  btn.disabled = false;
+  btn.textContent = '🔍 解析';
+
+  if(r.error){
+    document.getElementById('parseResult').innerHTML = '<div class="msg msg-error">'+r.error+'</div>';
+    return;
+  }
+
+  _parsedInfo = r;
+  _selectedPages = r.pages.map(p => p.index);
+  _selectedQuality = r.available_qualities.length > 0 ? r.available_qualities[0].quality : null;
+  renderInfo(r);
+}
+
+function renderInfo(info){
+  const section = document.getElementById('infoSection');
+  if(!section) return;
+
+  const typeLabels = {video:'视频',bangumi:'番剧',cheese:'课程',interactive:'互动视频',series:'合集'};
+  const typeLabel = typeLabels[info.type] || info.type;
+
+  let html = '<div class="card"><h2>📺 '+info.title+'</h2><div class="video-info" style="display:flex;gap:16px;padding:12px;background:#f8f9fa;border-radius:8px;margin-bottom:12px">';
+  html += '<div class="cover" style="flex:0 0 160px"><img src="'+(info.cover||'')+'" alt="封面" style="width:100%;border-radius:6px" onerror="this.style.display=\'none\'"></div>';
+  html += '<div class="details" style="flex:1;min-width:0">';
+  html += '<div class="title" style="font-size:15px;font-weight:600;margin-bottom:6px">'+info.title+'</div>';
+  html += '<div class="meta" style="font-size:12px;color:#666;margin-bottom:4px">类型：'+typeLabel+'</div>';
+  if(info.bvid) html += '<div class="meta" style="font-size:12px;color:#666;margin-bottom:4px">BV号：'+info.bvid+'</div>';
+  html += '<div class="meta" style="font-size:12px;color:#666;margin-bottom:4px">分P数：'+info.pages.length+'</div>';
+  html += '</div></div>';
+
+  // Quality selection
+  if(info.available_qualities.length > 0){
+    html += '<div class="field"><label>画质选择</label><div class="quality-select" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px" id="qualitySelect">';
+    for(const q of info.available_qualities){
+      const checked = q.quality === _selectedQuality ? 'checked' : '';
+      html += '<label style="display:flex;align-items:center;gap:4px;padding:6px 12px;border:1px solid #d0d5dd;border-radius:6px;cursor:pointer;font-size:13px" onclick="selectQuality('+q.quality+',this)">';
+      html += '<input type="radio" name="quality" value="'+q.quality+'" '+checked+'> '+q.name+'</label>';
+    }
+    html += '</div></div>';
+  }
+
+  // Page selection
+  if(info.pages.length > 0){
+    html += '<div class="field"><label>选择分P/视频 <span class="text-muted">（共'+info.pages.length+'个）</span></label>';
+    html += '<div style="margin-bottom:6px"><label style="font-size:12px;cursor:pointer"><input type="checkbox" onchange="toggleAllPages(this.checked)" checked> 全选/取消全选</label></div>';
+    html += '<div class="page-list" style="max-height:300px;overflow-y:auto;border:1px solid #eee;border-radius:6px;margin-bottom:12px" id="pageList">';
+    for(const p of info.pages){
+      html += '<div class="page-item" style="display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid #f0f0f0;font-size:13px">';
+      html += '<input type="checkbox" data-index="'+p.index+'" onchange="togglePage('+p.index+')" checked>';
+      html += '<span style="color:#999;font-size:11px;min-width:28px">#'+(p.index+1)+'</span>';
+      html += '<span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+p.title+'</span>';
+      html += '</div>';
+    }
+    html += '</div></div>';
+  }
+
+  // Watermark toggle
+  html += '<div style="display:flex;align-items:center;gap:8px;margin-bottom:12px">';
+  html += '<label class="switch" style="position:relative;display:inline-block;width:40px;height:22px">';
+  html += '<input type="checkbox" onchange="_removeWatermark=this.checked" '+(true?'checked':'')+'>';
+  html += '<span class="slider" style="position:absolute;cursor:pointer;inset:0;background:#ccc;border-radius:22px;transition:.3s"></span></label>';
+  html += '<span style="font-size:13px">自动去水印（右下角B站水印）</span></div>';
+
+  // Download button
+  html += '<button class="btn btn-success" id="downloadBtn" onclick="startDownload()">⬇️ 开始下载 ('+_selectedPages.length+'个)</button>';
+  html += '<div id="downloadResult" class="mt-12"></div>';
+  html += '</div>';
+  section.innerHTML = html;
+}
+
+function selectQuality(q, el){
+  _selectedQuality = q;
+  document.querySelectorAll('#qualitySelect label').forEach(l => l.classList.remove('selected'));
+  el.classList.add('selected');
+  el.querySelector('input').checked = true;
+}
+
+function togglePage(index){
+  const cb = document.querySelector('.page-item input[data-index="'+index+'"]');
+  if(cb.checked){
+    if(!_selectedPages.includes(index)) _selectedPages.push(index);
+  }else{
+    _selectedPages = _selectedPages.filter(i => i !== index);
+  }
+  _selectedPages.sort((a,b)=>a-b);
+  const btn = document.getElementById('downloadBtn');
+  if(btn) btn.textContent = '⬇️ 开始下载 ('+_selectedPages.length+'个)';
+}
+
+function toggleAllPages(checked){
+  document.querySelectorAll('.page-item input[type=checkbox]').forEach(cb => {
+    cb.checked = checked;
+    const idx = parseInt(cb.dataset.index);
+    if(checked){
+      if(!_selectedPages.includes(idx)) _selectedPages.push(idx);
+    }else{
+      _selectedPages = _selectedPages.filter(i => i !== idx);
+    }
+  });
+  _selectedPages.sort((a,b)=>a-b);
+  const btn = document.getElementById('downloadBtn');
+  if(btn) btn.textContent = '⬇️ 开始下载 ('+_selectedPages.length+'个)';
+}
+
+async function startDownload(){
+  if(!_parsedInfo || _selectedPages.length === 0){
+    alert('请先选择要下载的视频');
+    return;
+  }
+
+  const btn = document.getElementById('downloadBtn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="loading"></span> 准备中...';
+
+  const r = await api('POST','/api/download/start',{
+    url: document.getElementById('urlInput').value.trim(),
+    pages: _selectedPages,
+    quality: _selectedQuality,
+    remove_watermark: _removeWatermark,
+  });
+
+  btn.disabled = false;
+  btn.textContent = '⬇️ 开始下载 ('+_selectedPages.length+'个)';
+
+  if(r.error){
+    document.getElementById('downloadResult').innerHTML = '<div class="msg msg-error">'+r.error+'</div>';
+    return;
+  }
+
+  document.getElementById('downloadResult').innerHTML = '<div class="msg msg-success">已添加下载任务，共 '+r.task_count+' 个文件</div>';
+  refreshTasks();
+}
+
+async function refreshTasks(){
+  const el = document.getElementById('taskList');
+  if(!el) return;
+
+  const r = await api('GET','/api/download/tasks');
+  const tasks = r.tasks || [];
+
+  if(tasks.length === 0){
+    el.innerHTML = '<div style="text-align:center;padding:40px 20px;color:#999"><div style="font-size:48px;margin-bottom:12px">📥</div><p style="font-size:13px">暂无下载任务</p><p class="text-muted">粘贴B站链接开始下载</p></div>';
+    return;
+  }
+
+  let html = '<div style="display:flex;flex-direction:column;gap:8px">';
+  for(const t of tasks){
+    const statusClass = t.status;
+    const statusLabel = {downloading:'下载中',done:'已完成',failed:'失败',cancelled:'已取消',waiting:'等待中'}[t.status] || t.status;
+    const progress = t.progress || 0;
+
+    html += '<div class="task-item" style="background:#f8f9fa;border-radius:8px;padding:12px 16px;border:1px solid #eee" id="task-'+t.id+'">';
+    html += '<div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:6px">';
+    html += '<span style="font-size:13px;font-weight:500;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="'+t.title+'">'+t.title+'</span>';
+    html += '<span class="task-status '+statusClass+'" style="font-size:11px;padding:2px 8px;border-radius:10px;white-space:nowrap;background:'+(statusClass==='downloading'?'#cce5ff':statusClass==='done'?'#d4edda':statusClass==='failed'?'#f8d7da':'#e2e3e5')+';color:'+(statusClass==='downloading'?'#004085':statusClass==='done'?'#155724':statusClass==='failed'?'#721c24':'#383d41')+'">'+statusLabel+'</span>';
+    html += '</div>';
+    if(t.status === 'downloading'){
+      html += '<div class="progress-bar" style="height:4px;background:#e0e0e0;border-radius:2px;overflow:hidden;margin-bottom:4px"><div class="fill" style="height:100%;background:linear-gradient(90deg,#00a1d6,#fb7299);border-radius:2px;width:'+(progress*100)+'%;transition:width .3s"></div></div>';
+      html += '<div class="progress-text" style="font-size:11px;color:#888">'+(progress*100).toFixed(1)+'%</div>';
+    }
+    if(t.status === 'done') html += '<div class="progress-text" style="font-size:11px;color:#888">✅ 完成于 '+fmtDate(t.completed_at)+'</div>';
+    if(t.status === 'failed') html += '<div class="progress-text" style="font-size:11px;color:#888">❌ '+(t.error||'下载失败')+'</div>';
+    html += '<div style="margin-top:6px;display:flex;gap:6px">';
+    if(t.status === 'downloading' || t.status === 'waiting') html += '<button class="btn btn-danger btn-sm" onclick="cancelTask(\''+t.id+'\')">取消</button>';
+    if(t.status === 'done' && t.file_path) html += '<button class="btn btn-sm" style="background:#eee" onclick="playVideo(\''+t.file_path+'\')">▶️ 播放</button>';
+    if(t.status === 'failed') html += '<button class="btn btn-primary btn-sm" onclick="retryTask(\''+t.id+'\')">🔄 重试</button>';
+    html += '</div></div>';
+  }
+  html += '</div>';
+  el.innerHTML = html;
+
+  // Start polling for downloading tasks
+  for(const t of tasks){
+    if(t.status === 'downloading' || t.status === 'waiting'){
+      if(!_pollTimers[t.id]){
+        _pollTimers[t.id] = setTimeout(() => pollTask(t.id), 1000);
+      }
+    }else{
+      if(_pollTimers[t.id]){
+        clearTimeout(_pollTimers[t.id]);
+        delete _pollTimers[t.id];
+      }
+    }
+  }
+}
+
+async function pollTask(taskId){
+  const r = await api('GET','/api/download/task/'+taskId);
+  if(r.task){
+    const el = document.getElementById('task-'+taskId);
+    if(el){
+      const t = r.task;
+      const statusClass = t.status;
+      const statusLabel = {downloading:'下载中',done:'已完成',failed:'失败',cancelled:'已取消',waiting:'等待中'}[t.status] || t.status;
+      const progress = t.progress || 0;
+
+      const statusEl = el.querySelector('.task-status');
+      if(statusEl){
+        statusEl.textContent = statusLabel;
+        statusEl.style.background = statusClass==='downloading'?'#cce5ff':statusClass==='done'?'#d4edda':statusClass==='failed'?'#f8d7da':'#e2e3e5';
+        statusEl.style.color = statusClass==='downloading'?'#004085':statusClass==='done'?'#155724':statusClass==='failed'?'#721c24':'#383d41';
+      }
+
+      if(t.status === 'downloading'){
+        const fill = el.querySelector('.fill');
+        if(fill) fill.style.width = (progress*100)+'%';
+        const pt = el.querySelector('.progress-text');
+        if(pt) pt.textContent = (progress*100).toFixed(1)+'%';
+      }
+
+      if(t.status === 'done' || t.status === 'failed' || t.status === 'cancelled'){
+        if(_pollTimers[taskId]){
+          clearTimeout(_pollTimers[taskId]);
+          delete _pollTimers[taskId];
+        }
+        const actions = el.querySelector('div:last-child');
+        if(actions && t.status === 'done' && t.file_path){
+          actions.innerHTML = '<button class="btn btn-sm" style="background:#eee" onclick="playVideo(\''+t.file_path+'\')">▶️ 播放</button>';
+        }else if(actions && t.status === 'failed'){
+          actions.innerHTML = '<button class="btn btn-primary btn-sm" onclick="retryTask(\''+t.id+'\')">🔄 重试</button>';
+        }
+        if(t.status === 'done'){
+          const pt = el.querySelector('.progress-text');
+          if(pt) pt.textContent = '✅ 完成于 '+fmtDate(t.completed_at);
+        }else if(t.status === 'failed'){
+          const pt = el.querySelector('.progress-text');
+          if(pt) pt.textContent = '❌ '+(t.error||'下载失败');
+        }
+      }else{
+        _pollTimers[taskId] = setTimeout(() => pollTask(taskId), 1000);
+      }
+    }else{
+      delete _pollTimers[taskId];
+    }
+  }else{
+    delete _pollTimers[taskId];
+  }
+}
+
+async function cancelTask(taskId){
+  await api('POST','/api/download/task/'+taskId+'/cancel');
+  refreshTasks();
+}
+
+async function retryTask(taskId){
+  await api('POST','/api/download/task/'+taskId+'/retry');
+  refreshTasks();
+}
+
+// ── Downloaded Videos Page ──
+async function renderDownloaded(){
+  const videos = await api('GET','/api/downloaded');
+  render(`
+    <div class="page-title">📂 已下载视频</div>
+    <div class="card">
+      <table>
+        <thead><tr><th>文件名</th><th>大小</th><th>下载时间</th><th>来源</th><th>操作</th></tr></thead>
+        <tbody>
+          ${videos.map(v=>`<tr>
+            <td style="max-width:250px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><a href="javascript:void(0)" class="video-link" data-path="${v.file_path}">${v.file_name}</a></td>
+            <td>${fmtSize(v.size)}</td>
+            <td>${fmtDate(v.downloaded_at)}</td>
+            <td style="max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><a href="${v.source_url}" target="_blank" style="color:#00a1d6;text-decoration:none">${v.source_url||'-'}</a></td>
+            <td>
+              <button class="btn btn-primary btn-sm" onclick="playVideo('${v.file_path}')">▶️ 播放</button>
+              <button class="btn btn-danger btn-sm" onclick="deleteDownloaded('${v.file_path}')">🗑️ 删除</button>
+            </td>
+          </tr>`).join('')}
+        </tbody>
+      </table>
+      ${videos.length===0?'<div class="text-muted" style="padding:12px 0">暂无已下载的视频</div>':''}
+    </div>
+  `);
+}
+
+async function deleteDownloaded(filePath){
+  if(!confirm('确认删除此视频记录？')) return;
+  const r = await api('POST','/api/downloaded/delete',{file_path: filePath, delete_file: true});
+  if(r.ok) renderDownloaded();
+}
+
+// ── Router ──
+// Override route function to handle download pages
+const _origRoute = route;
+route = async function(){
+  const path=location.pathname;
+  document.querySelectorAll('.nav a').forEach(a=>a.classList.toggle('active',a.getAttribute('href')===path));
+  if(path==='/')return renderDashboard();
+  if(path==='/raw-videos')return renderRawVideos();
+  if(path==='/segments')return renderSegments();
+  if(path==='/published')return renderPublished();
+  if(path==='/download')return renderDownload();
+  if(path==='/downloaded')return renderDownloaded();
+  if(path==='/game-types')return renderGameTypes();
+  if(path==='/settings')return renderSettings();
+};
+
 // ── Init ──
 route();
 window.addEventListener('popstate',route);
@@ -1153,6 +1550,8 @@ def index():
 @app.route("/raw-videos")
 @app.route("/segments")
 @app.route("/published")
+@app.route("/download")
+@app.route("/downloaded")
 @app.route("/game-types")
 @app.route("/settings")
 def spa_fallback():
@@ -1603,6 +2002,7 @@ def api_config():
             "watch_dir": cfg.watch_dir,
             "output_dir": cfg.output_dir,
             "local_work_dir": cfg.local_work_dir,
+            "download_dir": cfg.download_dir,
             "trim_defaults": {
                 "segment_duration": cfg.trim_defaults.segment_duration,
                 "freeze_duration": cfg.trim_defaults.freeze_duration,
@@ -1620,6 +2020,7 @@ def api_config():
     cfg.watch_dir = data.get("watch_dir", cfg.watch_dir)
     cfg.output_dir = data.get("output_dir", cfg.output_dir)
     cfg.local_work_dir = data.get("local_work_dir", cfg.local_work_dir)
+    cfg.download_dir = data.get("download_dir", cfg.download_dir)
     cfg.trim_defaults.segment_duration = float(td.get("segment_duration", cfg.trim_defaults.segment_duration))
     cfg.trim_defaults.freeze_duration = float(td.get("freeze_duration", cfg.trim_defaults.freeze_duration))
     cfg.trim_defaults.black_duration = float(td.get("black_duration", cfg.trim_defaults.black_duration))
@@ -1701,6 +2102,326 @@ def api_video_play():
     resp.headers["Accept-Ranges"] = "bytes"
     resp.headers["Cache-Control"] = "no-cache"
     return resp
+
+
+# ── API: Download ────────────────────────────────────────────────────
+
+
+@app.route("/api/download/parse", methods=["POST"])
+def api_download_parse():
+    """Parse a Bilibili URL and return video info."""
+    data = request.get_json(force=True) or {}
+    url = data.get("url", "").strip()
+
+    if not url:
+        return jsonify({"error": "链接不能为空"})
+
+    try:
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+        try:
+            cred = _make_credential()
+            info = loop.run_until_complete(parse_video_info(url, cred))
+            cfg = load_config()
+            info["download_dir"] = cfg.download_dir
+            return jsonify(info)
+        finally:
+            loop.close()
+    except DownloadError as e:
+        return jsonify({"error": str(e)})
+    except Exception as e:
+        logger.error(f"解析失败: {e}")
+        return jsonify({"error": f"解析失败: {str(e)}"})
+
+
+@app.route("/api/download/start", methods=["POST"])
+def api_download_start():
+    """Start a download task."""
+    data = request.get_json(force=True) or {}
+    url = data.get("url", "").strip()
+    pages = data.get("pages", None)
+    quality = data.get("quality", None)
+    remove_watermark = data.get("remove_watermark", True)
+    download_dir = data.get("download_dir", "").strip()
+
+    if not url:
+        return jsonify({"error": "链接不能为空"})
+
+    cfg = load_config()
+    output_dir = download_dir or cfg.download_dir
+    os.makedirs(output_dir, exist_ok=True)
+
+    try:
+        cred = _make_credential()
+
+        # Parse to get info
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+        try:
+            info = loop.run_until_complete(parse_video_info(url, cred))
+        finally:
+            loop.close()
+
+        if pages is None:
+            pages = [p["index"] for p in info["pages"]]
+
+        # Create a task group
+        import uuid
+        task_group_id = str(uuid.uuid4())
+        task_count = len(pages)
+
+        _download_tasks[task_group_id] = {
+            "id": task_group_id,
+            "url": url,
+            "title": info["title"],
+            "status": "waiting",
+            "progress": 0,
+            "speed": 0,
+            "eta": 0,
+            "pages": pages,
+            "quality": quality,
+            "remove_watermark": remove_watermark,
+            "download_dir": output_dir,
+            "created_at": datetime.now().isoformat(),
+            "completed_at": None,
+            "error": None,
+            "file_path": None,
+            "task_count": task_count,
+            "completed_count": 0,
+            "sub_tasks": [],
+        }
+
+        # Start download in background thread
+        t = threading.Thread(
+            target=_run_download_task,
+            args=(task_group_id, url, cred, output_dir, pages, quality, remove_watermark),
+            daemon=True,
+        )
+        t.start()
+
+        return jsonify({
+            "ok": True,
+            "task_id": task_group_id,
+            "task_count": task_count,
+        })
+
+    except Exception as e:
+        logger.error(f"启动下载失败: {e}")
+        return jsonify({"error": f"启动下载失败: {str(e)}"})
+
+
+@app.route("/api/download/tasks")
+def api_download_tasks():
+    """Return all download tasks."""
+    tasks_list = []
+    for t in _download_tasks.values():
+        tasks_list.append({
+            "id": t["id"],
+            "title": t["title"],
+            "status": t["status"],
+            "progress": t["progress"],
+            "speed": t.get("speed", 0),
+            "eta": t.get("eta", 0),
+            "error": t.get("error"),
+            "file_path": t.get("file_path"),
+            "completed_at": t.get("completed_at"),
+            "created_at": t.get("created_at"),
+            "task_count": t.get("task_count", 0),
+            "completed_count": t.get("completed_count", 0),
+        })
+    tasks_list.sort(key=lambda t: t.get("created_at", ""), reverse=True)
+    return jsonify({"tasks": tasks_list})
+
+
+@app.route("/api/download/task/<task_id>")
+def api_download_task(task_id):
+    """Return a single download task status."""
+    t = _download_tasks.get(task_id)
+    if not t:
+        return jsonify({"error": "任务不存在"}), 404
+    return jsonify({
+        "task": {
+            "id": t["id"],
+            "title": t["title"],
+            "status": t["status"],
+            "progress": t["progress"],
+            "speed": t.get("speed", 0),
+            "eta": t.get("eta", 0),
+            "error": t.get("error"),
+            "file_path": t.get("file_path"),
+            "completed_at": t.get("completed_at"),
+            "created_at": t.get("created_at"),
+            "task_count": t.get("task_count", 0),
+            "completed_count": t.get("completed_count", 0),
+        }
+    })
+
+
+@app.route("/api/download/task/<task_id>/cancel", methods=["POST"])
+def api_download_cancel(task_id):
+    """Cancel a download task."""
+    t = _download_tasks.get(task_id)
+    if not t:
+        return jsonify({"error": "任务不存在"}), 404
+    t["status"] = "cancelled"
+    t["completed_at"] = datetime.now().isoformat()
+    return jsonify({"ok": True})
+
+
+@app.route("/api/download/task/<task_id>/retry", methods=["POST"])
+def api_download_retry(task_id):
+    """Retry a failed download task."""
+    t = _download_tasks.get(task_id)
+    if not t:
+        return jsonify({"error": "任务不存在"}), 404
+    if t["status"] != "failed":
+        return jsonify({"error": "只能重试失败的任务"})
+
+    t["status"] = "waiting"
+    t["progress"] = 0
+    t["speed"] = 0
+    t["eta"] = 0
+    t["error"] = None
+    t["completed_at"] = None
+
+    cred = _make_credential()
+    thread = threading.Thread(
+        target=_run_download_task,
+        args=(
+            task_id, t["url"], cred, t["download_dir"],
+            t["pages"], t["quality"], t["remove_watermark"],
+        ),
+        daemon=True,
+    )
+    thread.start()
+
+    return jsonify({"ok": True})
+
+
+# ── API: Downloaded Videos ──────────────────────────────────────────
+
+
+@app.route("/api/downloaded")
+def api_downloaded():
+    """Return list of downloaded videos."""
+    videos = _load_downloaded_videos()
+    videos.sort(key=lambda v: v.get("downloaded_at", ""), reverse=True)
+    return jsonify(videos)
+
+
+@app.route("/api/downloaded/delete", methods=["POST"])
+def api_downloaded_delete():
+    """Delete a downloaded video (remove metadata and optionally file)."""
+    data = request.get_json(force=True) or {}
+    file_path = data.get("file_path", "")
+    delete_file = data.get("delete_file", False)
+
+    if not file_path:
+        return jsonify({"ok": False, "error": "file_path required"})
+
+    videos = _load_downloaded_videos()
+    videos = [v for v in videos if v["file_path"] != file_path]
+    _save_downloaded_videos(videos)
+
+    if delete_file and os.path.isfile(file_path):
+        try:
+            os.remove(file_path)
+        except Exception as e:
+            logger.error(f"删除文件失败: {e}")
+
+    return jsonify({"ok": True})
+
+
+# ── Download Background Runner ──────────────────────────────────────
+
+
+def _run_download_task(
+    task_id: str,
+    url: str,
+    cred: Credential,
+    output_dir: str,
+    pages: list[int],
+    quality: int | None,
+    remove_watermark: bool,
+):
+    """Run download in a background thread."""
+    task = _download_tasks.get(task_id)
+    if not task:
+        return
+
+    ffmpeg_path = find_ffmpeg()
+    downloader = BiliDownloader(
+        output_dir=output_dir,
+        credential=cred,
+        ffmpeg_path=ffmpeg_path,
+        remove_watermark=remove_watermark,
+    )
+
+    task["status"] = "downloading"
+    start_time = time.time()
+    last_progress = 0
+    last_time = start_time
+
+    def on_progress(status):
+        nonlocal last_progress, last_time
+        if task_id not in _download_tasks:
+            downloader.cancel()
+            return
+
+        t = _download_tasks[task_id]
+        if status["type"] == "progress":
+            now = time.time()
+            p = status["value"]
+            t["progress"] = p
+            dt = now - last_time
+            if dt > 0.5:
+                dp = p - last_progress
+                if dp > 0:
+                    t["speed"] = int(dp * 1024 * 1024 / dt)
+                if t.get("speed", 0) > 0:
+                    remaining = (1 - p)
+                    t["eta"] = int(remaining * (dt / dp)) if dp > 0 else 0
+                last_progress = p
+                last_time = now
+        elif status["type"] == "status":
+            t["message"] = status["message"]
+
+    try:
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+        try:
+            results = loop.run_until_complete(
+                downloader.download(
+                    url=url,
+                    page_indices=pages,
+                    quality=quality,
+                    on_progress=on_progress,
+                )
+            )
+        finally:
+            loop.close()
+
+        task["status"] = "done"
+        task["progress"] = 1.0
+        task["completed_at"] = datetime.now().isoformat()
+        task["completed_count"] = len(results)
+        if results:
+            task["file_path"] = results[0]["file"]
+        task["sub_tasks"] = results
+
+        # Record to downloaded metadata
+        for r in results:
+            _add_downloaded_video(r["file"], r["title"], url, str(quality or ""))
+
+    except DownloadError as e:
+        task["status"] = "failed"
+        task["error"] = str(e)
+        task["completed_at"] = datetime.now().isoformat()
+    except Exception as e:
+        task["status"] = "failed"
+        task["error"] = str(e)
+        task["completed_at"] = datetime.now().isoformat()
+        logger.error(f"下载任务 {task_id} 失败: {e}")
 
 
 # ── Scheduler: 定时上传 ─────────────────────────────────────────────

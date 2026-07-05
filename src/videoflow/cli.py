@@ -37,6 +37,15 @@ def main():
     web_parser.add_argument("--port", type=int, default=5000, help="Bind port (default: 5000)")
     web_parser.add_argument("--debug", action="store_true", default=True, help="Enable debug mode")
 
+    # download subcommand (redirects to manage web on port 5001)
+    download_parser = subparsers.add_parser(
+        "download",
+        help="Bilibili video download (integrated in management UI on port 5001)",
+    )
+    download_parser.add_argument("--host", default="127.0.0.1", help="Bind host (default: 127.0.0.1)")
+    download_parser.add_argument("--port", type=int, default=5001, help="Bind port (default: 5001)")
+    download_parser.add_argument("--debug", action="store_true", default=True, help="Enable debug mode")
+
     # manage subcommand
     manage_parser = subparsers.add_parser(
         "manage",
@@ -65,6 +74,10 @@ def main():
             publish_web.run(host=args.host, port=args.port, debug=args.debug)
         else:
             publish_parser.print_help()
+    elif args.command == "download":
+        print("📥 下载功能已整合到管理后台 (端口 5001)")
+        print(f"   访问 http://{args.host}:{args.port}/download")
+        manage_web.run(host=args.host, port=args.port, debug=args.debug)
     elif args.command == "manage":
         if args.manage_command == "web":
             manage_web.run(host=args.host, port=args.port, debug=args.debug)
