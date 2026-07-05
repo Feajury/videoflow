@@ -466,7 +466,7 @@ async function renderPublished(){
     <div class="page-title">已发布</div>
     <div class="card">
       <table>
-        <thead><tr><th>全名</th><th>文件</th><th>游戏</th><th>编号</th><th>发布时间</th><th>BVID</th></tr></thead>
+        <thead><tr><th>全名</th><th>文件</th><th>游戏</th><th>编号</th><th>发布时间</th><th>BVID</th><th>操作</th></tr></thead>
         <tbody>
           ${d.map(v=>`<tr>
             <td><a href="javascript:void(0)" class="video-link" data-path="${v.file_path}">${v.full_name||v.file_name}</a></td>
@@ -475,12 +475,23 @@ async function renderPublished(){
             <td>${v.number||'-'}</td>
             <td>${v.upload_result?fmtDate(v.upload_result.uploaded_at):'-'}</td>
             <td>${v.upload_result&&v.upload_result.bvid?`<a href="https://www.bilibili.com/video/${v.upload_result.bvid}" target="_blank">${v.upload_result.bvid}</a>`:'-'}</td>
+            <td><button class="btn btn-primary btn-sm" onclick="reEditPublished('${v.id}')">🔄 重新编辑</button></td>
           </tr>`).join('')}
         </tbody>
       </table>
       ${d.length===0?'<div class="text-muted" style="padding:12px 0">暂无已发布的视频</div>':''}
     </div>
   `);
+}
+
+async function reEditPublished(id){
+  if(!confirm('确认重新编辑？该视频将回到待发布状态，可以修改发布信息后重新上传。')) return;
+  const r=await api('POST','/api/published/'+id+'/re-edit');
+  if(r.ok){
+    location.href='/segments';
+  }else{
+    alert('操作失败：'+r.error);
+  }
 }
 
 // ── Game Types ──
@@ -1386,6 +1397,31 @@ def api_published():
     published = [s for s in segs if s["status"] == "uploaded"]
     published.sort(key=lambda s: s.get("upload_result", {}).get("uploaded_at", ""), reverse=True)
     return jsonify(published)
+
+
+# ── API: Re-edit published ────────────────────────────────────────────
+
+@app.route("/api/published/<segment_id>/re-edit", methods=["POST"])
+def api_published_re_edit(segment_id):
+    """Re-edit a published video: set status back to 'ready', clear upload_result and scheduled_at."""
+    segs = load_segments()
+    seg = None
+    for s in segs:
+        if s["id"] == segment_id:
+            seg = s
+            break
+    if not seg:
+        return jsonify({"ok": False, "error": "片段不存在"}), 404
+    if seg["status"] != "uploaded":
+        return jsonify({"ok": False, "error": f"当前状态无法重新编辑: {seg['status']}"}), 400
+
+    seg["status"] = "ready"
+    seg["upload_result"] = None
+    seg["scheduled_at"] = None
+    save_segments(segs)
+
+    _log_upload(f"[重新编辑] segment={segment_id} 已从 uploaded 改为 ready")
+    return jsonify({"ok": True})
 
 
 # ── API: Upload ─────────────────────────────────────────────────────
