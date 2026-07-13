@@ -267,8 +267,8 @@ def trim_video_segment(
     cmd = [
         ffmpeg_bin,
         "-y",
-        "-ss", f"{start:.3f}",
         "-i", input_path,
+        "-ss", f"{start:.3f}",
         "-t", f"{duration:.3f}",
         "-c:v", "copy",
         "-c:a", "aac",
