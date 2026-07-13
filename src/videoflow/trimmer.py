@@ -6,6 +6,7 @@ clean video into segments (default 3 min).
 """
 
 import argparse
+import concurrent.futures
 import json
 import math
 import os
@@ -19,6 +20,54 @@ from dataclasses import dataclass, field
 from typing import List
 
 from loguru import logger
+
+
+def _compute_concurrency(video_path: str, ffprobe_bin: str, total_segments: int) -> int:
+    """Dynamically compute parallel concurrency based on available memory and video resolution."""
+    try:
+        import psutil
+        available_mem = psutil.virtual_memory().available
+        available_mb = available_mem / (1024 * 1024)
+    except ImportError:
+        logger.warning("psutil not available, using default concurrency=4")
+        return min(4, total_segments)
+
+    # Probe video resolution
+    width, height = 1920, 1080  # default fallback
+    try:
+        cmd = [
+            ffprobe_bin, "-v", "error",
+            "-select_streams", "v:0",
+            "-show_entries", "stream=width,height",
+            "-of", "csv=p=0",
+            video_path,
+        ]
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        stdout, _ = proc.communicate()
+        if proc.returncode == 0:
+            parts = stdout.decode("utf-8", errors="ignore").strip().split(",")
+            if len(parts) == 2:
+                width = int(parts[0])
+                height = int(parts[1])
+    except Exception:
+        pass
+
+    # Estimate per-segment memory: width * height * 4 bytes (RGBA) * 1.5 conservative factor
+    per_segment_bytes = width * height * 4 * 1.5
+    per_segment_mb = per_segment_bytes / (1024 * 1024)
+
+    # Reserve 1GB for system + Python overhead
+    usable_mb = max(0, available_mb - 1024)
+    concurrency = max(1, int(usable_mb / per_segment_mb))
+    concurrency = min(concurrency, total_segments, 12)
+
+    logger.info(
+        f"Concurrent trim: {concurrency} workers "
+        f"(available_memory={available_mb:.0f}MB, "
+        f"per_segment_estimate={per_segment_mb:.0f}MB, "
+        f"video_resolution={width}x{height})"
+    )
+    return concurrency
 
 
 @dataclass
@@ -289,7 +338,7 @@ def trim_video_segment(
             "-i", input_path,
             "-t", f"{duration:.3f}",
             "-c:v", "libx264",
-            "-preset", "fast",
+            "-preset", "ultrafast",
             "-crf", "23",
             "-bf", "0",
             "-c:a", "aac",
@@ -391,19 +440,20 @@ def _execute(args: argparse.Namespace):
     temp_segments_dir = os.path.join(output_dir, "_temp_segments")
     report = {}
     try:
-        # ── Step 1: Trim each good segment to temp files ──
+        # ── Step 1: Trim each good segment to temp files (parallel) ──
         os.makedirs(temp_segments_dir, exist_ok=True)
-        temp_paths = []
-        for i, seg in enumerate(good_segments):
+        concurrency = _compute_concurrency(args.video_path, ffprobe_bin, len(good_segments))
+
+        def _trim_one_segment(i: int, seg: GoodSegment) -> str:
             temp_out = os.path.join(temp_segments_dir, f"seg_{i:04d}.mp4")
             dur = seg.end - seg.start
             cmd = [
                 ffmpeg_bin, "-y",
-                "-i", args.video_path,
                 "-ss", f"{seg.start:.3f}",
+                "-i", args.video_path,
                 "-t", f"{dur:.3f}",
                 "-c:v", "libx264",
-                "-preset", "fast",
+                "-preset", "ultrafast",
                 "-crf", "23",
                 "-bf", "0",
                 "-c:a", "aac",
@@ -412,8 +462,27 @@ def _execute(args: argparse.Namespace):
                 temp_out,
             ]
             _run_ffmpeg(ffmpeg_bin, cmd, f"Trim segment {i+1}/{len(good_segments)}")
-            temp_paths.append(temp_out)
+            import gc; gc.collect()
+            return temp_out
 
+        temp_paths = [None] * len(good_segments)
+        with concurrent.futures.ThreadPoolExecutor(max_workers=concurrency) as executor:
+            future_map = {
+                executor.submit(_trim_one_segment, i, seg): i
+                for i, seg in enumerate(good_segments)
+            }
+            for future in concurrent.futures.as_completed(future_map):
+                idx = future_map[future]
+                try:
+                    temp_paths[idx] = future.result()
+                except Exception as e:
+                    for f in future_map:
+                        f.cancel()
+                    raise RuntimeError(f"Trim segment {idx+1}/{len(good_segments)} failed: {e}")
+
+        for i, tp in enumerate(temp_paths):
+            if tp is None or not os.path.exists(tp):
+                raise RuntimeError(f"Trim segment {i+1} output missing: {tp}")
         # ── Step 2: Concat temp files ──
         with open(concat_file, "w", encoding="utf-8") as f:
             for tp in temp_paths:
