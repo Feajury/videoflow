@@ -11,6 +11,7 @@ import math
 import os
 import random
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -386,25 +387,42 @@ def _execute(args: argparse.Namespace):
 
     concat_file = os.path.join(output_dir, "concat.txt")
     temp_concat = os.path.join(output_dir, f"{video_name}_clean.mp4")
+    temp_segments_dir = os.path.join(output_dir, "_temp_segments")
     report = {}
     try:
+        # ── Step 1: Trim each good segment to temp files ──
+        os.makedirs(temp_segments_dir, exist_ok=True)
+        temp_paths = []
+        for i, seg in enumerate(good_segments):
+            temp_out = os.path.join(temp_segments_dir, f"seg_{i:04d}.mp4")
+            dur = seg.end - seg.start
+            cmd = [
+                ffmpeg_bin, "-y",
+                "-i", args.video_path,
+                "-ss", f"{seg.start:.3f}",
+                "-t", f"{dur:.3f}",
+                "-c:v", "libx264",
+                "-preset", "fast",
+                "-crf", "23",
+                "-c:a", "aac",
+                "-b:a", "192k",
+                "-avoid_negative_ts", "make_zero",
+                temp_out,
+            ]
+            _run_ffmpeg(ffmpeg_bin, cmd, f"Trim segment {i+1}/{len(good_segments)}")
+            temp_paths.append(temp_out)
+
+        # ── Step 2: Concat temp files ──
         with open(concat_file, "w", encoding="utf-8") as f:
-            for seg in good_segments:
-                f.write(f"file '{args.video_path.replace(chr(92), chr(47))}'\n")
-                f.write(f"inpoint {seg.start:.3f}\n")
-                f.write(f"outpoint {seg.end:.3f}\n")
+            for tp in temp_paths:
+                f.write(f"file '{tp}'\n")
 
         cmd = [
-            ffmpeg_bin,
-            "-y",
+            ffmpeg_bin, "-y",
             "-f", "concat",
             "-safe", "0",
             "-i", concat_file,
-            "-c:v", "libx264",
-            "-preset", "fast",
-            "-crf", "23",
-            "-c:a", "aac",
-            "-b:a", "192k",
+            "-c", "copy",
             temp_concat,
         ]
         logger.info(f"Concatenating {len(good_segments)} good segments into clean video...")
@@ -488,6 +506,14 @@ def _execute(args: argparse.Namespace):
                         time.sleep(0.2)
                     except Exception:
                         break
+        # 清理 temp segments
+        if os.path.isdir(temp_segments_dir):
+            for _ in range(5):
+                try:
+                    shutil.rmtree(temp_segments_dir)
+                    break
+                except PermissionError:
+                    time.sleep(0.2)
 
     logger.success(f"Done! {len(report['output_segments'])} segments saved to {segments_dir}")
 
