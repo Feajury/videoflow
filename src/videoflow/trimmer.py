@@ -270,7 +270,9 @@ def trim_video_segment(
         "-ss", f"{start:.3f}",
         "-i", input_path,
         "-t", f"{duration:.3f}",
-        "-c", "copy",
+        "-c:v", "copy",
+        "-c:a", "aac",
+        "-b:a", "192k",
         "-avoid_negative_ts", "make_zero",
         output_path,
     ]
@@ -398,7 +400,9 @@ def _execute(args: argparse.Namespace):
             "-f", "concat",
             "-safe", "0",
             "-i", concat_file,
-            "-c", "copy",
+            "-c:v", "copy",
+            "-c:a", "aac",
+            "-b:a", "192k",
             temp_concat,
         ]
         logger.info(f"Concatenating {len(good_segments)} good segments into clean video...")
