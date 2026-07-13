@@ -291,6 +291,7 @@ def trim_video_segment(
             "-c:v", "libx264",
             "-preset", "fast",
             "-crf", "23",
+            "-bf", "0",
             "-c:a", "aac",
             output_path,
         ]
@@ -404,6 +405,7 @@ def _execute(args: argparse.Namespace):
                 "-c:v", "libx264",
                 "-preset", "fast",
                 "-crf", "23",
+                "-bf", "0",
                 "-c:a", "aac",
                 "-b:a", "192k",
                 "-avoid_negative_ts", "make_zero",
