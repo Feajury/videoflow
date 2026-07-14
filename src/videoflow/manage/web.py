@@ -1714,6 +1714,8 @@ def api_raw_video_reset(video_id):
     raw["processed_at"] = None
     raw["game_type"] = ""
     raw["game_title"] = ""
+    if segment_duration is not None:
+        raw["segment_duration"] = int(segment_duration)
     save_raw_videos(raws)
 
     # 2. Remove all segments for this raw_video_id
