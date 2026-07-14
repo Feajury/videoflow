@@ -19,7 +19,7 @@ from .config import (
     DATA_DIR,
     load_game_types, save_game_types,
     load_config, save_config,
-    load_raw_videos, load_segments, save_segments,
+    load_raw_videos, save_raw_videos, load_segments, save_segments,
     load_global_tags, save_global_tags,
 )
 from bilibili_api import Credential as BiliCredential
