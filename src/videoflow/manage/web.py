@@ -390,7 +390,7 @@ async function renderRawVideos(){
               :v.status==='processing'?
                 `<button class="btn btn-primary btn-sm" onclick="showLog('${v.id}')">📋 查看日志</button>`
               :v.status==='done'?
-                `<span class="text-muted">已完成</span> <button class="btn btn-sm" style="background:#eee" onclick="showLog('${v.id}')">📋 日志</button>`
+                `<span class="text-muted">已完成</span> <button class="btn btn-sm" style="background:#eee" onclick="showLog('${v.id}')">📋 日志</button> <button class="btn btn-danger btn-sm" onclick="showReclipDialog('${v.id}')">🔄 重新剪辑</button>`
               :''}
               <button class="btn btn-primary btn-sm" onclick="showBindGame('${v.id}','${(v.game_type||'').replace(/'/g,"\\'")}')">🎮 绑定游戏</button>
             </td>
@@ -832,6 +832,64 @@ async function bindAndProcess(id){
   if(!r.ok){alert('绑定失败：'+r.error);return}
   closeGameModal();
   processVideo(id);
+}
+
+// ── Reclip Dialog ──
+let _reclipId = null;
+
+async function showReclipDialog(id){
+  // Get current config for default segment duration
+  const cfg = await api('GET','/api/config');
+  const defaultDur = cfg.trim_defaults ? cfg.trim_defaults.segment_duration : 180;
+  _reclipId = id;
+  const m = document.getElementById('gameModal');
+  m.innerHTML = `
+    <div class="modal">
+      <h2>🔄 重新剪辑</h2>
+      <p class="text-muted" style="margin-bottom:12px">该操作将：</p>
+      <ul class="text-muted" style="margin-bottom:16px;padding-left:20px;font-size:12px;line-height:1.8">
+        <li>重置视频状态为「待剪辑」</li>
+        <li>删除所有已生成的片段</li>
+        <li>删除处理日志</li>
+        <li>删除本地缓存</li>
+      </ul>
+      <div class="row">
+        <div class="field">
+          <label>分段时长（秒）</label>
+          <input id="reclipDur" type="number" value="${defaultDur}">
+        </div>
+        <div class="field">
+          <label>视频序号（必填）</label>
+          <input id="reclipNumber" type="number" placeholder="如 1" min="1">
+        </div>
+      </div>
+      <div class="flex" style="margin-top:16px">
+        <button class="btn btn-danger" onclick="doReclip()">确认重置</button>
+        <button class="btn" style="background:#eee" onclick="closeGameModal()">取消</button>
+      </div>
+    </div>
+  `;
+  m.classList.add('open');
+}
+
+async function doReclip(){
+  const dur = parseFloat(document.getElementById('reclipDur').value) || 180;
+  const num = parseInt(document.getElementById('reclipNumber').value);
+  if(!num || num < 1){
+    alert('请输入有效的视频序号（大于0）');
+    return;
+  }
+  if(!confirm('确认重新剪辑？此操作不可撤销！')) return;
+  const r = await api('POST','/api/raw-video/'+_reclipId+'/reset',{
+    segment_duration: dur,
+    video_number: num
+  });
+  if(r.ok){
+    closeGameModal();
+    route();
+  }else{
+    alert('重置失败：'+r.error);
+  }
 }
 
 // ── Custom Combobox ──
@@ -1627,6 +1685,84 @@ def api_raw_video_bind(video_id):
 
 
 # ── API: Process ────────────────────────────────────────────────────
+
+@app.route("/api/raw-video/<video_id>/reset", methods=["POST"])
+def api_raw_video_reset(video_id):
+    """Reset a done video back to pending for re-clipping."""
+    data = request.get_json(force=True) or {}
+    segment_duration = data.get("segment_duration")
+    video_number = data.get("video_number")
+
+    if not video_number:
+        return jsonify({"ok": False, "error": "视频序号不能为空"})
+
+    # 1. Update raw_videos.json
+    raws = load_raw_videos()
+    raw = None
+    for v in raws:
+        if v["id"] == video_id:
+            raw = v
+            break
+    if not raw:
+        return jsonify({"ok": False, "error": "视频不存在"}), 404
+    if raw["status"] != "done":
+        return jsonify({"ok": False, "error": f"当前状态无法重置: {raw['status']}"})
+
+    video_name = os.path.splitext(raw["file_name"])[0]
+
+    raw["status"] = "pending"
+    raw["processed_at"] = None
+    raw["game_type"] = ""
+    raw["game_title"] = ""
+    save_raw_videos(raws)
+
+    # 2. Remove all segments for this raw_video_id
+    segs = load_segments()
+    remaining_segs = []
+    for s in segs:
+        if s.get("raw_video_id") == video_id:
+            file_path = s.get("file_path", "")
+            if file_path and os.path.isfile(file_path):
+                try:
+                    os.remove(file_path)
+                    logger.info(f"删除 segment 文件: {file_path}")
+                except Exception as e:
+                    logger.warning(f"删除 segment 文件失败: {file_path}: {e}")
+        else:
+            remaining_segs.append(s)
+    save_segments(remaining_segs)
+
+    # 3. Delete log file
+    log_path = os.path.join(DATA_DIR, "logs", f"{video_id}.log")
+    if os.path.isfile(log_path):
+        try:
+            os.remove(log_path)
+            logger.info(f"删除日志文件: {log_path}")
+        except Exception as e:
+            logger.warning(f"删除日志文件失败: {log_path}: {e}")
+
+    # 4. Delete local cache directory
+    cfg = load_config()
+    local_cache = os.path.join(cfg.local_work_dir, video_name)
+    if os.path.isdir(local_cache):
+        try:
+            import shutil
+            shutil.rmtree(local_cache)
+            logger.info(f"删除本地缓存目录: {local_cache}")
+        except Exception as e:
+            logger.warning(f"删除本地缓存目录失败: {local_cache}: {e}")
+
+    # 5. Update game_types.json last_number if game_type was set
+    if raw.get("game_type"):
+        game_types = load_game_types()
+        gt_name = raw["game_type"]
+        if gt_name in game_types:
+            game_types[gt_name]["last_number"] = video_number - 1
+            save_game_types(game_types)
+            logger.info(f"更新游戏 [{gt_name}] last_number 为 {video_number - 1}")
+
+    return jsonify({"ok": True})
+
 
 @app.route("/api/process/<video_id>", methods=["POST"])
 def api_process(video_id):
