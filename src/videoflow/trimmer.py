@@ -314,13 +314,17 @@ def trim_video_segment(
     if duration <= 0:
         return False
     os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)
+    # Output seeking + re-encode to ensure frame-accurate cuts
     cmd = [
         ffmpeg_bin,
         "-y",
         "-i", input_path,
         "-ss", f"{start:.3f}",
         "-t", f"{duration:.3f}",
-        "-c:v", "copy",
+        "-c:v", "libx264",
+        "-preset", "ultrafast",
+        "-crf", "23",
+        "-bf", "0",
         "-c:a", "aac",
         "-b:a", "192k",
         "-avoid_negative_ts", "make_zero",
@@ -330,22 +334,21 @@ def trim_video_segment(
         _run_ffmpeg(ffmpeg_bin, cmd, f"Trim segment {start:.1f}s-{end:.1f}s")
         return os.path.exists(output_path) and os.path.getsize(output_path) > 0
     except RuntimeError as e:
-        logger.warning(f"  Stream copy failed, trying re-encode: {e}")
+        logger.warning(f"  Re-encode failed, trying stream copy: {e}")
         cmd2 = [
             ffmpeg_bin,
             "-y",
-            "-ss", f"{start:.3f}",
             "-i", input_path,
+            "-ss", f"{start:.3f}",
             "-t", f"{duration:.3f}",
-            "-c:v", "libx264",
-            "-preset", "ultrafast",
-            "-crf", "23",
-            "-bf", "0",
+            "-c:v", "copy",
             "-c:a", "aac",
+            "-b:a", "192k",
+            "-avoid_negative_ts", "make_zero",
             output_path,
         ]
         try:
-            _run_ffmpeg(ffmpeg_bin, cmd2, f"Trim segment(re-encode) {start:.1f}s-{end:.1f}s")
+            _run_ffmpeg(ffmpeg_bin, cmd2, f"Trim segment(copy) {start:.1f}s-{end:.1f}s")
             return os.path.exists(output_path) and os.path.getsize(output_path) > 0
         except RuntimeError:
             return False
