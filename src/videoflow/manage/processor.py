@@ -93,12 +93,14 @@ def process_raw_video(raw_video: dict) -> list[dict]:
     _log(f"复制完成")
 
     # 2. Build trimmer args with local paths
+    # Use segment_duration from raw_video record if set, otherwise fallback to config default
+    segment_duration = raw_video.get("segment_duration") or cfg.trim_defaults.segment_duration
     parser = argparse.ArgumentParser()
     trimmer._build_parser(parser)
     args = parser.parse_args([
         local_video,
         "--output-dir", local_output,
-        "--segment-duration", str(cfg.trim_defaults.segment_duration),
+        "--segment-duration", str(segment_duration),
         "--freeze-duration", str(cfg.trim_defaults.freeze_duration),
         "--black-duration", str(cfg.trim_defaults.black_duration),
         "--white-duration", str(cfg.trim_defaults.white_duration),
