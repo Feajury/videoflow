@@ -270,6 +270,8 @@ _HTML = r"""<!DOCTYPE html>
     <a href="/downloaded">📂 已下载</a>
     <a href="/game-types">游戏管理</a>
     <a href="/settings">设置</a>
+    <a href="/side-postings">📝 投稿活动</a>
+    <a href="/side-live">🎙️ 直播活动</a>
   </div>
 </div>
 
@@ -1601,7 +1603,117 @@ route = async function(){
   if(path==='/downloaded')return renderDownloaded();
   if(path==='/game-types')return renderGameTypes();
   if(path==='/settings')return renderSettings();
+  if(path==='/side-postings')return renderSidePostings();
+  if(path==='/side-live')return renderSideLive();
 };
+
+// ── Side: Postings (投稿活动) ──
+let _sidePostings = [];
+let _sidePostingsSort = 'value'; // 'value' or 'deadline'
+
+async function renderSidePostings(){
+  const d=await api('GET','/api/side-postings');
+  _sidePostings = d.activities;
+  _renderSidePostings();
+}
+
+function _renderSidePostings(){
+  const data = [..._sidePostings];
+  if(_sidePostingsSort==='value'){
+    data.sort((a,b)=>b.value - a.value);
+  } else {
+    data.sort((a,b)=>new Date(a.deadline)-new Date(b.deadline));
+  }
+  const btnVal = _sidePostingsSort==='value' ? 'btn-primary' : '';
+  const btnDdl = _sidePostingsSort==='deadline' ? 'btn-primary' : '';
+  render(`
+    <div class="page-title">📝 投稿活动</div>
+    <div class="mb-12 flex">
+      <button class="btn ${btnVal}" onclick="_sidePostingsSort='value';_renderSidePostings()">💰 按性价比</button>
+      <button class="btn ${btnDdl}" onclick="_sidePostingsSort='deadline';_renderSidePostings()">⏰ 按到期时间</button>
+    </div>
+    <div class="card">
+      <div class="table-wrap"><table>
+        <thead><tr><th>活动名称</th><th>💰 性价比</th><th>⏰ 到期时间</th><th>状态</th></tr></thead>
+        <tbody>
+          ${data.map(a=>{
+            const ddl = new Date(a.deadline);
+            const now = new Date();
+            const diff = Math.ceil((ddl - now) / (1000*60*60*24));
+            let ddlStyle = '';
+            if(diff < 3) ddlStyle = 'color:#dc3545;font-weight:600';
+            else if(diff < 7) ddlStyle = 'color:#e67e22;font-weight:600';
+            const statusOpts = ['待参加','已投稿','已完成'].map(s=>
+              `<option value="${s}" ${s===a.status?'selected':''}>${s}</option>`
+            ).join('');
+            return `<tr>
+              <td><a href="${a.url}" target="_blank" style="color:#00a1d6;text-decoration:none">${a.name}</a></td>
+              <td style="font-weight:600">¥${a.value.toLocaleString()}</td>
+              <td style="${ddlStyle}">${a.deadline}${diff>=0?` (${diff}天后)`:' (已过期)'}</td>
+              <td><select onchange="updateSidePostingStatus('${a.id}',this.value)" style="padding:4px 8px;border-radius:4px;border:1px solid #d0d5dd;font-size:12px">${statusOpts}</select></td>
+            </tr>`;
+          }).join('')}
+        </tbody>
+      </table></div>
+      ${data.length===0?'<div class="text-muted" style="padding:12px 0">暂无投稿活动</div>':''}
+    </div>
+  `);
+}
+
+async function updateSidePostingStatus(id, status){
+  await api('POST','/api/side-postings/status',{id,status});
+  const item = _sidePostings.find(a=>a.id===id);
+  if(item) item.status = status;
+}
+
+// ── Side: Live (直播活动) ──
+async function renderSideLive(){
+  const d=await api('GET','/api/side-live');
+  const acts = d.activities;
+  // Group by game
+  const groups = {};
+  for(const a of acts){
+    if(!groups[a.game]) groups[a.game] = [];
+    groups[a.game].push(a);
+  }
+  const gameNames = Object.keys(groups).sort();
+  render(`
+    <div class="page-title">🎙️ 直播活动</div>
+    ${gameNames.map(g=>{
+      const items = groups[g];
+      // Sort within group by highest tier value descending
+      items.sort((a,b)=>{
+        const va = Math.max(...a.tiers.map(t=>t.value));
+        const vb = Math.max(...b.tiers.map(t=>t.value));
+        return vb - va;
+      });
+      return `<div class="card">
+        <h2>🎮 ${g}</h2>
+        <div class="table-wrap"><table>
+          <thead><tr><th>活动名称</th><th>档位</th><th>要求</th><th>💰 瓜分金额</th><th>💰 性价比</th><th>活动周期</th></tr></thead>
+          <tbody>
+            ${items.map(a=>{
+              const tierRows = a.tiers.map((t,ti)=>{
+                const rowspan = ti===0 ? a.tiers.length : 0;
+                const nameCell = ti===0 ? `<td rowspan="${a.tiers.length}"><a href="${a.url}" target="_blank" style="color:#00a1d6;text-decoration:none">${a.name}</a><br><span class="text-muted" style="font-size:11px">${a.period_start} ~ ${a.period_end}</span></td>` : '';
+                return `<tr>
+                  ${nameCell}
+                  <td>${t.name}</td>
+                  <td>${t.days_required}天 / ${t.hours_required}小时</td>
+                  <td style="font-weight:600">¥${t.reward.toLocaleString()}</td>
+                  <td style="font-weight:600">¥${t.value.toLocaleString()}</td>
+                  <td>${a.period_start} ~ ${a.period_end}</td>
+                </tr>`;
+              }).join('');
+              return tierRows;
+            }).join('')}
+          </tbody>
+        </table></div>
+      </div>`;
+    }).join('')}
+    ${acts.length===0?'<div class="card"><div class="text-muted">暂无直播活动</div></div>':''}
+  `);
+}
 
 // ── Init ──
 route();
@@ -1627,6 +1739,8 @@ def index():
 @app.route("/downloaded")
 @app.route("/game-types")
 @app.route("/settings")
+@app.route("/side-postings")
+@app.route("/side-live")
 def spa_fallback():
     return render_template_string(_HTML)
 
@@ -2486,6 +2600,174 @@ def api_downloaded_delete():
             logger.error(f"删除文件失败: {e}")
 
     return jsonify({"ok": True})
+
+
+# ── API: Side Postings (投稿活动) ────────────────────────────────────
+
+_SIDE_POSTINGS_STATUS_PATH = os.path.join(DATA_DIR, "side_postings_status.json")
+
+
+def _load_side_postings_status() -> dict:
+    if not os.path.isfile(_SIDE_POSTINGS_STATUS_PATH):
+        return {}
+    try:
+        with open(_SIDE_POSTINGS_STATUS_PATH, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def _save_side_postings_status(status: dict):
+    os.makedirs(os.path.dirname(_SIDE_POSTINGS_STATUS_PATH), exist_ok=True)
+    with open(_SIDE_POSTINGS_STATUS_PATH, "w", encoding="utf-8") as f:
+        json.dump(status, f, indent=2, ensure_ascii=False)
+
+
+@app.route("/api/side-postings")
+def api_side_postings():
+    saved_status = _load_side_postings_status()
+    activities = [
+        {
+            "id": "1",
+            "name": "一梦江湖暑期创作者激励计划",
+            "url": "https://www.bilibili.com/blackboard/activity-xxxx1.html",
+            "value": 100000.00,
+            "deadline": "2026-07-31",
+            "status": saved_status.get("1", "待参加"),
+        },
+        {
+            "id": "2",
+            "name": "明日方舟UP主应援计划 – 丛林症结",
+            "url": "https://www.bilibili.com/blackboard/activity-xxxx2.html",
+            "value": 60000.00,
+            "deadline": "2026-07-25",
+            "status": saved_status.get("2", "待参加"),
+        },
+        {
+            "id": "3",
+            "name": "原神4.8版本创作者激励",
+            "url": "https://www.bilibili.com/blackboard/activity-xxxx3.html",
+            "value": 80000.00,
+            "deadline": "2026-08-05",
+            "status": saved_status.get("3", "待参加"),
+        },
+        {
+            "id": "4",
+            "name": "崩坏：星穹铁道 2.5版本激励计划",
+            "url": "https://www.bilibili.com/blackboard/activity-xxxx4.html",
+            "value": 50000.00,
+            "deadline": "2026-07-20",
+            "status": saved_status.get("4", "待参加"),
+        },
+        {
+            "id": "5",
+            "name": "绝区零夏日狂欢创作季",
+            "url": "https://www.bilibili.com/blackboard/activity-xxxx5.html",
+            "value": 120000.00,
+            "deadline": "2026-07-28",
+            "status": saved_status.get("5", "待参加"),
+        },
+    ]
+    return jsonify({"activities": activities})
+
+
+@app.route("/api/side-postings/status", methods=["POST"])
+def api_side_postings_status():
+    data = request.get_json(force=True) or {}
+    activity_id = data.get("id", "")
+    status = data.get("status", "待参加")
+    saved = _load_side_postings_status()
+    saved[activity_id] = status
+    _save_side_postings_status(saved)
+    return jsonify({"ok": True})
+
+
+# ── API: Side Live (直播活动) ────────────────────────────────────────
+
+
+@app.route("/api/side-live")
+def api_side_live():
+    activities = [
+        {
+            "game": "明日方舟",
+            "name": "明日方舟UP主应援计划 – 丛林症结",
+            "url": "https://www.bilibili.com/blackboard/activity-live-ark1.html",
+            "period_start": "2026-07-10",
+            "period_end": "2026-07-31",
+            "tiers": [
+                {
+                    "name": "直播激励赛道 - 直播基础奖",
+                    "days_required": 5,
+                    "hours_required": 10,
+                    "reward": 60000,
+                    "value": 6000.00,
+                },
+                {
+                    "name": "直播激励赛道 - 直播进阶奖",
+                    "days_required": 10,
+                    "hours_required": 20,
+                    "reward": 120000,
+                    "value": 6000.00,
+                },
+            ],
+        },
+        {
+            "game": "明日方舟",
+            "name": "明日方舟夏日直播庆典",
+            "url": "https://www.bilibili.com/blackboard/activity-live-ark2.html",
+            "period_start": "2026-07-15",
+            "period_end": "2026-08-15",
+            "tiers": [
+                {
+                    "name": "直播激励赛道 - 直播基础奖",
+                    "days_required": 3,
+                    "hours_required": 6,
+                    "reward": 30000,
+                    "value": 5000.00,
+                },
+            ],
+        },
+        {
+            "game": "原神",
+            "name": "原神4.8版本直播激励计划",
+            "url": "https://www.bilibili.com/blackboard/activity-live-genshin1.html",
+            "period_start": "2026-07-17",
+            "period_end": "2026-08-07",
+            "tiers": [
+                {
+                    "name": "直播激励赛道 - 基础奖",
+                    "days_required": 5,
+                    "hours_required": 15,
+                    "reward": 80000,
+                    "value": 5333.33,
+                },
+                {
+                    "name": "直播激励赛道 - 进阶奖",
+                    "days_required": 10,
+                    "hours_required": 30,
+                    "reward": 200000,
+                    "value": 6666.67,
+                },
+            ],
+        },
+        {
+            "game": "崩坏：星穹铁道",
+            "name": "星穹铁道2.5版本直播激励",
+            "url": "https://www.bilibili.com/blackboard/activity-live-star1.html",
+            "period_start": "2026-07-10",
+            "period_end": "2026-07-30",
+            "tiers": [
+                {
+                    "name": "直播激励赛道 - 基础奖",
+                    "days_required": 4,
+                    "hours_required": 8,
+                    "reward": 40000,
+                    "value": 5000.00,
+                },
+            ],
+        },
+    ]
+    return jsonify({"activities": activities})
 
 
 # ── Download Background Runner ──────────────────────────────────────
