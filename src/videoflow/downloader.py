@@ -131,7 +131,13 @@ async def _download_file(url: str, out: str, on_progress: Optional[Callable] = N
 
         with open(out, "wb") as f:
             while True:
-                chunk = await get_client().download_chunk(dwn_id)
+                try:
+                    chunk = await get_client().download_chunk(dwn_id)
+                except StopAsyncIteration:
+                    # bilibili_api's download_chunk raises StopAsyncIteration
+                    # when the download is complete (aiohttp compatibility quirk).
+                    # Treat this as normal completion, not a failure.
+                    break
                 if not chunk:
                     break
                 downloaded += f.write(chunk)
