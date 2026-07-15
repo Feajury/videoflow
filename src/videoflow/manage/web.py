@@ -1259,7 +1259,13 @@ let _parsedInfo = null;
 let _selectedPages = [];
 let _selectedQuality = null;
 let _removeWatermark = true;
+let _watermarkPosition = 'bottom-right';
 let _pollTimers = {};
+
+function updateWatermarkPositionUI(){
+  const sel = document.getElementById('watermarkPositionSelector');
+  if(sel) sel.style.display = _removeWatermark ? '' : 'none';
+}
 
 async function renderDownload(){
   render(`
@@ -1348,17 +1354,25 @@ function renderInfo(info){
   }
 
   // Watermark toggle
-  html += '<div style="display:flex;align-items:center;gap:8px;margin-bottom:12px">';
+  html += '<div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;flex-wrap:wrap">';
+  html += '<div style="display:flex;align-items:center;gap:8px">';
   html += '<label class="switch" style="position:relative;display:inline-block;width:40px;height:22px">';
-  html += '<input type="checkbox" onchange="_removeWatermark=this.checked" '+(true?'checked':'')+'>';
+  html += '<input type="checkbox" onchange="_removeWatermark=this.checked;updateWatermarkPositionUI()" '+(true?'checked':'')+'>';
   html += '<span class="slider" style="position:absolute;cursor:pointer;inset:0;background:#ccc;border-radius:22px;transition:.3s"></span></label>';
-  html += '<span style="font-size:13px">自动去水印（右下角B站水印）</span></div>';
+  html += '<span style="font-size:13px">自动去水印</span></div>';
+  html += '<div style="display:flex;align-items:center;gap:8px" id="watermarkPositionSelector">';
+  html += '<label style="font-size:12px;color:#666">水印位置：</label>';
+  html += '<select id="watermarkPosition" style="padding:5px 8px;border:1px solid #d0d5dd;border-radius:6px;font-size:12px" onchange="_watermarkPosition=this.value">';
+  html += '<option value="bottom-right">右下角</option>';
+  html += '<option value="top-right">右上角</option>';
+  html += '</select></div></div>';
 
   // Download button
   html += '<button class="btn btn-success" id="downloadBtn" onclick="startDownload()">⬇️ 开始下载 ('+_selectedPages.length+'个)</button>';
   html += '<div id="downloadResult" class="mt-12"></div>';
   html += '</div>';
   section.innerHTML = html;
+  updateWatermarkPositionUI();
 }
 
 function selectQuality(q, el){
@@ -1410,6 +1424,7 @@ async function startDownload(){
     pages: _selectedPages,
     quality: _selectedQuality,
     remove_watermark: _removeWatermark,
+    watermark_position: _watermarkPosition,
   });
 
   btn.disabled = false;
@@ -2280,6 +2295,7 @@ def api_download_start():
     pages = data.get("pages", None)
     quality = data.get("quality", None)
     remove_watermark = data.get("remove_watermark", True)
+    watermark_position = data.get("watermark_position", "bottom-right")
     download_dir = data.get("download_dir", "").strip()
 
     if not url:
@@ -2319,6 +2335,7 @@ def api_download_start():
             "pages": pages,
             "quality": quality,
             "remove_watermark": remove_watermark,
+            "watermark_position": watermark_position,
             "download_dir": output_dir,
             "created_at": datetime.now().isoformat(),
             "completed_at": None,
@@ -2332,7 +2349,7 @@ def api_download_start():
         # Start download in background thread
         t = threading.Thread(
             target=_run_download_task,
-            args=(task_group_id, url, cred, output_dir, pages, quality, remove_watermark),
+            args=(task_group_id, url, cred, output_dir, pages, quality, remove_watermark, watermark_position),
             daemon=True,
         )
         t.start()
@@ -2428,6 +2445,7 @@ def api_download_retry(task_id):
         args=(
             task_id, t["url"], cred, t["download_dir"],
             t["pages"], t["quality"], t["remove_watermark"],
+            t.get("watermark_position", "bottom-right"),
         ),
         daemon=True,
     )
@@ -2481,6 +2499,7 @@ def _run_download_task(
     pages: list[int],
     quality: int | None,
     remove_watermark: bool,
+    watermark_position: str = "bottom-right",
 ):
     """Run download in a background thread."""
     task = _download_tasks.get(task_id)
@@ -2493,6 +2512,7 @@ def _run_download_task(
         credential=cred,
         ffmpeg_path=ffmpeg_path,
         remove_watermark=remove_watermark,
+        watermark_position=watermark_position,
     )
 
     task["status"] = "downloading"

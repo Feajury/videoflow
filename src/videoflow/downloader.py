@@ -69,15 +69,14 @@ def _remove_bilibili_watermark(
     output_path: str,
     ffmpeg_path: str,
     progress_callback: Optional[Callable] = None,
-    watermark_position: str = "top-right",
+    watermark_position: str = "bottom-right",
 ) -> bool:
     """Remove Bilibili watermark using ffmpeg delogo filter.
 
-    B站水印通常在右上角，大小约 150x30，位置在距右边缘 50px、距顶部 55px 附近。
     We probe the video resolution first, then apply delogo at the configured position.
 
     Args:
-        watermark_position: "top-right" (default) or "bottom-right"
+        watermark_position: "top-right" or "bottom-right" (default)
     """
     try:
         # Get video resolution
@@ -375,7 +374,7 @@ class BiliDownloader:
         credential: Optional[Credential] = None,
         ffmpeg_path: Optional[str] = None,
         remove_watermark: bool = True,
-        watermark_position: str = "top-right",
+        watermark_position: str = "bottom-right",
     ):
         self.output_dir = output_dir
         self.credential = credential or Credential()
