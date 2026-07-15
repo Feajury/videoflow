@@ -1652,7 +1652,7 @@ function _renderSidePostings(){
               <td style="font-weight:600">¥${a.value.toLocaleString()}</td>
               <td style="${ddlStyle}">${a.deadline}${diff>=0?` (${diff}天后)`:' (已过期)'}</td>
               <td><select onchange="updateSidePostingStatus('${a.id}',this.value)" style="padding:4px 8px;border-radius:4px;border:1px solid #d0d5dd;font-size:12px">${statusOpts}</select></td>
-              <td><button class="btn btn-primary btn-sm" onclick="showSidePostingPlan('${a.id}')">📋 规划</button></td>
+              <td>${a.plan && a.plan.length>0?renderPlanSummary(a.plan):''}<button class="btn btn-primary btn-sm" onclick="showSidePostingPlan('${a.id}')">📋 规划</button></td>
             </tr>`;
           }).join('')}
         </tbody>
@@ -1668,6 +1668,16 @@ async function updateSidePostingStatus(id, status){
   if(item) item.status = status;
 }
 
+function renderPlanSummary(plan){
+  if(!plan || plan.length===0) return '';
+  const lines = plan.map(t => {
+    let text = `${t.name||'档位'} / ${t.posts||0}稿 / ${(t.views||0).toLocaleString()}播放 / ¥${(t.reward||0).toLocaleString()}`;
+    if(t.topic_name) text += `<br><span style="font-size:11px;color:#00a1d6">话题: ${t.topic_name}</span>`;
+    return text;
+  }).join('<br>');
+  return `<div style="font-size:11px;margin-bottom:4px;line-height:1.5">${lines}</div>`;
+}
+
 // ── Side Postings: Planning Modal ──
 let _planningActivity = null;
 
@@ -1675,20 +1685,26 @@ function showSidePostingPlan(id){
   const a = _sidePostings.find(x=>x.id===id);
   if(!a) return;
   _planningActivity = a;
+  const plan = a.plan || [];
   const m = document.getElementById('gameModal');
   m.innerHTML = `
     <div class="modal" style="max-width:600px">
       <h2>📋 投稿规划</h2>
       <div class="msg msg-info" style="font-size:13px">${a.name}</div>
-      <div style="font-size:12px;color:#888;margin-top:4px;margin-bottom:12px">活动ID: ${a.activity_id}</div>
-      <div id="planTierRows">
-        <div class="tier-row" style="display:flex;gap:8px;align-items:center;margin-bottom:8px;padding:8px;background:#f8f9fa;border-radius:6px">
-          <input class="tier-name" style="flex:1;min-width:80px;padding:6px 8px;border:1px solid #d0d5dd;border-radius:4px;font-size:12px" placeholder="档位名称">
-          <input class="tier-posts" type="number" min="0" style="width:60px;padding:6px 8px;border:1px solid #d0d5dd;border-radius:4px;font-size:12px" placeholder="稿件" oninput="updateTotalSummary()">
-          <input class="tier-views" type="number" min="0" style="width:70px;padding:6px 8px;border:1px solid #d0d5dd;border-radius:4px;font-size:12px" placeholder="播放" oninput="updateTotalSummary()">
-          <input class="tier-reward" type="number" min="0" style="width:80px;padding:6px 8px;border:1px solid #d0d5dd;border-radius:4px;font-size:12px" placeholder="瓜分金额" oninput="updateTotalSummary()">
-          <button class="btn btn-sm btn-danger" onclick="removeTierRow(this)" style="padding:4px 8px">✕</button>
+      <div class="field">
+        <label>关联B站活动</label>
+        <div class="combo-wrap" id="planTopicWrap">
+          <div class="combo-trigger" id="planTopicTrigger" onclick="togglePlanTopic()">
+            <span id="planTopicText">${plan.length>0&&plan[0].topic_name?plan[0].topic_name:'-- 选择活动/话题 --'}</span>
+            <span class="combo-arrow">▾</span>
+          </div>
+          <div class="combo-dropdown" id="planTopicDropdown" style="display:none">
+            <div class="search"><input type="text" placeholder="搜索话题..." oninput="onPlanTopicSearch(this.value)" autocomplete="off"></div>
+            <div class="combo-options" id="planTopicOptions"></div>
+          </div>
         </div>
+      </div>
+      <div id="planTierRows">
       </div>
       <div style="margin-bottom:12px">
         <button class="btn btn-sm" style="background:#e8f4fd;color:#005c8a" onclick="addTierRow()">+ 添加档位</button>
@@ -1697,23 +1713,39 @@ function showSidePostingPlan(id){
         最多 <strong id="totalPosts">0</strong> 稿 / <strong id="totalViews">0</strong> 播放 / 合计<strong id="totalReward">¥0</strong>
       </div>
       <div class="flex" style="margin-top:16px">
+        <button class="btn btn-primary" onclick="saveSidePostingPlan()">💾 保存规划</button>
         <button class="btn" style="background:#eee" onclick="closeGameModal()">关闭</button>
       </div>
     </div>
   `;
   m.classList.add('open');
+  // Set plan topic state from existing plan
+  if(plan.length>0 && plan[0].topic_id){
+    _planTopicId = plan[0].topic_id;
+    _planTopicName = plan[0].topic_name || '';
+  } else {
+    _planTopicId = null;
+    _planTopicName = '';
+  }
+  // Populate tier rows
+  if(plan.length>0){
+    plan.forEach(t => addTierRow(t));
+  } else {
+    addTierRow();
+  }
+  updateTotalSummary();
 }
 
-function addTierRow(){
+function addTierRow(data){
   const container = document.getElementById('planTierRows');
   const row = document.createElement('div');
   row.className = 'tier-row';
   row.style.cssText = 'display:flex;gap:8px;align-items:center;margin-bottom:8px;padding:8px;background:#f8f9fa;border-radius:6px';
   row.innerHTML = `
-    <input class="tier-name" style="flex:1;min-width:80px;padding:6px 8px;border:1px solid #d0d5dd;border-radius:4px;font-size:12px" placeholder="档位名称">
-    <input class="tier-posts" type="number" min="0" style="width:60px;padding:6px 8px;border:1px solid #d0d5dd;border-radius:4px;font-size:12px" placeholder="稿件" oninput="updateTotalSummary()">
-    <input class="tier-views" type="number" min="0" style="width:70px;padding:6px 8px;border:1px solid #d0d5dd;border-radius:4px;font-size:12px" placeholder="播放" oninput="updateTotalSummary()">
-    <input class="tier-reward" type="number" min="0" style="width:80px;padding:6px 8px;border:1px solid #d0d5dd;border-radius:4px;font-size:12px" placeholder="瓜分金额" oninput="updateTotalSummary()">
+    <input class="tier-name" style="flex:1;min-width:80px;padding:6px 8px;border:1px solid #d0d5dd;border-radius:4px;font-size:12px" placeholder="档位名称" value="${data&&data.name?data.name:''}">
+    <input class="tier-posts" type="number" min="0" style="width:60px;padding:6px 8px;border:1px solid #d0d5dd;border-radius:4px;font-size:12px" placeholder="稿件" oninput="updateTotalSummary()" value="${data&&data.posts?data.posts:''}">
+    <input class="tier-views" type="number" min="0" style="width:70px;padding:6px 8px;border:1px solid #d0d5dd;border-radius:4px;font-size:12px" placeholder="播放" oninput="updateTotalSummary()" value="${data&&data.views?data.views:''}">
+    <input class="tier-reward" type="number" min="0" style="width:80px;padding:6px 8px;border:1px solid #d0d5dd;border-radius:4px;font-size:12px" placeholder="瓜分金额" oninput="updateTotalSummary()" value="${data&&data.reward?data.reward:''}">
     <button class="btn btn-sm btn-danger" onclick="removeTierRow(this)" style="padding:4px 8px">✕</button>
   `;
   container.appendChild(row);
@@ -1740,6 +1772,96 @@ function updateTotalSummary(){
   document.getElementById('totalPosts').textContent = maxPosts;
   document.getElementById('totalViews').textContent = maxViews;
   document.getElementById('totalReward').textContent = '¥' + totalReward.toLocaleString();
+}
+
+// ── Plan Topic Selector (independent from editSegment) ──
+let _planTopicId = null;
+let _planTopicName = '';
+let _planSearchTimer = null;
+
+function togglePlanTopic(){
+  const dd = document.getElementById('planTopicDropdown');
+  if(!dd) return;
+  const opening = dd.style.display === 'none';
+  dd.style.display = opening ? '' : 'none';
+  if(opening){
+    dd.querySelector('input').focus();
+    dd.querySelector('input').value = '';
+    searchPlanTopics();
+  }
+}
+
+async function searchPlanTopics(q){
+  const keywords = (q || '').trim();
+  if(!keywords) return;
+  const list = document.getElementById('planTopicOptions');
+  list.innerHTML = '<div class="combo-option" style="color:#999;cursor:default">搜索中…</div>';
+  let topics;
+  try{
+    const url = '/api/topics?keywords='+encodeURIComponent(keywords);
+    const r = await fetch(url);
+    topics = await r.json();
+    if(topics.error){ throw new Error(topics.error); }
+  }catch(e){
+    list.innerHTML = '<div class="combo-option" style="color:#999;cursor:default">加载失败</div>';
+    return;
+  }
+  let optsHtml = '<div class="combo-option" data-value="" data-label="-- 不选择话题 --" onclick="selectPlanTopic(this)">-- 不选择话题 --</div>';
+  for(const t of topics){
+    const sel = t.topic_id === _planTopicId;
+    optsHtml += `<div class="combo-option${sel?' selected':''}" data-value="${t.topic_id}" data-label="${t.topic_name}" onclick="selectPlanTopic(this)">${t.topic_name}</div>`;
+  }
+  list.innerHTML = optsHtml;
+}
+
+function onPlanTopicSearch(v){
+  clearTimeout(_planSearchTimer);
+  _planSearchTimer = setTimeout(() => searchPlanTopics(v), 200);
+}
+
+function selectPlanTopic(el){
+  const value = el.dataset.value;
+  const label = el.dataset.label || el.textContent;
+  _planTopicId = parseInt(value) || null;
+  _planTopicName = _planTopicId ? label : '';
+  document.getElementById('planTopicText').textContent = _planTopicId ? label : '-- 选择活动/话题 --';
+  document.getElementById('planTopicDropdown').style.display = 'none';
+  document.querySelectorAll('#planTopicOptions .combo-option').forEach(o => o.classList.remove('selected'));
+  el.classList.add('selected');
+}
+
+// close plan topic combo on outside click
+document.addEventListener('click', function(e){
+  const wrap = document.getElementById('planTopicWrap');
+  if(wrap && !wrap.contains(e.target)){
+    const dd = document.getElementById('planTopicDropdown');
+    if(dd) dd.style.display = 'none';
+  }
+});
+
+async function saveSidePostingPlan(){
+  const a = _planningActivity;
+  if(!a) return;
+  const rows = document.querySelectorAll('.tier-row');
+  const tiers = [];
+  rows.forEach(r => {
+    const name = r.querySelector('.tier-name').value.trim();
+    const posts = parseInt(r.querySelector('.tier-posts').value) || 0;
+    const views = parseInt(r.querySelector('.tier-views').value) || 0;
+    const reward = parseInt(r.querySelector('.tier-reward').value) || 0;
+    if(name || posts || views || reward){
+      tiers.push({name, posts, views, reward, topic_id: _planTopicId, topic_name: _planTopicName});
+    }
+  });
+  if(tiers.length === 0){
+    alert('请至少填写一个档位');
+    return;
+  }
+  await api('POST','/api/side-postings/plan',{activity_id: a.id, tiers});
+  // Update local data
+  a.plan = tiers;
+  closeGameModal();
+  _renderSidePostings();
 }
 
 // ── Side: Live (直播活动) ──
@@ -2705,7 +2827,12 @@ def api_side_postings():
     activities = []
     for a in POSTINGS_DATA:
         act = dict(a)
-        act["status"] = saved_status.get(act["id"], act.get("status", "待参加"))
+        saved = saved_status.get(act["id"], {})
+        if isinstance(saved, str):
+            act["status"] = saved
+        else:
+            act["status"] = saved.get("status", act.get("status", "待参加"))
+            act["plan"] = saved.get("plan", [])
         activities.append(act)
     return jsonify({"activities": activities})
 
@@ -2716,7 +2843,25 @@ def api_side_postings_status():
     activity_id = data.get("id", "")
     status = data.get("status", "待参加")
     saved = _load_side_postings_status()
-    saved[activity_id] = status
+    if isinstance(saved.get(activity_id), dict):
+        saved[activity_id]["status"] = status
+    else:
+        saved[activity_id] = status
+    _save_side_postings_status(saved)
+    return jsonify({"ok": True})
+
+
+@app.route("/api/side-postings/plan", methods=["POST"])
+def api_side_postings_plan():
+    data = request.get_json(force=True) or {}
+    activity_id = data.get("activity_id", "")
+    tiers = data.get("tiers", [])
+    saved = _load_side_postings_status()
+    if activity_id not in saved:
+        saved[activity_id] = {}
+    if isinstance(saved[activity_id], str):
+        saved[activity_id] = {"status": saved[activity_id]}
+    saved[activity_id]["plan"] = tiers
     _save_side_postings_status(saved)
     return jsonify({"ok": True})
 
