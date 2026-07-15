@@ -70,49 +70,85 @@ def _remove_bilibili_watermark(
     ffmpeg_path: str,
     progress_callback: Optional[Callable] = None,
     watermark_position: str = "bottom-right",
+    delogo_x: Optional[int] = None,
+    delogo_y: Optional[int] = None,
+    delogo_w: Optional[int] = None,
+    delogo_h: Optional[int] = None,
+    start_time: float = 0,
+    duration: float = 0,
 ) -> bool:
-    """Remove Bilibili watermark using ffmpeg delogo filter.
-
-    We probe the video resolution first, then apply delogo at the configured position.
-
-    Args:
-        watermark_position: "top-right" or "bottom-right" (default)
-    """
     try:
-        # Get video resolution
-        probe = subprocess.run(
-            [
-                ffmpeg_path, "-v", "quiet",
-                "-print_format", "json",
-                "-show_streams",
-                input_path,
-            ],
-            capture_output=True, text=True, timeout=30,
-        )
-        info = json.loads(probe.stdout)
-        width, height = 1920, 1080  # fallback
-        for stream in info.get("streams", []):
-            if stream.get("codec_type") == "video":
-                width = stream.get("width", 1920)
-                height = stream.get("height", 1080)
-                break
-
-        # Watermark size: roughly 150x30
-        wm_w = min(150, width // 4)
-        wm_h = min(30, height // 20)
-
-        if watermark_position == "top-right":
-            # 右上角：距右边缘 50px，距顶部 55px
-            x = width - wm_w - 50
-            y = 55
+        if delogo_x is not None and delogo_y is not None and delogo_w is not None and delogo_h is not None:
+            x, y, w, h = delogo_x, delogo_y, delogo_w, delogo_h
+            width, height = 0, 0
+            msg = f"去水印: 自定义坐标 x={x} y={y} w={w} h={h}"
+            if duration > 0:
+                msg += f" (截取 {start_time:.0f}s ~ {start_time + duration:.0f}s)"
+            logger.info(msg)
         else:
-            # bottom-right: 右下角（旧位置）
-            x = width - wm_w - 10
-            y = height - wm_h - 10
+            ffprobe_path = shutil.which("ffprobe")
+            if not ffprobe_path and ffmpeg_path:
+                candidate = ffmpeg_path.replace("ffmpeg", "ffprobe")
+                if candidate != ffmpeg_path and os.path.isfile(candidate):
+                    ffprobe_path = candidate
+            if not ffprobe_path:
+                ffprobe_path = ffmpeg_path
 
-        cmd = [
-            ffmpeg_path, "-i", input_path,
-            "-vf", f"delogo=x={x}:y={y}:w={wm_w}:h={wm_h}",
+            probe = subprocess.run(
+                [
+                    ffprobe_path, "-v", "quiet",
+                    "-print_format", "json",
+                    "-show_streams",
+                    input_path,
+                ],
+                capture_output=True, text=True, timeout=30,
+            )
+            info = json.loads(probe.stdout)
+            width, height = 1920, 1080
+            for stream in info.get("streams", []):
+                if stream.get("codec_type") == "video":
+                    width = stream.get("width", 1920)
+                    height = stream.get("height", 1080)
+                    break
+
+            wm_w = min(150, width // 4)
+            wm_h = min(30, height // 20)
+
+            if watermark_position == "top-right":
+                x = width - wm_w - 50
+                y = 55
+            else:
+                x = width - wm_w - 10
+                y = height - wm_h - 10
+
+            msg = f"去水印: pos={watermark_position}, resolution={width}x{height}, delogo=x={x}:y={y}:w={wm_w}:h={wm_h}"
+            if duration > 0:
+                msg += f" (截取 {start_time:.0f}s ~ {start_time + duration:.0f}s)"
+            logger.info(msg)
+
+        delogo_filter = f"delogo=x={x}:y={y}:w={w}:h={h}"
+
+        # Detect hardware encoder (Apple Silicon)
+        enc_test = subprocess.run(
+            [ffmpeg_path, "-hide_banner", "-encoders"],
+            capture_output=True, text=True, timeout=10,
+        )
+        if "h264_videotoolbox" in enc_test.stdout:
+            vcodec = "h264_videotoolbox"
+            vopts = ["-b:v", "5000k"]
+        else:
+            vcodec = "libx264"
+            vopts = ["-preset", "ultrafast"]
+
+        cmd = [ffmpeg_path]
+        if start_time > 0:
+            cmd += ["-ss", str(start_time)]
+        cmd += ["-i", input_path]
+        if duration > 0:
+            cmd += ["-t", str(duration)]
+        cmd += [
+            "-vf", delogo_filter,
+            "-c:v", vcodec, *vopts,
             "-c:a", "copy",
             "-y",
             output_path,
@@ -121,11 +157,36 @@ def _remove_bilibili_watermark(
         if progress_callback:
             progress_callback({"type": "status", "message": "正在去除水印..."})
 
-        subprocess.run(cmd, check=True, capture_output=True, timeout=600)
+        logger.info(f"ffmpeg 编码器: {vcodec}, 命令: {' '.join(cmd)}")
+
+        proc = subprocess.Popen(
+            cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+        )
+
+        def _pipe_stderr():
+            for line in proc.stderr:
+                line = line.rstrip("\n\r")
+                if line:
+                    logger.info(f"[ffmpeg] {line}")
+
+        import threading
+        t = threading.Thread(target=_pipe_stderr, daemon=True)
+        t.start()
+        t.join(timeout=600)
+
+        if t.is_alive():
+            proc.kill()
+            t.join()
+            logger.error("去水印超时（>600s）")
+            return False
+
+        ret = proc.wait()
+        if ret != 0:
+            logger.error(f"去水印失败，exit code={ret}")
+            return False
+
+        logger.info(f"去水印成功: {output_path}")
         return True
-    except subprocess.CalledProcessError as e:
-        logger.error(f"去水印失败: {e.stderr.decode() if e.stderr else e}")
-        return False
     except Exception as e:
         logger.error(f"去水印异常: {e}")
         return False
