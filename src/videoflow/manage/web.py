@@ -25,6 +25,7 @@ from .config import (
 from bilibili_api import Credential as BiliCredential
 from ..publish.bilibili import Credential as LocalCredential, upload_video_sync, get_zone_tree, get_available_topics_v2_sync, search_topics_sync, type2_to_tid, generate_screenshots
 from ..downloader import BiliDownloader, DownloadError, find_ffmpeg, parse_video_info
+from .side_data import POSTINGS_DATA, LIVE_DATA
 
 # golive Cookie 路径
 _GOLIVE_COOKIE_PATH = os.path.join(os.path.dirname(__file__), "..", "..", "..", "..", "golive", "cookies.json")
@@ -1634,7 +1635,7 @@ function _renderSidePostings(){
     </div>
     <div class="card">
       <div class="table-wrap"><table>
-        <thead><tr><th>活动名称</th><th>💰 性价比</th><th>⏰ 到期时间</th><th>状态</th></tr></thead>
+        <thead><tr><th>活动名称</th><th>💰 性价比</th><th>⏰ 到期时间</th><th>状态</th><th>规划</th></tr></thead>
         <tbody>
           ${data.map(a=>{
             const ddl = new Date(a.deadline);
@@ -1651,6 +1652,7 @@ function _renderSidePostings(){
               <td style="font-weight:600">¥${a.value.toLocaleString()}</td>
               <td style="${ddlStyle}">${a.deadline}${diff>=0?` (${diff}天后)`:' (已过期)'}</td>
               <td><select onchange="updateSidePostingStatus('${a.id}',this.value)" style="padding:4px 8px;border-radius:4px;border:1px solid #d0d5dd;font-size:12px">${statusOpts}</select></td>
+              <td><button class="btn btn-primary btn-sm" onclick="showSidePostingPlan('${a.id}')">📋 规划</button></td>
             </tr>`;
           }).join('')}
         </tbody>
@@ -1664,6 +1666,80 @@ async function updateSidePostingStatus(id, status){
   await api('POST','/api/side-postings/status',{id,status});
   const item = _sidePostings.find(a=>a.id===id);
   if(item) item.status = status;
+}
+
+// ── Side Postings: Planning Modal ──
+let _planningActivity = null;
+
+function showSidePostingPlan(id){
+  const a = _sidePostings.find(x=>x.id===id);
+  if(!a) return;
+  _planningActivity = a;
+  const m = document.getElementById('gameModal');
+  m.innerHTML = `
+    <div class="modal" style="max-width:600px">
+      <h2>📋 投稿规划</h2>
+      <div class="msg msg-info" style="font-size:13px">${a.name}</div>
+      <div style="font-size:12px;color:#888;margin-top:4px;margin-bottom:12px">活动ID: ${a.activity_id}</div>
+      <div id="planTierRows">
+        <div class="tier-row" style="display:flex;gap:8px;align-items:center;margin-bottom:8px;padding:8px;background:#f8f9fa;border-radius:6px">
+          <input class="tier-name" style="flex:1;min-width:80px;padding:6px 8px;border:1px solid #d0d5dd;border-radius:4px;font-size:12px" placeholder="档位名称">
+          <input class="tier-posts" type="number" min="0" style="width:60px;padding:6px 8px;border:1px solid #d0d5dd;border-radius:4px;font-size:12px" placeholder="稿件" oninput="updateTotalSummary()">
+          <input class="tier-views" type="number" min="0" style="width:70px;padding:6px 8px;border:1px solid #d0d5dd;border-radius:4px;font-size:12px" placeholder="播放" oninput="updateTotalSummary()">
+          <input class="tier-reward" type="number" min="0" style="width:80px;padding:6px 8px;border:1px solid #d0d5dd;border-radius:4px;font-size:12px" placeholder="瓜分金额" oninput="updateTotalSummary()">
+          <button class="btn btn-sm btn-danger" onclick="removeTierRow(this)" style="padding:4px 8px">✕</button>
+        </div>
+      </div>
+      <div style="margin-bottom:12px">
+        <button class="btn btn-sm" style="background:#e8f4fd;color:#005c8a" onclick="addTierRow()">+ 添加档位</button>
+      </div>
+      <div class="msg msg-info" style="font-size:13px;text-align:center">
+        最多 <strong id="totalPosts">0</strong> 稿 / <strong id="totalViews">0</strong> 播放 / 合计<strong id="totalReward">¥0</strong>
+      </div>
+      <div class="flex" style="margin-top:16px">
+        <button class="btn" style="background:#eee" onclick="closeGameModal()">关闭</button>
+      </div>
+    </div>
+  `;
+  m.classList.add('open');
+}
+
+function addTierRow(){
+  const container = document.getElementById('planTierRows');
+  const row = document.createElement('div');
+  row.className = 'tier-row';
+  row.style.cssText = 'display:flex;gap:8px;align-items:center;margin-bottom:8px;padding:8px;background:#f8f9fa;border-radius:6px';
+  row.innerHTML = `
+    <input class="tier-name" style="flex:1;min-width:80px;padding:6px 8px;border:1px solid #d0d5dd;border-radius:4px;font-size:12px" placeholder="档位名称">
+    <input class="tier-posts" type="number" min="0" style="width:60px;padding:6px 8px;border:1px solid #d0d5dd;border-radius:4px;font-size:12px" placeholder="稿件" oninput="updateTotalSummary()">
+    <input class="tier-views" type="number" min="0" style="width:70px;padding:6px 8px;border:1px solid #d0d5dd;border-radius:4px;font-size:12px" placeholder="播放" oninput="updateTotalSummary()">
+    <input class="tier-reward" type="number" min="0" style="width:80px;padding:6px 8px;border:1px solid #d0d5dd;border-radius:4px;font-size:12px" placeholder="瓜分金额" oninput="updateTotalSummary()">
+    <button class="btn btn-sm btn-danger" onclick="removeTierRow(this)" style="padding:4px 8px">✕</button>
+  `;
+  container.appendChild(row);
+}
+
+function removeTierRow(btn){
+  const rows = document.querySelectorAll('.tier-row');
+  if(rows.length <= 1) return;
+  btn.closest('.tier-row').remove();
+  updateTotalSummary();
+}
+
+function updateTotalSummary(){
+  const rows = document.querySelectorAll('.tier-row');
+  let maxPosts = 0, maxViews = 0, totalReward = 0;
+  rows.forEach(r => {
+    const posts = parseInt(r.querySelector('.tier-posts').value) || 0;
+    const views = parseInt(r.querySelector('.tier-views').value) || 0;
+    const reward = parseInt(r.querySelector('.tier-reward').value) || 0;
+    maxPosts = Math.max(maxPosts, posts);
+    maxViews = Math.max(maxViews, views);
+    totalReward += reward;
+  });
+  document.getElementById('totalPosts').textContent = maxPosts;
+  document.getElementById('totalViews').textContent = maxViews;
+  document.getElementById('totalReward').textContent = '¥' + totalReward.toLocaleString();
 }
 
 // ── Side: Live (直播活动) ──
@@ -2626,48 +2702,11 @@ def _save_side_postings_status(status: dict):
 @app.route("/api/side-postings")
 def api_side_postings():
     saved_status = _load_side_postings_status()
-    activities = [
-        {
-            "id": "1",
-            "name": "一梦江湖暑期创作者激励计划",
-            "url": "https://www.bilibili.com/blackboard/activity-xxxx1.html",
-            "value": 100000.00,
-            "deadline": "2026-07-31",
-            "status": saved_status.get("1", "待参加"),
-        },
-        {
-            "id": "2",
-            "name": "明日方舟UP主应援计划 – 丛林症结",
-            "url": "https://www.bilibili.com/blackboard/activity-xxxx2.html",
-            "value": 60000.00,
-            "deadline": "2026-07-25",
-            "status": saved_status.get("2", "待参加"),
-        },
-        {
-            "id": "3",
-            "name": "原神4.8版本创作者激励",
-            "url": "https://www.bilibili.com/blackboard/activity-xxxx3.html",
-            "value": 80000.00,
-            "deadline": "2026-08-05",
-            "status": saved_status.get("3", "待参加"),
-        },
-        {
-            "id": "4",
-            "name": "崩坏：星穹铁道 2.5版本激励计划",
-            "url": "https://www.bilibili.com/blackboard/activity-xxxx4.html",
-            "value": 50000.00,
-            "deadline": "2026-07-20",
-            "status": saved_status.get("4", "待参加"),
-        },
-        {
-            "id": "5",
-            "name": "绝区零夏日狂欢创作季",
-            "url": "https://www.bilibili.com/blackboard/activity-xxxx5.html",
-            "value": 120000.00,
-            "deadline": "2026-07-28",
-            "status": saved_status.get("5", "待参加"),
-        },
-    ]
+    activities = []
+    for a in POSTINGS_DATA:
+        act = dict(a)
+        act["status"] = saved_status.get(act["id"], act.get("status", "待参加"))
+        activities.append(act)
     return jsonify({"activities": activities})
 
 
