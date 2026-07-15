@@ -69,11 +69,15 @@ def _remove_bilibili_watermark(
     output_path: str,
     ffmpeg_path: str,
     progress_callback: Optional[Callable] = None,
+    watermark_position: str = "top-right",
 ) -> bool:
-    """Remove Bilibili watermark (bottom-right corner) using ffmpeg delogo filter.
+    """Remove Bilibili watermark using ffmpeg delogo filter.
 
-    B站水印通常在右下角，大小约 120x30，位置在 (width-130, height-40) 附近。
-    We probe the video resolution first, then apply delogo at the bottom-right.
+    B站水印通常在右上角，大小约 150x30，位置在距右边缘 50px、距顶部 55px 附近。
+    We probe the video resolution first, then apply delogo at the configured position.
+
+    Args:
+        watermark_position: "top-right" (default) or "bottom-right"
     """
     try:
         # Get video resolution
@@ -94,11 +98,18 @@ def _remove_bilibili_watermark(
                 height = stream.get("height", 1080)
                 break
 
-        # Watermark position: bottom-right, roughly 120x30 at (w-130, h-40)
-        wm_w = min(120, width // 4)
+        # Watermark size: roughly 150x30
+        wm_w = min(150, width // 4)
         wm_h = min(30, height // 20)
-        x = width - wm_w - 10
-        y = height - wm_h - 10
+
+        if watermark_position == "top-right":
+            # 右上角：距右边缘 50px，距顶部 55px
+            x = width - wm_w - 50
+            y = 55
+        else:
+            # bottom-right: 右下角（旧位置）
+            x = width - wm_w - 10
+            y = height - wm_h - 10
 
         cmd = [
             ffmpeg_path, "-i", input_path,
@@ -364,11 +375,13 @@ class BiliDownloader:
         credential: Optional[Credential] = None,
         ffmpeg_path: Optional[str] = None,
         remove_watermark: bool = True,
+        watermark_position: str = "top-right",
     ):
         self.output_dir = output_dir
         self.credential = credential or Credential()
         self.ffmpeg_path = find_ffmpeg(ffmpeg_path)
         self.remove_watermark = remove_watermark
+        self.watermark_position = watermark_position
         self._cancelled = False
 
     def cancel(self):
@@ -466,7 +479,8 @@ class BiliDownloader:
             if self.remove_watermark and self.ffmpeg_path:
                 clean_file = str(output_path / f"clean_{Path(out_file).name}")
                 success = _remove_bilibili_watermark(
-                    out_file, clean_file, self.ffmpeg_path, on_progress
+                    out_file, clean_file, self.ffmpeg_path, on_progress,
+                    watermark_position=self.watermark_position,
                 )
                 if success:
                     os.remove(out_file)
@@ -506,7 +520,8 @@ class BiliDownloader:
         if self.remove_watermark and self.ffmpeg_path:
             clean_file = str(output_path / f"clean_{Path(out_file).name}")
             success = _remove_bilibili_watermark(
-                out_file, clean_file, self.ffmpeg_path, on_progress
+                out_file, clean_file, self.ffmpeg_path, on_progress,
+                watermark_position=self.watermark_position,
             )
             if success:
                 os.remove(out_file)
@@ -539,7 +554,8 @@ class BiliDownloader:
         if self.remove_watermark and self.ffmpeg_path:
             clean_file = str(output_path / f"clean_{Path(out_file).name}")
             success = _remove_bilibili_watermark(
-                out_file, clean_file, self.ffmpeg_path, on_progress
+                out_file, clean_file, self.ffmpeg_path, on_progress,
+                watermark_position=self.watermark_position,
             )
             if success:
                 os.remove(out_file)
@@ -638,7 +654,8 @@ class BiliDownloader:
             if self.remove_watermark and self.ffmpeg_path:
                 clean_file = str(output_path / f"clean_{Path(out_file).name}")
                 success = _remove_bilibili_watermark(
-                    out_file, clean_file, self.ffmpeg_path, on_progress
+                    out_file, clean_file, self.ffmpeg_path, on_progress,
+                    watermark_position=self.watermark_position,
                 )
                 if success:
                     os.remove(out_file)
