@@ -252,6 +252,10 @@ _HTML = r"""<!DOCTYPE html>
     .log-box{font-size:11px;max-height:200px}
     .combo-dropdown{position:fixed;top:auto;left:12px;right:12px;bottom:12px;max-height:60vh;border-radius:10px}
     .msg{font-size:12px;padding:8px 12px}
+    .tier-row{flex-wrap:wrap;gap:4px!important;padding:10px 8px!important}
+    .tier-row input[type="number"]{width:46px!important;font-size:11px!important;padding:5px 6px!important}
+    .tier-row .tier-name{width:100%!important;margin-bottom:4px}
+    .tier-fields-normal,.tier-fields-daily{flex-wrap:wrap;gap:4px}
   }
   .loading{display:inline-block;width:16px;height:16px;border:2px solid #ccc;border-top-color:#00a1d6;border-radius:50%;animation:spin .6s linear infinite;vertical-align:middle}
   @keyframes spin{to{transform:rotate(360deg)}}
@@ -1610,16 +1614,46 @@ route = async function(){
 
 // ── Side: Postings (投稿活动) ──
 let _sidePostings = [];
+let _publishedVideos = [];
+let _publishedStats = {};
 let _sidePostingsSort = 'value'; // 'value' or 'deadline'
+let _sidePostingsShowAll = false;
 
 async function renderSidePostings(){
-  const d=await api('GET','/api/side-postings');
-  _sidePostings = d.activities;
+  const [postings, published] = await Promise.all([
+    api('GET','/api/side-postings'),
+    api('GET','/api/published')
+  ]);
+  _sidePostings = postings.activities;
+  _publishedVideos = published;
+  _publishedStats = {};  // 重置
+
+  // 提取所有匹配到的 bvid（去重）
+  const bvids = new Set();
+  for(const activity of _sidePostings){
+    if(!activity.plan || activity.plan.length === 0) continue;
+    const topicIds = new Set(activity.plan.filter(t=>t.topic_id).map(t=>t.topic_id));
+    const matched = _publishedVideos.filter(v => v.topic_id && topicIds.has(v.topic_id));
+    matched.forEach(v => {
+      if(v.upload_result?.bvid) bvids.add(v.upload_result.bvid);
+    });
+  }
+
+  if(bvids.size > 0){
+    const params = Array.from(bvids).map(b => `bvid=${b}`).join('&');
+    const statsResp = await api('GET', `/api/published/stats?${params}`);
+    _publishedStats = statsResp.stats || {};
+  }
+
   _renderSidePostings();
 }
 
 function _renderSidePostings(){
-  const data = [..._sidePostings];
+  const showAll = _sidePostingsShowAll;
+  let data = [..._sidePostings];
+  if(!showAll){
+    data = data.filter(a => a.status !== '不参加');
+  }
   if(_sidePostingsSort==='value'){
     data.sort((a,b)=>b.value - a.value);
   } else {
@@ -1632,6 +1666,9 @@ function _renderSidePostings(){
     <div class="mb-12 flex">
       <button class="btn ${btnVal}" onclick="_sidePostingsSort='value';_renderSidePostings()">💰 按性价比</button>
       <button class="btn ${btnDdl}" onclick="_sidePostingsSort='deadline';_renderSidePostings()">⏰ 按到期时间</button>
+      <label style="display:flex;align-items:center;gap:4px;margin-left:12px;font-size:13px;cursor:pointer">
+        <input type="checkbox" onchange="_sidePostingsShowAll=this.checked;_renderSidePostings()" ${showAll?'checked':''}> 显示全部
+      </label>
     </div>
     <div class="card">
       <div class="table-wrap"><table>
@@ -1644,7 +1681,7 @@ function _renderSidePostings(){
             let ddlStyle = '';
             if(diff < 3) ddlStyle = 'color:#dc3545;font-weight:600';
             else if(diff < 7) ddlStyle = 'color:#e67e22;font-weight:600';
-            const statusOpts = ['待参加','已投稿','已完成'].map(s=>
+            const statusOpts = ['不参加','待参加','已投稿','已完成'].map(s=>
               `<option value="${s}" ${s===a.status?'selected':''}>${s}</option>`
             ).join('');
             return `<tr>
@@ -1652,12 +1689,16 @@ function _renderSidePostings(){
               <td style="font-weight:600">¥${a.value.toLocaleString()}</td>
               <td style="${ddlStyle}">${a.deadline}${diff>=0?` (${diff}天后)`:' (已过期)'}</td>
               <td><select onchange="updateSidePostingStatus('${a.id}',this.value)" style="padding:4px 8px;border-radius:4px;border:1px solid #d0d5dd;font-size:12px">${statusOpts}</select></td>
-              <td>${a.plan && a.plan.length>0?renderPlanSummary(a.plan):''}<button class="btn btn-primary btn-sm" onclick="showSidePostingPlan('${a.id}')">📋 规划</button></td>
+              <td>
+                ${a.plan && a.plan.length>0?renderPlanSummary(a.plan):''}
+                ${renderPostingProgress(a)}
+                <button class="btn btn-primary btn-sm" onclick="showSidePostingPlan('${a.id}')" style="margin-top:${a.plan&&a.plan.length>0?'4':'0'}px">📋 规划</button>
+              </td>
             </tr>`;
           }).join('')}
         </tbody>
       </table></div>
-      ${data.length===0?'<div class="text-muted" style="padding:12px 0">暂无投稿活动</div>':''}
+      ${_sidePostings.filter(a => a.status !== '不参加').length===0 && !showAll?'<div class="text-muted" style="padding:12px 0">暂无待参加活动，勾选「显示全部」查看所有</div>':''}
     </div>
   `);
 }
@@ -1670,12 +1711,80 @@ async function updateSidePostingStatus(id, status){
 
 function renderPlanSummary(plan){
   if(!plan || plan.length===0) return '';
+  const topic = plan[0].topic_name || '';
+  let header = topic ? `<div style="font-size:11px;color:#005c8a;margin-bottom:4px">📌 话题: ${topic}</div>` : '';
   const lines = plan.map(t => {
-    let text = `${t.name||'档位'} / ${t.posts||0}稿 / ${(t.views||0).toLocaleString()}播放 / ¥${(t.reward||0).toLocaleString()}`;
-    if(t.topic_name) text += `<br><span style="font-size:11px;color:#00a1d6">话题: ${t.topic_name}</span>`;
-    return text;
+    if(t.type === 'daily'){
+      return `${t.name||'档位'} / ${t.days||0}天 × ${t.posts||0}稿/天 / ¥${(t.reward||0).toLocaleString()}`;
+    }
+    return `${t.name||'档位'} / ${t.posts||0}稿 / ${(t.views||0).toLocaleString()}播放 / ¥${(t.reward||0).toLocaleString()}`;
   }).join('<br>');
-  return `<div style="font-size:11px;margin-bottom:4px;line-height:1.5">${lines}</div>`;
+  return `<div style="font-size:11px;margin-bottom:4px;line-height:1.5">${header}${lines}</div>`;
+}
+
+function renderPostingProgress(activity){
+  if(!activity.plan || activity.plan.length === 0) return '';
+  
+  // 提取所有档位的 topic_id
+  const topicIds = new Set();
+  activity.plan.forEach(t => {
+    if(t.topic_id) topicIds.add(t.topic_id);
+  });
+  if(topicIds.size === 0) return '';
+  
+  // 匹配已发布视频
+  const matchedVideos = _publishedVideos.filter(v => 
+    v.topic_id && topicIds.has(v.topic_id)
+  );
+  
+  // 计算目标数量
+  let maxPosts = 0;
+  activity.plan.forEach(t => {
+    if(t.posts && t.posts > maxPosts) maxPosts = t.posts;
+  });
+  
+  const posted = matchedVideos.length;
+  const progress = maxPosts > 0 ? Math.min(posted / maxPosts * 100, 100) : 0;
+  
+  let html = `<div style="margin-top:8px;padding-top:8px;border-top:1px solid #eee;font-size:12px">`;
+  html += `<div style="font-weight:500;margin-bottom:4px;color:#1a1a2e">📊 投稿进度：${posted} / ${maxPosts} 稿</div>`;
+  
+  // 进度条
+  html += `<div style="background:#eee;border-radius:4px;height:6px;overflow:hidden;margin-bottom:6px">`;
+  html += `<div style="width:${progress}%;height:100%;background:${progress>=100?'#28a745':'#00a1d6'};border-radius:4px;transition:width .3s"></div></div>`;
+  
+  // 视频列表
+  if(matchedVideos.length > 0) {
+    html += `<div style="max-height:80px;overflow-y:auto;font-size:11px;line-height:1.6">`;
+    for(const v of matchedVideos) {
+      const bvid = v.upload_result?.bvid;
+      const bvidLink = bvid ? `<a href="https://www.bilibili.com/video/${bvid}" target="_blank" style="color:#00a1d6">${bvid}</a>` : '-';
+      const date = v.upload_result?.uploaded_at ? new Date(v.upload_result.uploaded_at).toLocaleDateString('zh-CN') : '-';
+      // 播放量
+      const viewCount = bvid && _publishedStats[bvid]?.view;
+      let viewText = '';
+      if(viewCount != null){
+        viewText = viewCount >= 1000
+          ? `${(viewCount/1000).toFixed(1)}K播放`
+          : `${viewCount}播放`;
+        viewText = `<span style="color:#e67e22;flex-shrink:0;font-weight:500">${viewText}</span>`;
+      } else if(bvid) {
+        viewText = `<span style="color:#999;flex-shrink:0">-</span>`;
+      }
+      html += `<div style="display:flex;gap:6px;align-items:center;padding:2px 0">`;
+      html += `<span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${v.full_name||v.file_name}</span>`;
+      html += `<span style="color:#999;flex-shrink:0">${date}</span>`;
+      html += viewText;
+      html += `<span style="flex-shrink:0">${bvidLink}</span>`;
+      html += `</div>`;
+    }
+    html += `</div>`;
+  } else {
+    html += `<div class="text-muted" style="font-size:11px">暂无投稿</div>`;
+  }
+  
+  html += `</div>`;
+  return html;
 }
 
 // ── Side Postings: Planning Modal ──
@@ -1709,9 +1818,7 @@ function showSidePostingPlan(id){
       <div style="margin-bottom:12px">
         <button class="btn btn-sm" style="background:#e8f4fd;color:#005c8a" onclick="addTierRow()">+ 添加档位</button>
       </div>
-      <div class="msg msg-info" style="font-size:13px;text-align:center">
-        最多 <strong id="totalPosts">0</strong> 稿 / <strong id="totalViews">0</strong> 播放 / 合计<strong id="totalReward">¥0</strong>
-      </div>
+      <div class="msg msg-info" style="font-size:13px;text-align:center" id="totalSummary">暂无档位</div>
       <div class="flex" style="margin-top:16px">
         <button class="btn btn-primary" onclick="saveSidePostingPlan()">💾 保存规划</button>
         <button class="btn" style="background:#eee" onclick="closeGameModal()">关闭</button>
@@ -1740,12 +1847,28 @@ function addTierRow(data){
   const container = document.getElementById('planTierRows');
   const row = document.createElement('div');
   row.className = 'tier-row';
-  row.style.cssText = 'display:flex;gap:8px;align-items:center;margin-bottom:8px;padding:8px;background:#f8f9fa;border-radius:6px';
+  const isDaily = data && data.type === 'daily';
+  row.style.cssText = 'display:flex;gap:6px;align-items:center;margin-bottom:8px;padding:8px;background:#f8f9fa;border-radius:6px;flex-wrap:wrap';
   row.innerHTML = `
-    <input class="tier-name" style="flex:1;min-width:80px;padding:6px 8px;border:1px solid #d0d5dd;border-radius:4px;font-size:12px" placeholder="档位名称" value="${data&&data.name?data.name:''}">
-    <input class="tier-posts" type="number" min="0" style="width:60px;padding:6px 8px;border:1px solid #d0d5dd;border-radius:4px;font-size:12px" placeholder="稿件" oninput="updateTotalSummary()" value="${data&&data.posts?data.posts:''}">
-    <input class="tier-views" type="number" min="0" style="width:70px;padding:6px 8px;border:1px solid #d0d5dd;border-radius:4px;font-size:12px" placeholder="播放" oninput="updateTotalSummary()" value="${data&&data.views?data.views:''}">
-    <input class="tier-reward" type="number" min="0" style="width:80px;padding:6px 8px;border:1px solid #d0d5dd;border-radius:4px;font-size:12px" placeholder="瓜分金额" oninput="updateTotalSummary()" value="${data&&data.reward?data.reward:''}">
+    <input class="tier-name" style="width:80px;padding:6px 8px;border:1px solid #d0d5dd;border-radius:4px;font-size:12px" placeholder="档位名称" value="${data&&data.name?data.name:''}">
+    <select class="tier-type" onchange="onTierTypeChange(this)" style="padding:6px 8px;border:1px solid #d0d5dd;border-radius:4px;font-size:12px;background:#fff">
+      <option value="normal" ${isDaily?'':'selected'}>📄 投稿</option>
+      <option value="daily" ${isDaily?'selected':''}>📅 每日投稿</option>
+    </select>
+    <span class="tier-fields-normal" style="display:${isDaily?'none':'flex'};gap:6px;align-items:center">
+      <input class="tier-posts" type="number" min="0" style="width:52px;padding:6px 8px;border:1px solid #d0d5dd;border-radius:4px;font-size:12px" placeholder="稿数" oninput="updateTotalSummary()" value="${data&&!isDaily?data.posts||'':''}">
+      <span style="font-size:11px;color:#888">稿</span>
+      <input class="tier-views" type="number" min="0" style="width:60px;padding:6px 8px;border:1px solid #d0d5dd;border-radius:4px;font-size:12px" placeholder="播放" oninput="updateTotalSummary()" value="${data&&!isDaily?data.views||'':''}">
+      <span style="font-size:11px;color:#888">播放</span>
+    </span>
+    <span class="tier-fields-daily" style="display:${isDaily?'flex':'none'};gap:6px;align-items:center">
+      <input class="tier-days" type="number" min="0" style="width:52px;padding:6px 8px;border:1px solid #d0d5dd;border-radius:4px;font-size:12px" placeholder="天数" oninput="updateTotalSummary()" value="${isDaily?data.days||'':''}">
+      <span style="font-size:11px;color:#888">天</span>
+      <input class="tier-posts" type="number" min="0" style="width:52px;padding:6px 8px;border:1px solid #d0d5dd;border-radius:4px;font-size:12px" placeholder="稿数" oninput="updateTotalSummary()" value="${isDaily?data.posts||'':''}">
+      <span style="font-size:11px;color:#888">稿/天</span>
+    </span>
+    <input class="tier-reward" type="number" min="0" style="width:70px;padding:6px 8px;border:1px solid #d0d5dd;border-radius:4px;font-size:12px" placeholder="瓜分金额" oninput="updateTotalSummary()" value="${data&&data.reward?data.reward:''}">
+    <span style="font-size:11px;color:#888">¥</span>
     <button class="btn btn-sm btn-danger" onclick="removeTierRow(this)" style="padding:4px 8px">✕</button>
   `;
   container.appendChild(row);
@@ -1758,20 +1881,43 @@ function removeTierRow(btn){
   updateTotalSummary();
 }
 
+function onTierTypeChange(sel){
+  const row = sel.closest('.tier-row');
+  const isDaily = sel.value === 'daily';
+  row.querySelector('.tier-fields-normal').style.display = isDaily ? 'none' : 'flex';
+  row.querySelector('.tier-fields-daily').style.display = isDaily ? 'flex' : 'none';
+  updateTotalSummary();
+}
+
 function updateTotalSummary(){
   const rows = document.querySelectorAll('.tier-row');
-  let maxPosts = 0, maxViews = 0, totalReward = 0;
+  let normalPosts = 0, normalViews = 0, normalReward = 0;
+  let dailyDays = 0, dailyPosts = 0, dailyReward = 0;
   rows.forEach(r => {
-    const posts = parseInt(r.querySelector('.tier-posts').value) || 0;
-    const views = parseInt(r.querySelector('.tier-views').value) || 0;
+    const type = r.querySelector('.tier-type').value;
     const reward = parseInt(r.querySelector('.tier-reward').value) || 0;
-    maxPosts = Math.max(maxPosts, posts);
-    maxViews = Math.max(maxViews, views);
-    totalReward += reward;
+    if(type === 'daily'){
+      const days = parseInt(r.querySelector('.tier-days').value) || 0;
+      const posts = parseInt(r.querySelector('.tier-fields-daily .tier-posts').value) || 0;
+      dailyDays = Math.max(dailyDays, days);
+      dailyPosts = Math.max(dailyPosts, posts);
+      dailyReward += reward;
+    } else {
+      const posts = parseInt(r.querySelector('.tier-fields-normal .tier-posts').value) || 0;
+      const views = parseInt(r.querySelector('.tier-views').value) || 0;
+      normalPosts = Math.max(normalPosts, posts);
+      normalViews = Math.max(normalViews, views);
+      normalReward += reward;
+    }
   });
-  document.getElementById('totalPosts').textContent = maxPosts;
-  document.getElementById('totalViews').textContent = maxViews;
-  document.getElementById('totalReward').textContent = '¥' + totalReward.toLocaleString();
+  const parts = [];
+  if(normalPosts || normalViews || normalReward){
+    parts.push(`📄 ${normalPosts}稿 / ${normalViews}播放 / ¥${normalReward.toLocaleString()}`);
+  }
+  if(dailyDays || dailyPosts || dailyReward){
+    parts.push(`📅 ${dailyDays}天×${dailyPosts}稿/天 / ¥${dailyReward.toLocaleString()}`);
+  }
+  document.getElementById('totalSummary').innerHTML = parts.join('<br>') || '暂无档位';
 }
 
 // ── Plan Topic Selector (independent from editSegment) ──
@@ -1845,12 +1991,19 @@ async function saveSidePostingPlan(){
   const rows = document.querySelectorAll('.tier-row');
   const tiers = [];
   rows.forEach(r => {
+    const type = r.querySelector('.tier-type').value;
     const name = r.querySelector('.tier-name').value.trim();
-    const posts = parseInt(r.querySelector('.tier-posts').value) || 0;
-    const views = parseInt(r.querySelector('.tier-views').value) || 0;
     const reward = parseInt(r.querySelector('.tier-reward').value) || 0;
-    if(name || posts || views || reward){
-      tiers.push({name, posts, views, reward, topic_id: _planTopicId, topic_name: _planTopicName});
+    let days = 0, posts = 0, views = 0;
+    if(type === 'daily'){
+      days = parseInt(r.querySelector('.tier-days').value) || 0;
+      posts = parseInt(r.querySelector('.tier-fields-daily .tier-posts').value) || 0;
+    } else {
+      posts = parseInt(r.querySelector('.tier-fields-normal .tier-posts').value) || 0;
+      views = parseInt(r.querySelector('.tier-views').value) || 0;
+    }
+    if(name || posts || views || days || reward){
+      tiers.push({name, type, posts, views, days, reward, topic_id: _planTopicId, topic_name: _planTopicName});
     }
   });
   if(tiers.length === 0){
@@ -2866,91 +3019,62 @@ def api_side_postings_plan():
     return jsonify({"ok": True})
 
 
+# ── API: Published Stats (播放量实时查询) ─────────────────────────────
+
+
+@app.route("/api/published/stats")
+def api_published_stats():
+    """
+    批量查询已发布视频的实时播放量。
+    GET /api/published/stats?bvid=BV1xxx&bvid=BV2xxx&bvid=BV3xxx
+    返回：{ "stats": { "BV1xxx": {"view": 1234, "danmaku": 56, "like": 78}, ... } }
+    使用 B 站公开 API：https://api.bilibili.com/x/web-interface/view?bvid=...
+    """
+    import requests
+    bvids = request.args.getlist("bvid")
+    if not bvids:
+        return jsonify({"stats": {}})
+
+    stats = {}
+    for bvid in bvids:
+        try:
+            resp = requests.get(
+                f"https://api.bilibili.com/x/web-interface/view?bvid={bvid}",
+                headers={"User-Agent": "Mozilla/5.0"},
+                timeout=5
+            )
+            data = resp.json()
+            if data.get("code") == 0 and data.get("data"):
+                vdata = data["data"].get("stat", {})
+                stats[bvid] = {
+                    "view": vdata.get("view", 0),
+                    "danmaku": vdata.get("danmaku", 0),
+                    "like": vdata.get("like", 0),
+                }
+            else:
+                stats[bvid] = None
+        except Exception:
+            stats[bvid] = None
+
+    return jsonify({"stats": stats})
+
+
 # ── API: Side Live (直播活动) ────────────────────────────────────────
 
 
 @app.route("/api/side-live")
 def api_side_live():
-    activities = [
-        {
-            "game": "明日方舟",
-            "name": "明日方舟UP主应援计划 – 丛林症结",
-            "url": "https://www.bilibili.com/blackboard/activity-live-ark1.html",
-            "period_start": "2026-07-10",
-            "period_end": "2026-07-31",
-            "tiers": [
-                {
-                    "name": "直播激励赛道 - 直播基础奖",
-                    "days_required": 5,
-                    "hours_required": 10,
-                    "reward": 60000,
-                    "value": 6000.00,
-                },
-                {
-                    "name": "直播激励赛道 - 直播进阶奖",
-                    "days_required": 10,
-                    "hours_required": 20,
-                    "reward": 120000,
-                    "value": 6000.00,
-                },
-            ],
-        },
-        {
-            "game": "明日方舟",
-            "name": "明日方舟夏日直播庆典",
-            "url": "https://www.bilibili.com/blackboard/activity-live-ark2.html",
-            "period_start": "2026-07-15",
-            "period_end": "2026-08-15",
-            "tiers": [
-                {
-                    "name": "直播激励赛道 - 直播基础奖",
-                    "days_required": 3,
-                    "hours_required": 6,
-                    "reward": 30000,
-                    "value": 5000.00,
-                },
-            ],
-        },
-        {
-            "game": "原神",
-            "name": "原神4.8版本直播激励计划",
-            "url": "https://www.bilibili.com/blackboard/activity-live-genshin1.html",
-            "period_start": "2026-07-17",
-            "period_end": "2026-08-07",
-            "tiers": [
-                {
-                    "name": "直播激励赛道 - 基础奖",
-                    "days_required": 5,
-                    "hours_required": 15,
-                    "reward": 80000,
-                    "value": 5333.33,
-                },
-                {
-                    "name": "直播激励赛道 - 进阶奖",
-                    "days_required": 10,
-                    "hours_required": 30,
-                    "reward": 200000,
-                    "value": 6666.67,
-                },
-            ],
-        },
-        {
-            "game": "崩坏：星穹铁道",
-            "name": "星穹铁道2.5版本直播激励",
-            "url": "https://www.bilibili.com/blackboard/activity-live-star1.html",
-            "period_start": "2026-07-10",
-            "period_end": "2026-07-30",
-            "tiers": [
-                {
-                    "name": "直播激励赛道 - 基础奖",
-                    "days_required": 4,
-                    "hours_required": 8,
-                    "reward": 40000,
-                    "value": 5000.00,
-                },
-            ],
-        },
-    ]
+    activities = []
+    for entry in LIVE_DATA:
+        activity = {
+            "game": entry["game"],
+            "name": entry["name"],
+            "url": entry["url"],
+            "period_start": entry["period_start"][:10],
+            "period_end": entry["period_end"][:10],
+            "tiers": entry["tiers"],
+        }
+        activities.append(activity)
     return jsonify({"activities": activities})
 
 
