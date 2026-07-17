@@ -145,6 +145,13 @@ _HTML = r"""<!DOCTYPE html>
   .nav a.active{color:#fff;background:rgba(255,255,255,.15)}
   .container{max-width:1200px;margin:0 auto;padding:24px 16px}
   .page-title{font-size:20px;font-weight:600;margin-bottom:16px}
+  .dl-page-list{max-height:240px;overflow-y:auto;border:1px solid #e0e0e0;border-radius:4px}
+  .dl-page-item{display:flex;align-items:center;gap:6px;padding:4px 8px;border-bottom:1px solid #f0f0f0;font-size:12px}
+  .dl-page-item:last-child{border-bottom:none}
+  .dl-page-item:hover{background:#f8f9fa}
+  .dl-page-item input[type=checkbox]{width:14px;height:14px;accent-color:#00a1d6;flex-shrink:0}
+  .dl-page-num{color:#999;min-width:24px;flex-shrink:0}
+  .dl-page-label{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-bottom:24px}
   .stat-card{background:#fff;border-radius:8px;padding:16px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
   .stat-card .num{font-size:28px;font-weight:700;color:#1a1a2e}
@@ -256,6 +263,21 @@ _HTML = r"""<!DOCTYPE html>
     .tier-row input[type="number"]{width:46px!important;font-size:11px!important;padding:5px 6px!important}
     .tier-row .tier-name{width:100%!important;margin-bottom:4px}
     .tier-fields-normal,.tier-fields-daily{flex-wrap:wrap;gap:4px}
+    /* Download page mobile */
+    .dl-page-list{max-height:180px;font-size:11px}
+    .dl-page-item{padding:3px 6px;gap:4px}
+    .dl-page-item input[type=checkbox]{width:13px;height:13px}
+    .dl-page-num{min-width:20px;font-size:10px}
+    .dl-page-label{font-size:11px}
+    /* Download input stack on mobile */
+    .card table tr{display:block;margin-bottom:8px}
+    .card table td{display:block;width:100%!important;padding:4px 0!important}
+    .card table td:first-child{font-size:12px;color:#666}
+  }
+  @media(max-width:480px){
+    .dl-page-list{max-height:150px}
+    .dl-page-item{padding:3px 4px;gap:3px;font-size:10px}
+    .dl-page-label{font-size:10px}
   }
   .loading{display:inline-block;width:16px;height:16px;border:2px solid #ccc;border-top-color:#00a1d6;border-radius:50%;animation:spin .6s linear infinite;vertical-align:middle}
   @keyframes spin{to{transform:rotate(360deg)}}
@@ -1278,17 +1300,16 @@ async function renderDownload(){
   render(`
     <div class="page-title">📥 B站视频下载</div>
     <div class="card">
-      <h2>🔗 粘贴B站链接</h2>
-      <div class="input-group" style="display:flex;gap:8px">
-        <input id="urlInput" type="url" placeholder="支持：BV号、b23.tv/xxx、合集链接、番剧链接..." autofocus
-               onkeydown="if(event.key==='Enter')parseUrl()" style="flex:1;padding:10px 14px;font-size:14px;border:1px solid #d0d5dd;border-radius:8px;outline:none">
-        <button class="btn btn-primary" id="parseBtn" onclick="parseUrl()">🔍 解析</button>
-      </div>
+      <table><tbody><tr>
+        <td style="width:1%;white-space:nowrap;padding-right:8px"><strong>B站链接</strong></td>
+        <td style="width:100%"><input id="urlInput" type="url" style="width:100%;padding:6px 10px;border:1px solid #d0d5dd;border-radius:4px;font-size:13px" placeholder="BV号 / b23.tv/xxx / 合集链接 / 番剧链接..." onkeydown="if(event.key==='Enter')parseUrl()"></td>
+        <td style="width:1%;padding-left:8px"><button class="btn btn-primary btn-sm" id="parseBtn" onclick="parseUrl()">解析</button></td>
+      </tr></tbody></table>
       <div id="parseResult" class="mt-12"></div>
     </div>
     <div id="infoSection"></div>
     <div class="card">
-      <h2>📋 下载任务</h2>
+      <h2>下载任务</h2>
       <div id="taskList"></div>
     </div>
   `);
@@ -1300,12 +1321,12 @@ async function parseUrl(){
   if(!url){alert('请输入B站链接');return}
   const btn = document.getElementById('parseBtn');
   btn.disabled = true;
-  btn.innerHTML = '<span class="loading"></span> 解析中...';
+  btn.innerHTML = '解析中...';
   document.getElementById('parseResult').innerHTML = '';
 
   const r = await api('POST','/api/download/parse',{url});
   btn.disabled = false;
-  btn.textContent = '🔍 解析';
+  btn.textContent = '解析';
 
   if(r.error){
     document.getElementById('parseResult').innerHTML = '<div class="msg msg-error">'+r.error+'</div>';
@@ -1325,39 +1346,43 @@ function renderInfo(info){
   const typeLabels = {video:'视频',bangumi:'番剧',cheese:'课程',interactive:'互动视频',series:'合集'};
   const typeLabel = typeLabels[info.type] || info.type;
 
-  let html = '<div class="card"><h2>📺 '+info.title+'</h2><div class="video-info" style="display:flex;gap:16px;padding:12px;background:#f8f9fa;border-radius:8px;margin-bottom:12px">';
-  html += '<div class="cover" style="flex:0 0 160px"><img src="'+(info.cover||'')+'" alt="封面" style="width:100%;border-radius:6px" onerror="this.style.display=\'none\'"></div>';
-  html += '<div class="details" style="flex:1;min-width:0">';
-  html += '<div class="title" style="font-size:15px;font-weight:600;margin-bottom:6px">'+info.title+'</div>';
-  html += '<div class="meta" style="font-size:12px;color:#666;margin-bottom:4px">类型：'+typeLabel+'</div>';
-  if(info.bvid) html += '<div class="meta" style="font-size:12px;color:#666;margin-bottom:4px">BV号：'+info.bvid+'</div>';
-  html += '<div class="meta" style="font-size:12px;color:#666;margin-bottom:4px">分P数：'+info.pages.length+'</div>';
-  html += '</div></div>';
+  let html = '<div class="card">';
+  html += '<table><tbody>';
+  html += '<tr><td colspan="2" style="font-size:15px;font-weight:600;padding-bottom:8px">'+info.title+'</td></tr>';
+  if(info.cover){
+    html += '<tr><td colspan="2" style="padding-bottom:8px"><img src="'+info.cover+'" style="max-width:160px;max-height:90px;border-radius:4px" onerror="this.style.display=\'none\'"></td></tr>';
+  }
+  html += '<tr><td style="color:#666;width:80px;padding:4px 0">类型</td><td style="padding:4px 0">'+typeLabel+'</td></tr>';
+  if(info.bvid) html += '<tr><td style="color:#666;padding:4px 0">BV号</td><td style="padding:4px 0">'+info.bvid+'</td></tr>';
+  html += '<tr><td style="color:#666;padding:4px 0">分P数</td><td style="padding:4px 0">'+info.pages.length+'</td></tr>';
+  html += '</tbody></table>';
 
   // Quality selection
   if(info.available_qualities.length > 0){
-    html += '<div class="field"><label>画质选择</label><div class="quality-select" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px" id="qualitySelect">';
+    html += '<div style="margin-top:8px"><table><tr><td style="color:#666;width:80px;padding:4px 0;vertical-align:top">画质</td><td style="padding:4px 0">';
     for(const q of info.available_qualities){
       const checked = q.quality === _selectedQuality ? 'checked' : '';
-      html += '<label style="display:flex;align-items:center;gap:4px;padding:6px 12px;border:1px solid #d0d5dd;border-radius:6px;cursor:pointer;font-size:13px" onclick="selectQuality('+q.quality+',this)">';
-      html += '<input type="radio" name="quality" value="'+q.quality+'" '+checked+'> '+q.name+'</label>';
+      html += '<label style="display:inline-flex;align-items:center;gap:3px;margin-right:12px;font-size:13px;cursor:pointer">';
+      html += '<input type="radio" name="quality" value="'+q.quality+'" '+checked+' onchange="_selectedQuality='+q.quality+'"> '+q.name+'</label>';
     }
-    html += '</div></div>';
+    html += '</td></tr></table></div>';
   }
 
   // Page selection
   if(info.pages.length > 0){
-    html += '<div class="field"><label>选择分P/视频 <span class="text-muted">（共'+info.pages.length+'个）</span></label>';
-    html += '<div style="margin-bottom:6px"><label style="font-size:12px;cursor:pointer"><input type="checkbox" onchange="toggleAllPages(this.checked)" checked> 全选/取消全选</label></div>';
-    html += '<div class="page-list" style="max-height:300px;overflow-y:auto;border:1px solid #eee;border-radius:6px;margin-bottom:12px" id="pageList">';
+    html += '<div style="margin-top:8px">';
+    html += '<table><tr><td style="color:#666;width:80px;padding:4px 0;vertical-align:top">分P</td><td style="padding:4px 0">';
+    html += '<label style="font-size:12px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;margin-bottom:4px"><input type="checkbox" onchange="toggleAllPages(this.checked)" checked> 全选/取消全选</label>';
+    html += '<div class="dl-page-list" id="pageList">';
     for(const p of info.pages){
-      html += '<div class="page-item" style="display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid #f0f0f0;font-size:13px">';
+      var label = p.title || p.part || ('P' + (p.index+1));
+      html += '<div class="dl-page-item">';
       html += '<input type="checkbox" data-index="'+p.index+'" onchange="togglePage('+p.index+')" checked>';
-      html += '<span style="color:#999;font-size:11px;min-width:28px">#'+(p.index+1)+'</span>';
-      html += '<span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+p.title+'</span>';
+      html += '<span class="dl-page-num">'+(p.index+1)+'.</span>';
+      html += '<span class="dl-page-label">'+label+'</span>';
       html += '</div>';
     }
-    html += '</div></div>';
+    html += '</div></td></tr></table></div>';
   }
 
   // Watermark toggle
@@ -1375,22 +1400,15 @@ function renderInfo(info){
   html += '</select></div></div>';
 
   // Download button
-  html += '<button class="btn btn-success" id="downloadBtn" onclick="startDownload()">⬇️ 开始下载 ('+_selectedPages.length+'个)</button>';
+  html += '<div style="margin-top:12px"><button class="btn btn-success btn-sm" id="downloadBtn" onclick="startDownload()">开始下载 ('+_selectedPages.length+'个)</button></div>';
   html += '<div id="downloadResult" class="mt-12"></div>';
   html += '</div>';
   section.innerHTML = html;
   updateWatermarkPositionUI();
 }
 
-function selectQuality(q, el){
-  _selectedQuality = q;
-  document.querySelectorAll('#qualitySelect label').forEach(l => l.classList.remove('selected'));
-  el.classList.add('selected');
-  el.querySelector('input').checked = true;
-}
-
 function togglePage(index){
-  const cb = document.querySelector('.page-item input[data-index="'+index+'"]');
+  const cb = document.querySelector('.dl-page-item input[data-index="'+index+'"]');
   if(cb.checked){
     if(!_selectedPages.includes(index)) _selectedPages.push(index);
   }else{
@@ -1398,11 +1416,11 @@ function togglePage(index){
   }
   _selectedPages.sort((a,b)=>a-b);
   const btn = document.getElementById('downloadBtn');
-  if(btn) btn.textContent = '⬇️ 开始下载 ('+_selectedPages.length+'个)';
+  if(btn) btn.textContent = '开始下载 ('+_selectedPages.length+'个)';
 }
 
 function toggleAllPages(checked){
-  document.querySelectorAll('.page-item input[type=checkbox]').forEach(cb => {
+  document.querySelectorAll('.dl-page-item input[type=checkbox]').forEach(cb => {
     cb.checked = checked;
     const idx = parseInt(cb.dataset.index);
     if(checked){
@@ -1413,7 +1431,7 @@ function toggleAllPages(checked){
   });
   _selectedPages.sort((a,b)=>a-b);
   const btn = document.getElementById('downloadBtn');
-  if(btn) btn.textContent = '⬇️ 开始下载 ('+_selectedPages.length+'个)';
+  if(btn) btn.textContent = '开始下载 ('+_selectedPages.length+'个)';
 }
 
 async function startDownload(){
@@ -3146,6 +3164,8 @@ def _run_download_task(
     start_time = time.time()
     last_progress = 0
     last_time = start_time
+    page_count = len(pages)
+    page_index = [0]  # mutable counter for current page
 
     def on_progress(status):
         nonlocal last_progress, last_time
@@ -3156,7 +3176,8 @@ def _run_download_task(
         t = _download_tasks[task_id]
         if status["type"] == "progress":
             now = time.time()
-            p = status["value"]
+            # Overall progress = (completed pages + current page progress) / total pages
+            p = (page_index[0] + status["value"]) / page_count if page_count > 0 else status["value"]
             t["progress"] = p
             dt = now - last_time
             if dt > 0.5:
@@ -3170,6 +3191,9 @@ def _run_download_task(
                 last_time = now
         elif status["type"] == "status":
             t["message"] = status["message"]
+        elif status["type"] == "page_complete":
+            page_index[0] += 1
+            t["completed_count"] = page_index[0]
 
     try:
         loop = asyncio.new_event_loop()
