@@ -58,6 +58,10 @@ def process_raw_video_async(raw_video: dict):
         except Exception as e:
             _write_log(raw_video["id"], f"[ERROR] {e}")
             _TASKS[raw_video["id"]] = {"status": "failed", "error": str(e)}
+            update_raw_video(raw_video["id"], {
+                "status": "failed",
+                "processed_at": datetime.now(timezone.utc).isoformat(),
+            })
 
     t = threading.Thread(target=_run, daemon=True)
     t.start()

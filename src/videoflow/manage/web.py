@@ -1616,8 +1616,11 @@ route = async function(){
 let _sidePostings = [];
 let _publishedVideos = [];
 let _publishedStats = {};
+const _STATS_CACHE_KEY = 'videoflow_published_stats';
+let _publishedBvids = [];  // 话题匹配到的 bvid 列表，供同步用
 let _sidePostingsSort = 'value'; // 'value' or 'deadline'
 let _sidePostingsShowAll = false;
+let _statsSyncing = false;  // 同步状态锁
 
 async function renderSidePostings(){
   const [postings, published] = await Promise.all([
@@ -1626,9 +1629,8 @@ async function renderSidePostings(){
   ]);
   _sidePostings = postings.activities;
   _publishedVideos = published;
-  _publishedStats = {};  // 重置
 
-  // 提取所有匹配到的 bvid（去重）
+  // 提取所有匹配到的 bvid（去重），缓存供后续同步按钮使用
   const bvids = new Set();
   for(const activity of _sidePostings){
     if(!activity.plan || activity.plan.length === 0) continue;
@@ -1638,13 +1640,28 @@ async function renderSidePostings(){
       if(v.upload_result?.bvid) bvids.add(v.upload_result.bvid);
     });
   }
+  _publishedBvids = Array.from(bvids);
 
-  if(bvids.size > 0){
-    const params = Array.from(bvids).map(b => `bvid=${b}`).join('&');
-    const statsResp = await api('GET', `/api/published/stats?${params}`);
-    _publishedStats = statsResp.stats || {};
-  }
+  // 从 localStorage 恢复缓存
+  _publishedStats = {};
+  try {
+    const cached = localStorage.getItem(_STATS_CACHE_KEY);
+    if(cached) _publishedStats = JSON.parse(cached);
+  } catch(e) {}
+  _renderSidePostings();
+}
 
+async function syncPublishedStats(){
+  if(_statsSyncing) return;
+  if(_publishedBvids.length === 0) return;
+  _statsSyncing = true;
+  _renderSidePostings();  // 显示同步中状态
+  const params = _publishedBvids.map(b => `bvid=${b}`).join('&');
+  const statsResp = await api('GET', `/api/published/stats?${params}`);
+  _publishedStats = statsResp.stats || {};
+  _statsSyncing = false;
+  // 缓存到 localStorage
+  try { localStorage.setItem(_STATS_CACHE_KEY, JSON.stringify(_publishedStats)); } catch(e) {}
   _renderSidePostings();
 }
 
@@ -1666,6 +1683,7 @@ function _renderSidePostings(){
     <div class="mb-12 flex">
       <button class="btn ${btnVal}" onclick="_sidePostingsSort='value';_renderSidePostings()">💰 按性价比</button>
       <button class="btn ${btnDdl}" onclick="_sidePostingsSort='deadline';_renderSidePostings()">⏰ 按到期时间</button>
+      <button class="btn ${_statsSyncing?'':'btn-primary'}" onclick="syncPublishedStats()" style="margin-left:12px" ${_statsSyncing?'disabled':''}>${_statsSyncing?'🔄 同步中...':'🔄 同步播放量'}</button>
       <label style="display:flex;align-items:center;gap:4px;margin-left:12px;font-size:13px;cursor:pointer">
         <input type="checkbox" onchange="_sidePostingsShowAll=this.checked;_renderSidePostings()" ${showAll?'checked':''}> 显示全部
       </label>
@@ -1690,9 +1708,9 @@ function _renderSidePostings(){
               <td style="${ddlStyle}">${a.deadline}${diff>=0?` (${diff}天后)`:' (已过期)'}</td>
               <td><select onchange="updateSidePostingStatus('${a.id}',this.value)" style="padding:4px 8px;border-radius:4px;border:1px solid #d0d5dd;font-size:12px">${statusOpts}</select></td>
               <td>
-                ${a.plan && a.plan.length>0?renderPlanSummary(a.plan):''}
+                ${a.plan && a.plan.length>0?renderPlanSummary(a.plan, a):''}
                 ${renderPostingProgress(a)}
-                <button class="btn btn-primary btn-sm" onclick="showSidePostingPlan('${a.id}')" style="margin-top:${a.plan&&a.plan.length>0?'4':'0'}px">📋 规划</button>
+                <button class="btn btn-primary btn-sm" onclick="showSidePostingPlan('${a.id}')" style="margin-top:${renderPostingProgress(a)?'4':'0'}px">📋 规划</button>
               </td>
             </tr>`;
           }).join('')}
@@ -1709,17 +1727,40 @@ async function updateSidePostingStatus(id, status){
   if(item) item.status = status;
 }
 
-function renderPlanSummary(plan){
+function renderPlanSummary(plan, activity){
   if(!plan || plan.length===0) return '';
   const topic = plan[0].topic_name || '';
   let header = topic ? `<div style="font-size:11px;color:#005c8a;margin-bottom:4px">📌 话题: ${topic}</div>` : '';
+  
+  // 匹配已发布视频（跨活动共享 topic_id 判断）
+  const topicIds = new Set(plan.filter(t=>t.topic_id).map(t=>t.topic_id));
+  const matchedVideos = _publishedVideos.filter(v => v.topic_id && topicIds.has(v.topic_id));
+  const postedCount = matchedVideos.length;
+  const totalViews = matchedVideos.reduce((sum, v) => {
+    const bvid = v.upload_result?.bvid;
+    return sum + (_publishedStats[bvid]?.view || 0);
+  }, 0);
+  
   const lines = plan.map(t => {
+    const required = t.posts || 0;
+    const requiredViews = t.views || 0;
+    const postsMet = required <= 0 || postedCount >= required;
+    const viewsMet = requiredViews <= 0 || totalViews >= requiredViews;
+    const isComplete = postsMet && viewsMet;
+    
     if(t.type === 'daily'){
-      return `${t.name||'档位'} / ${t.days||0}天 × ${t.posts||0}稿/天 / ¥${(t.reward||0).toLocaleString()}`;
+      const bg = isComplete ? '#d4edda' : '#f8f9fa';
+      const color = isComplete ? '#155724' : '#666';
+      return `<div style="padding:3px 6px;border-radius:4px;background:${bg};color:${color};margin:1px 0">${isComplete?'✅':'⬜'} ${t.name||'档位'} / ${t.days||0}天×${t.posts||0}稿/天 / ¥${(t.reward||0).toLocaleString()}</div>`;
     }
-    return `${t.name||'档位'} / ${t.posts||0}稿 / ${(t.views||0).toLocaleString()}播放 / ¥${(t.reward||0).toLocaleString()}`;
-  }).join('<br>');
-  return `<div style="font-size:11px;margin-bottom:4px;line-height:1.5">${header}${lines}</div>`;
+    let desc = `${isComplete?'✅':'⬜'} ${t.name||'档位'} / ${t.posts||0}稿`;
+    if(t.views) desc += ` / ${t.views.toLocaleString()}播放`;
+    if(t.reward) desc += ` / ¥${(t.reward||0).toLocaleString()}`;
+    const bg = isComplete ? '#d4edda' : '#f8f9fa';
+    const color = isComplete ? '#155724' : '#666';
+    return `<div style="padding:3px 6px;border-radius:4px;background:${bg};color:${color};margin:1px 0">${desc}</div>`;
+  }).join('');
+  return `<div style="font-size:11px;margin-bottom:6px;line-height:1.8">${header}${lines}</div>`;
 }
 
 function renderPostingProgress(activity){
@@ -1737,7 +1778,7 @@ function renderPostingProgress(activity){
     v.topic_id && topicIds.has(v.topic_id)
   );
   
-  // 计算目标数量
+  // 计算总进度
   let maxPosts = 0;
   activity.plan.forEach(t => {
     if(t.posts && t.posts > maxPosts) maxPosts = t.posts;
@@ -1747,15 +1788,9 @@ function renderPostingProgress(activity){
   const progress = maxPosts > 0 ? Math.min(posted / maxPosts * 100, 100) : 0;
   
   let html = `<div style="margin-top:8px;padding-top:8px;border-top:1px solid #eee;font-size:12px">`;
-  html += `<div style="font-weight:500;margin-bottom:4px;color:#1a1a2e">📊 投稿进度：${posted} / ${maxPosts} 稿</div>`;
-  
-  // 进度条
-  html += `<div style="background:#eee;border-radius:4px;height:6px;overflow:hidden;margin-bottom:6px">`;
-  html += `<div style="width:${progress}%;height:100%;background:${progress>=100?'#28a745':'#00a1d6'};border-radius:4px;transition:width .3s"></div></div>`;
-  
   // 视频列表
   if(matchedVideos.length > 0) {
-    html += `<div style="max-height:80px;overflow-y:auto;font-size:11px;line-height:1.6">`;
+    html += `<div style="max-height:80px;overflow-y:auto;font-size:11px;line-height:1.6;background:#f8f9fa;border-radius:6px;padding:4px 6px">`;
     for(const v of matchedVideos) {
       const bvid = v.upload_result?.bvid;
       const bvidLink = bvid ? `<a href="https://www.bilibili.com/video/${bvid}" target="_blank" style="color:#00a1d6">${bvid}</a>` : '-';
@@ -1768,8 +1803,10 @@ function renderPostingProgress(activity){
           ? `${(viewCount/1000).toFixed(1)}K播放`
           : `${viewCount}播放`;
         viewText = `<span style="color:#e67e22;flex-shrink:0;font-weight:500">${viewText}</span>`;
-      } else if(bvid) {
-        viewText = `<span style="color:#999;flex-shrink:0">-</span>`;
+      } else if(_publishedStats[bvid] === null) {
+        viewText = `<span style="color:#e74c3c;flex-shrink:0">查询失败</span>`;
+      } else if(bvid && _statsSyncing) {
+        viewText = `<span style="color:#999;flex-shrink:0">同步中...</span>`;
       }
       html += `<div style="display:flex;gap:6px;align-items:center;padding:2px 0">`;
       html += `<span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${v.full_name||v.file_name}</span>`;
