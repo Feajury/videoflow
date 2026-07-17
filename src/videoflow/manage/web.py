@@ -6,10 +6,13 @@ import logging
 import logging.handlers
 import os
 import random
+import shutil
 import subprocess
+import tempfile
 import threading
 import time
 from datetime import datetime
+from pathlib import Path
 
 from flask import Flask, Response, jsonify, render_template_string, request
 from loguru import logger
@@ -24,7 +27,7 @@ from .config import (
 )
 from bilibili_api import Credential as BiliCredential
 from ..publish.bilibili import Credential as LocalCredential, upload_video_sync, get_zone_tree, get_available_topics_v2_sync, search_topics_sync, type2_to_tid, generate_screenshots
-from ..downloader import BiliDownloader, DownloadError, find_ffmpeg, parse_video_info
+from ..downloader import BiliDownloader, DownloadError, find_ffmpeg, parse_video_info, _remove_bilibili_watermark
 from .side_data import POSTINGS_DATA, LIVE_DATA
 
 # golive Cookie 路径
@@ -120,6 +123,20 @@ _upload_logger.propagate = False  # 不传播到 root logger
 def _log_upload(msg: str, level: str = "info"):
     """Write a message to the upload file log."""
     getattr(_upload_logger, level, _upload_logger.info)(msg)
+
+
+# ── Download log file (loguru) ─────────────────────────────────────────
+
+_DOWNLOAD_LOG_PATH = os.path.join(DATA_DIR, "logs", "download.log")
+logger.add(
+    _DOWNLOAD_LOG_PATH,
+    format="{time:HH:mm:ss} | {level:<7} | {message}",
+    level="DEBUG",
+    encoding="utf-8",
+    rotation="10 MB",
+    retention=5,
+    enqueue=True,
+)
 
 
 app = Flask(__name__)
@@ -422,6 +439,7 @@ async function renderRawVideos(){
                 `<span class="text-muted">已完成</span> <button class="btn btn-sm" style="background:#eee" onclick="showLog('${v.id}')">📋 日志</button> <button class="btn btn-danger btn-sm" onclick="showReclipDialog('${v.id}')">🔄 重新剪辑</button>`
               :''}
               <button class="btn btn-primary btn-sm" onclick="showBindGame('${v.id}','${(v.game_type||'').replace(/'/g,"\\'")}')">🎮 绑定游戏</button>
+              <button class="btn btn-danger btn-sm" onclick="deleteRawVideo('${v.id}','${(v.file_name||'').replace(/'/g,"\\'")}')">🗑️ 删除</button>
             </td>
           </tr>`).join('')}
         </tbody>
@@ -1596,6 +1614,8 @@ async function renderDownloaded(){
             <td style="max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><a href="${v.source_url}" target="_blank" style="color:#00a1d6;text-decoration:none">${v.source_url||'-'}</a></td>
             <td>
               <button class="btn btn-primary btn-sm" onclick="playVideo('${v.file_path}')">▶️ 播放</button>
+              <button class="btn btn-warning btn-sm" onclick="showWatermarkDialog('${v.file_path}',this)">去水印</button>
+              <button class="btn btn-sm" style="background:#eee" onclick="showDownloadLog()">📋 日志</button>
               <button class="btn btn-danger btn-sm" onclick="deleteDownloaded('${v.file_path}')">🗑️ 删除</button>
             </td>
           </tr>`).join('')}
@@ -1612,8 +1632,164 @@ async function deleteDownloaded(filePath){
   if(r.ok) renderDownloaded();
 }
 
+// ── Watermark Dialog (Downloaded Videos) ──
+let _wmBtn = null;
+let _wmPath = '';
+let _wmVideoW = 0;
+let _wmVideoH = 0;
+let _wmSel = null;
+let _logTimer = null;
+
+function showWatermarkDialog(filePath,btn){
+  _stopLogPoll();
+  _wmBtn = btn;
+  _wmPath = filePath;
+  const overlay = document.getElementById('watermarkDlg');
+  if(overlay){overlay.remove()}
+  const dlg = document.createElement('div');
+  dlg.id = 'watermarkDlg';
+  dlg.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;z-index:9999';
+  dlg.innerHTML = `
+    <div style="background:#fff;border-radius:8px;padding:20px;min-width:500px;box-shadow:0 4px 20px rgba(0,0,0,.15)">
+      <h3 style="margin:0 0 12px;font-size:15px">框选水印位置</h3>
+      <div style="position:relative;display:inline-block" id="wmImgWrap">
+        <div style="text-align:center;padding:40px 0;color:#999" id="wmLoading">加载截图中...</div>
+        <canvas id="wmCanvas" style="max-width:720px;max-height:60vh;display:none;cursor:crosshair"></canvas>
+      </div>
+      <div style="margin-top:8px;font-size:12px;color:#666" id="wmInfo"></div>
+      <div style="margin-top:10px;display:flex;gap:12px;align-items:center;font-size:13px;flex-wrap:wrap">
+        <label>开始：<input type="number" id="wmStart" value="0" min="0" style="width:70px;text-align:center"> 秒</label>
+        <label>时长：<input type="number" id="wmDuration" value="0" min="0" style="width:70px;text-align:center"> 秒</label>
+        <span style="color:#999;font-size:11px">（0=处理全部）</span>
+      </div>
+      <div style="margin-top:12px;display:flex;gap:8px;justify-content:space-between">
+        <div>
+          <button class="btn btn-sm" style="background:#f0f0f0" id="wmRefreshBtn">🔄 换一张</button>
+        </div>
+        <div style="display:flex;gap:8px">
+          <button class="btn btn-sm" style="background:#f0f0f0" onclick="this.closest('#watermarkDlg').remove()">取消</button>
+          <button class="btn btn-primary btn-sm" id="wmConfirmBtn" onclick="doRemoveWatermark()" disabled>开始去水印</button>
+        </div>
+      </div>
+    </div>`;
+  document.body.appendChild(dlg);
+  loadWmScreenshot();
+}
+
+async function loadWmScreenshot(){
+  const loading = document.getElementById('wmLoading');
+  const canvas = document.getElementById('wmCanvas');
+  const info = document.getElementById('wmInfo');
+  const btn = document.getElementById('wmConfirmBtn');
+  btn.disabled = true;
+  _wmSel = null;
+  loading.style.display = '';
+  canvas.style.display = 'none';
+  info.textContent = '加载中...';
+  const r = await fetch('/api/downloaded/screenshot?path='+encodeURIComponent(_wmPath)).then(r=>r.json());
+  if(r.error){ info.textContent = '截图失败：'+r.error; loading.style.display = 'none'; return; }
+  _wmVideoW = r.video_width;
+  _wmVideoH = r.video_height;
+  const img = new Image();
+  img.onload = function(){
+    loading.style.display = 'none';
+    canvas.style.display = 'block';
+    const maxW = 720, maxH = Math.min(window.innerHeight * 0.6, 600);
+    let cw = img.naturalWidth, ch = img.naturalHeight;
+    if(cw > maxW){ch = ch * maxW / cw; cw = maxW}
+    if(ch > maxH){cw = cw * maxH / ch; ch = maxH}
+    canvas.width = cw;
+    canvas.height = ch;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0, cw, ch);
+    info.textContent = `视频分辨率: ${_wmVideoW}×${_wmVideoH} | 在截图上拖拽框选水印区域`;
+    let drawing = false, sx=0, sy=0;
+    function getPos(e){ const rect = canvas.getBoundingClientRect(); return {x: e.clientX - rect.left, y: e.clientY - rect.top}; }
+    function redraw(){
+      ctx.clearRect(0, 0, cw, ch);
+      ctx.drawImage(img, 0, 0, cw, ch);
+      if(!_wmSel) return;
+      ctx.strokeStyle = '#ff0'; ctx.lineWidth = 2; ctx.setLineDash([5,3]);
+      ctx.strokeRect(_wmSel.x, _wmSel.y, _wmSel.w, _wmSel.h);
+      ctx.setLineDash([]);
+      ctx.fillStyle = 'rgba(255,255,0,0.15)';
+      ctx.fillRect(_wmSel.x, _wmSel.y, _wmSel.w, _wmSel.h);
+      const scaleX = _wmVideoW / cw, scaleY = _wmVideoH / ch;
+      const ox = Math.round(_wmSel.x * scaleX), oy = Math.round(_wmSel.y * scaleY);
+      const ow = Math.round(_wmSel.w * scaleX), oh = Math.round(_wmSel.h * scaleY);
+      info.textContent = `框选: ${ow}×${oh} @ (${ox}, ${oy}) | 视频: ${_wmVideoW}×${_wmVideoH}`;
+      btn.disabled = false;
+    }
+    canvas.onmousedown = function(e){ const p = getPos(e); drawing = true; sx = p.x; sy = p.y; _wmSel = {x: sx, y: sy, w: 0, h: 0}; };
+    canvas.onmousemove = function(e){ if(!drawing) return; const p = getPos(e); _wmSel = { x: Math.min(sx, p.x), y: Math.min(sy, p.y), w: Math.abs(p.x - sx), h: Math.abs(p.y - sy) }; redraw(); };
+    canvas.onmouseup = function(){ drawing = false; };
+    document.getElementById('wmRefreshBtn').onclick = loadWmScreenshot;
+  };
+  img.src = r.image;
+}
+
+async function doRemoveWatermark(){
+  if(!_wmSel){ alert('请先框选水印区域'); return; }
+  const canvas = document.getElementById('wmCanvas');
+  const cw = canvas.width, ch = canvas.height;
+  const scaleX = _wmVideoW / cw, scaleY = _wmVideoH / ch;
+  const startTime = parseInt(document.getElementById('wmStart')?.value) || 0;
+  const duration = parseInt(document.getElementById('wmDuration')?.value) || 0;
+  const params = {
+    file_path: _wmPath,
+    x: Math.round(_wmSel.x * scaleX), y: Math.round(_wmSel.y * scaleY),
+    w: Math.round(_wmSel.w * scaleX), h: Math.round(_wmSel.h * scaleY),
+    start_time: Math.max(0, startTime), duration: Math.max(0, duration),
+  };
+  const dlg = document.getElementById('watermarkDlg');
+  dlg.innerHTML = `
+    <div style="background:#fff;border-radius:8px;padding:20px;min-width:600px;max-width:800px;box-shadow:0 4px 20px rgba(0,0,0,.15)">
+      <h3 style="margin:0 0 12px;font-size:15px">⏳ 去水印中...</h3>
+      <pre id="wmLogView" style="background:#1e1e1e;color:#d4d4d4;padding:12px;border-radius:4px;font-size:12px;line-height:1.5;max-height:400px;overflow:auto;white-space:pre-wrap;word-break:break-all;margin:0"></pre>
+      <div style="margin-top:12px;display:flex;gap:8px;justify-content:flex-end">
+        <button class="btn btn-sm" style="background:#f0f0f0" onclick="this.closest('#watermarkDlg').remove();if(_wmBtn){_wmBtn.disabled=false;_wmBtn.textContent='去水印'}">关闭</button>
+      </div>
+    </div>`;
+  if(_wmBtn){_wmBtn.disabled=true;_wmBtn.textContent='去水印中...'}
+  _pollLog();
+  const r = await api('POST','/api/downloaded/watermark',params);
+  if(r.ok){
+    document.querySelector('#wmLogView + div')?.remove();
+    document.getElementById('wmLogView')?.insertAdjacentText('beforeend','\n✅ 去水印完成！\n');
+    renderDownloaded();
+  }else{
+    document.getElementById('wmLogView')?.insertAdjacentText('beforeend','\n❌ 去水印失败：'+r.error+'\n');
+    if(_wmBtn){_wmBtn.disabled=false;_wmBtn.textContent='去水印'}
+  }
+  _stopLogPoll();
+}
+
+function _pollLog(){
+  _stopLogPoll();
+  _logTimer = setInterval(async ()=>{
+    const r = await fetch('/api/log/download').then(r=>r.json());
+    const view = document.getElementById('wmLogView');
+    if(view && r.lines){ view.textContent = r.lines.join(''); view.scrollTop = view.scrollHeight; }
+  }, 2000);
+}
+function _stopLogPoll(){ if(_logTimer){clearInterval(_logTimer);_logTimer=null} }
+
+async function showDownloadLog(){
+  const r = await fetch('/api/log/download').then(r=>r.json());
+  const m=document.getElementById('gameModal');
+  m.innerHTML='<div class="modal" style="max-width:800px;width:90%"><h3 style="margin:0 0 12px;font-size:15px">📋 下载日志</h3><pre style="background:#1e1e1e;color:#d4d4d4;padding:12px;border-radius:4px;font-size:12px;line-height:1.5;max-height:60vh;overflow:auto;white-space:pre-wrap;word-break:break-all;margin:0">'+(r.error?'加载失败：'+r.error:(r.lines?r.lines.join(''):'(空)'))+'</pre><div style="margin-top:12px;text-align:right"><button class="btn" style="background:#eee" onclick="closeGameModal()">关闭</button></div></div>';
+  m.classList.add('open');
+}
+
+// ── Delete Raw Video ──
+async function deleteRawVideo(videoId, fileName){
+  if(!confirm(`确认删除「${fileName}」及其所有分段？\n相关文件将从盘中永久删除。`)) return;
+  if(!confirm(`⚠️ 再次确认：此操作不可撤销！`)) return;
+  const r = await api('POST','/api/raw-video/'+videoId+'/delete');
+  if(r.ok){ renderRawVideos(); }else{ alert('删除失败：'+r.error); }
+}
+
 // ── Router ──
-// Override route function to handle download pages
 const _origRoute = route;
 route = async function(){
   const path=location.pathname;
@@ -3006,6 +3182,185 @@ def api_downloaded_delete():
             logger.error(f"删除文件失败: {e}")
 
     return jsonify({"ok": True})
+
+
+@app.route("/api/downloaded/screenshot", methods=["GET"])
+def api_downloaded_screenshot():
+    file_path = request.args.get("path", "")
+    if not file_path or not os.path.isfile(file_path):
+        return jsonify({"error": "文件不存在"}), 404
+    ffmpeg_path = find_ffmpeg()
+    if not ffmpeg_path:
+        return jsonify({"error": "未找到 ffmpeg"}), 500
+    ffprobe_path = shutil.which("ffprobe") or ffmpeg_path
+    try:
+        probe = subprocess.run(
+            [ffprobe_path, "-v", "quiet", "-print_format", "json", "-show_streams", file_path],
+            capture_output=True, text=True, timeout=30,
+        )
+        info = json.loads(probe.stdout)
+        width = height = 0
+        for s in info.get("streams", []):
+            if s.get("codec_type") == "video":
+                width = s.get("width", 0)
+                height = s.get("height", 0)
+        dur_info = json.loads(subprocess.run(
+            [ffprobe_path, "-v", "quiet", "-print_format", "json", "-show_format", file_path],
+            capture_output=True, text=True, timeout=30,
+        ).stdout)
+        duration = float(dur_info.get("format", {}).get("duration", 0))
+        ts = random.uniform(duration * 0.05, duration * 0.95) if duration > 0 else 5
+        fd, shot_path = tempfile.mkstemp(suffix=".jpg")
+        os.close(fd)
+        subprocess.run(
+            [ffmpeg_path, "-ss", str(ts), "-i", file_path, "-vframes", "1", "-q:v", "2", "-y", shot_path],
+            check=True, capture_output=True, timeout=60,
+        )
+        with open(shot_path, "rb") as f:
+            img_data = f.read()
+        os.remove(shot_path)
+        import base64
+        b64 = base64.b64encode(img_data).decode()
+        return jsonify({"ok": True, "image": f"data:image/jpeg;base64,{b64}", "video_width": width, "video_height": height})
+    except Exception as e:
+        logger.error(f"截图失败: {e}")
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route("/api/downloaded/watermark", methods=["POST"])
+def api_downloaded_watermark():
+    """Remove watermark from an already-downloaded video.
+    If start_time+duration are set, produces a trimmed clip added to watch_dir.
+    """
+    data = request.get_json(force=True) or {}
+    file_path = data.get("file_path", "")
+    watermark_position = data.get("watermark_position", "bottom-right")
+    custom_x = data.get("x")
+    custom_y = data.get("y")
+    custom_w = data.get("w")
+    custom_h = data.get("h")
+    start_time = float(data.get("start_time", 0))
+    duration = float(data.get("duration", 0))
+
+    if not file_path or not os.path.isfile(file_path):
+        return jsonify({"ok": False, "error": "文件不存在"})
+    ffmpeg_path = find_ffmpeg()
+    if not ffmpeg_path:
+        return jsonify({"ok": False, "error": "未找到 ffmpeg"})
+
+    is_trim = start_time > 0 or duration > 0
+    fd, clean_file = tempfile.mkstemp(suffix=".mp4")
+    os.close(fd)
+
+    try:
+        success = _remove_bilibili_watermark(
+            file_path, clean_file, ffmpeg_path,
+            watermark_position=watermark_position,
+            delogo_x=custom_x, delogo_y=custom_y,
+            delogo_w=custom_w, delogo_h=custom_h,
+            start_time=start_time, duration=duration,
+        )
+        if success:
+            if is_trim:
+                watch_dir = load_config().watch_dir
+                os.makedirs(watch_dir, exist_ok=True)
+                out_name = f"{Path(file_path).stem}_clip_{int(start_time)}_{int(start_time + duration)}{Path(file_path).suffix}"
+                out_path = str(Path(watch_dir) / out_name)
+                shutil.move(clean_file, out_path)
+                raws = load_raw_videos()
+                st = os.stat(out_path)
+                raws.append({
+                    "id": f"rv_{int(time.time())}_{len(raws)}",
+                    "file_name": Path(out_path).name,
+                    "file_path": out_path,
+                    "file_size": st.st_size,
+                    "status": "pending",
+                    "discovered_at": datetime.now().isoformat(),
+                    "processed_at": None,
+                    "game_type": "",
+                    "game_number": 0,
+                    "game_title": "",
+                })
+                save_raw_videos(raws)
+                logger.info(f"去水印+截取完成，已添加到待剪辑: {out_path}")
+            else:
+                os.remove(file_path)
+                shutil.move(clean_file, file_path)
+                logger.info(f"去水印完成（原地替换）: {file_path}")
+            return jsonify({"ok": True})
+        else:
+            if os.path.isfile(clean_file):
+                os.remove(clean_file)
+            return jsonify({"ok": False, "error": "去水印失败，请查看服务端日志"})
+    except Exception as e:
+        if os.path.isfile(clean_file):
+            os.remove(clean_file)
+        logger.error(f"去水印接口异常: {e}")
+        return jsonify({"ok": False, "error": str(e)})
+
+
+@app.route("/api/log/download")
+def api_log_download():
+    """Return recent download log content."""
+    if not os.path.isfile(_DOWNLOAD_LOG_PATH):
+        return jsonify({"lines": []})
+    try:
+        with open(_DOWNLOAD_LOG_PATH, encoding="utf-8") as f:
+            all_lines = f.readlines()
+        return jsonify({"lines": all_lines[-200:], "total": len(all_lines)})
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route("/api/raw-video/<video_id>/delete", methods=["POST"])
+def api_raw_video_delete(video_id):
+    """Delete a raw video and all its related segments from disk and metadata."""
+    raws = load_raw_videos()
+    raw = None
+    for v in raws:
+        if v["id"] == video_id:
+            raw = v
+            break
+    if not raw:
+        return jsonify({"ok": False, "error": "视频不存在"}), 404
+    raw_path = raw.get("file_path", "")
+    if raw_path and os.path.isfile(raw_path):
+        try:
+            os.remove(raw_path)
+        except Exception as e:
+            logger.warning(f"删除原视频文件失败: {e}")
+    segs = load_segments()
+    remaining_segs = []
+    deleted_count = 0
+    for s in segs:
+        if s.get("raw_video_id") == video_id:
+            seg_path = s.get("file_path", "")
+            if seg_path and os.path.isfile(seg_path):
+                try:
+                    os.remove(seg_path)
+                    deleted_count += 1
+                except Exception as e:
+                    logger.warning(f"删除分段文件失败: {e}")
+        else:
+            remaining_segs.append(s)
+    save_segments(remaining_segs)
+    raw_name = os.path.splitext(raw.get("file_name", ""))[0]
+    if raw_name:
+        output_dir = load_config().output_dir
+        seg_dir = os.path.join(output_dir, raw_name, "segments")
+        if os.path.isdir(seg_dir):
+            try:
+                if not os.listdir(seg_dir):
+                    os.rmdir(seg_dir)
+                    parent_dir = os.path.dirname(seg_dir)
+                    if os.path.isdir(parent_dir) and not os.listdir(parent_dir):
+                        os.rmdir(parent_dir)
+            except Exception as e:
+                logger.warning(f"清理空目录失败: {e}")
+    raws = [v for v in raws if v["id"] != video_id]
+    save_raw_videos(raws)
+    logger.info(f"已删除待剪辑视频 {raw.get('file_name', video_id)} 及 {deleted_count} 个分段")
+    return jsonify({"ok": True, "deleted_segments": deleted_count})
 
 
 # ── API: Side Postings (投稿活动) ────────────────────────────────────
