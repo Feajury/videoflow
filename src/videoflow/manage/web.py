@@ -1905,6 +1905,7 @@ function _renderSidePostings(){
                 ${a.plan && a.plan.length>0?renderPlanSummary(a.plan, a):''}
                 ${renderPostingProgress(a)}
                 <button class="btn btn-primary btn-sm" onclick="showSidePostingPlan('${a.id}')" style="margin-top:${renderPostingProgress(a)?'4':'0'}px">📋 规划</button>
+                <button class="btn btn-sm" style="background:#e8f4fd;color:#005c8a;margin-top:${renderPostingProgress(a)?'4':'0'}px" onclick="showPlaybackDialog('${a.id}')">▶️ 刷播</button>
               </td>
             </tr>`;
           }).join('')}
@@ -2246,6 +2247,146 @@ async function saveSidePostingPlan(){
   a.plan = tiers;
   closeGameModal();
   _renderSidePostings();
+}
+
+// ── Playback Dialog ──
+let _playbackActivityId = '';
+let _playbackPollTimer = null;
+
+async function showPlaybackDialog(activityId){
+  _playbackActivityId = activityId;
+  _stopPlaybackPoll();
+  const a = _sidePostings.find(x=>x.id===activityId);
+  if(!a) return;
+
+  // 获取已发布的视频列表
+  const published = await api('GET','/api/published');
+  const topicIds = new Set((a.plan||[]).filter(t=>t.topic_id).map(t=>t.topic_id));
+  const matched = published.filter(v => v.topic_id && topicIds.has(v.topic_id));
+
+  // 取当前保存的刷播配置
+  const pb = await api('GET','/api/side-postings/playback/'+activityId);
+  const savedTasks = pb.tasks || [];
+
+  const m = document.getElementById('gameModal');
+  let html = `
+    <div class="modal" style="max-width:600px">
+      <h2>▶️ 刷播管理</h2>
+      <div class="msg msg-info" style="font-size:13px">${a.name}</div>`;
+
+  if(matched.length === 0){
+    html += `<div class="msg msg-warning" style="background:#fff3cd;color:#856404;border:1px solid #ffc107;border-radius:6px;padding:10px 14px;font-size:13px">该活动尚未关联到已发布的视频，请先在规划中设置话题</div>`;
+  } else {
+    html += `<table><thead><tr><th>视频</th><th>BV号</th><th>当前播放</th><th>目标次数</th></tr></thead><tbody>`;
+    for(const v of matched){
+      const bvid = v.upload_result?.bvid || '';
+      const saved = savedTasks.find(t=>t.bv===bvid);
+      const target = saved ? saved.target : 0;
+      const viewCount = _publishedStats[bvid]?.view || 0;
+      html += `<tr>
+        <td style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${v.full_name||v.file_name}</td>
+        <td><a href="https://www.bilibili.com/video/${bvid}" target="_blank" style="color:#00a1d6">${bvid}</a></td>
+        <td>${viewCount.toLocaleString()}</td>
+        <td><input class="pb-target" data-bv="${bvid}" type="number" min="0" value="${target}" style="width:70px;padding:4px 6px;border:1px solid #d0d5dd;border-radius:4px;font-size:12px"></td>
+      </tr>`;
+    }
+    html += `</tbody></table>`;
+  }
+
+  html += `
+      <div class="field" style="margin-top:12px">
+        <label>设备</label>
+        <input id="pbDevice" value="7eeab761" style="width:200px;padding:6px 10px;border:1px solid #d0d5dd;border-radius:6px;font-size:13px" placeholder="设备ID 或 IP:端口">
+      </div>
+      <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn btn-primary" onclick="saveAndStartPlayback()" id="pbStartBtn">▶️ 开始刷播</button>
+        <button class="btn btn-danger" onclick="stopPlayback()" id="pbStopBtn" style="display:none">⏹ 停止刷播</button>
+        <button class="btn" style="background:#eee" onclick="closeGameModal()">关闭</button>
+      </div>
+      <div id="pbProgress" style="margin-top:12px;display:none">
+        <h3 style="font-size:13px;font-weight:600;margin-bottom:8px">进度</h3>
+        <div id="pbTaskList"></div>
+      </div>
+    </div>`;
+  m.innerHTML = html;
+  m.classList.add('open');
+
+  // 检查是否正在运行
+  const st = await api('GET','/api/side-postings/playback/'+activityId+'/status');
+  if(st.running){
+    document.getElementById('pbStartBtn').style.display = 'none';
+    document.getElementById('pbStopBtn').style.display = '';
+    document.getElementById('pbProgress').style.display = '';
+    startPlaybackPoll();
+  }
+}
+
+function savePlaybackTasks(){
+  const inputs = document.querySelectorAll('.pb-target');
+  const tasks = [];
+  inputs.forEach(inp => {
+    const bv = inp.dataset.bv;
+    const target = parseInt(inp.value) || 0;
+    if(bv && target > 0){
+      tasks.push({bv, target, completed: 0, status: 'pending'});
+    }
+  });
+  return api('POST','/api/side-postings/playback/'+_playbackActivityId, {tasks});
+}
+
+async function saveAndStartPlayback(){
+  const r = await savePlaybackTasks();
+  if(!r.ok){ alert('保存失败'); return; }
+  const device = document.getElementById('pbDevice').value.trim() || '7eeab761';
+  const startR = await api('POST','/api/side-postings/playback/'+_playbackActivityId+'/start', {device});
+  if(startR.ok){
+    document.getElementById('pbStartBtn').style.display = 'none';
+    document.getElementById('pbStopBtn').style.display = '';
+    document.getElementById('pbProgress').style.display = '';
+    startPlaybackPoll();
+  }else{
+    alert('启动失败：'+startR.error);
+  }
+}
+
+async function stopPlayback(){
+  await api('POST','/api/side-postings/playback/'+_playbackActivityId+'/stop');
+  _stopPlaybackPoll();
+  document.getElementById('pbStartBtn').style.display = '';
+  document.getElementById('pbStopBtn').style.display = 'none';
+  document.getElementById('pbTaskList').innerHTML = '<div class="text-muted">已停止</div>';
+}
+
+function startPlaybackPoll(){
+  _stopPlaybackPoll();
+  _playbackPollTimer = setInterval(async()=>{
+    const st = await api('GET','/api/side-postings/playback/'+_playbackActivityId+'/status');
+    const list = document.getElementById('pbTaskList');
+    if(!list) return;
+    if(!st.running){
+      _stopPlaybackPoll();
+      document.getElementById('pbStartBtn').style.display = '';
+      document.getElementById('pbStopBtn').style.display = 'none';
+    }
+    let html = '';
+    for(const t of st.tasks){
+      const pct = t.target > 0 ? Math.min(t.completed/t.target*100,100) : 0;
+      const statusLabel = {pending:'待刷',running:'进行中',done:'✅ 完成',stopped:'已停止'}[t.status] || t.status;
+      html += `<div style="display:flex;align-items:center;gap:8px;padding:4px 0;font-size:12px;border-bottom:1px solid #f0f0f0">
+        <span style="flex:1">${t.bv}</span>
+        <span style="color:#666">${t.completed}/${t.target}</span>
+        <div style="width:80px;height:6px;background:#e0e0e0;border-radius:3px;overflow:hidden">
+          <div style="height:100%;background:linear-gradient(90deg,#00a1d6,#fb7299);width:${pct}%;border-radius:3px;transition:width .5s"></div>
+        </div>
+        <span style="width:50px;text-align:right">${statusLabel}</span>
+      </div>`;
+    }
+    list.innerHTML = html || '<div class="text-muted">暂无任务</div>';
+  }, 2000);
+}
+
+function _stopPlaybackPoll(){
+  if(_playbackPollTimer){ clearInterval(_playbackPollTimer); _playbackPollTimer = null; }
 }
 
 // ── Side: Live (直播活动) ──
@@ -3467,6 +3608,140 @@ def api_published_stats():
             stats[bvid] = None
 
     return jsonify({"stats": stats})
+
+
+# ── Playback tasks ──────────────────────────────────────────────────
+
+_PLAYBACK_TASKS_PATH = os.path.join(DATA_DIR, "playback_tasks.json")
+_playback_processes: dict[str, subprocess.Popen] = {}
+
+
+def _load_playback_tasks() -> dict:
+    if not os.path.isfile(_PLAYBACK_TASKS_PATH):
+        return {}
+    try:
+        with open(_PLAYBACK_TASKS_PATH, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def _save_playback_tasks(tasks: dict):
+    os.makedirs(os.path.dirname(_PLAYBACK_TASKS_PATH), exist_ok=True)
+    with open(_PLAYBACK_TASKS_PATH, "w", encoding="utf-8") as f:
+        json.dump(tasks, f, indent=2, ensure_ascii=False)
+
+
+@app.route("/api/side-postings/playback/<activity_id>", methods=["GET", "POST"])
+def api_playback_tasks(activity_id):
+    tasks = _load_playback_tasks()
+    if request.method == "GET":
+        return jsonify(tasks.get(activity_id, {"tasks": [], "running": False, "last_started": None}))
+    data = request.get_json(force=True) or {}
+    entry = tasks.setdefault(activity_id, {"tasks": [], "running": False, "last_started": None})
+    if "tasks" in data:
+        entry["tasks"] = data["tasks"]
+    if "running" in data:
+        entry["running"] = data["running"]
+    _save_playback_tasks(tasks)
+    return jsonify({"ok": True})
+
+
+@app.route("/api/side-postings/playback/<activity_id>/start", methods=["POST"])
+def api_playback_start(activity_id):
+    tasks = _load_playback_tasks()
+    entry = tasks.get(activity_id)
+    if not entry or not entry.get("tasks"):
+        return jsonify({"ok": False, "error": "请先配置刷播任务"}), 400
+    if entry.get("running"):
+        return jsonify({"ok": False, "error": "刷播任务已在运行"}), 400
+
+    data = request.get_json(force=True) or {}
+    device = data.get("device", "7eeab761")
+
+    pending = [t for t in entry["tasks"] if t.get("status") != "done" or (t.get("completed", 0) < t.get("target", 0))]
+    if not pending:
+        return jsonify({"ok": False, "error": "没有待刷播的视频"}), 400
+
+    urls_parts = []
+    for t in pending:
+        remaining = t.get("target", 0) - t.get("completed", 0)
+        if remaining > 0:
+            urls_parts.append(f"{t['bv']}:{remaining}")
+
+    urls_str = ",".join(urls_parts)
+    v4_path = "/Users/springmac/code/runoobThings/adb/scripts/bilibili_play_v4"
+    if not os.path.isfile(v4_path):
+        return jsonify({"ok": False, "error": f"刷播程序不存在: {v4_path}"}), 500
+
+    cmd = [
+        v4_path,
+        "--urls", urls_str,
+        "--mode", "round-robin",
+        "--no-switch",
+        "--device", device,
+    ]
+
+    for t in entry["tasks"]:
+        if t["bv"] in [p["bv"] for p in pending]:
+            t["status"] = "running"
+
+    entry["running"] = True
+    entry["last_started"] = datetime.now().isoformat()
+    _save_playback_tasks(tasks)
+
+    try:
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        _playback_processes[activity_id] = proc
+        logger.info(f"刷播启动 activity={activity_id} pid={proc.pid} cmd={' '.join(cmd)}")
+    except Exception as e:
+        entry["running"] = False
+        for t in entry["tasks"]:
+            if t.get("status") == "running":
+                t["status"] = "pending"
+        _save_playback_tasks(tasks)
+        return jsonify({"ok": False, "error": f"启动失败: {e}"}), 500
+
+    return jsonify({"ok": True, "bv_count": len(pending), "urls": urls_str})
+
+
+@app.route("/api/side-postings/playback/<activity_id>/stop", methods=["POST"])
+def api_playback_stop(activity_id):
+    proc = _playback_processes.pop(activity_id, None)
+    if proc and proc.poll() is None:
+        proc.terminate()
+        try:
+            proc.wait(timeout=5)
+        except Exception:
+            proc.kill()
+    tasks = _load_playback_tasks()
+    entry = tasks.get(activity_id)
+    if entry:
+        entry["running"] = False
+        for t in entry.get("tasks", []):
+            if t.get("status") == "running":
+                t["status"] = "stopped"
+        _save_playback_tasks(tasks)
+    return jsonify({"ok": True})
+
+
+@app.route("/api/side-postings/playback/<activity_id>/status")
+def api_playback_status(activity_id):
+    proc = _playback_processes.get(activity_id)
+    running = proc is not None and proc.poll() is None
+    tasks = _load_playback_tasks()
+    entry = tasks.get(activity_id, {"tasks": []})
+    if entry.get("running") != running:
+        entry["running"] = running
+        _save_playback_tasks(tasks)
+    task_list = []
+    for t in entry.get("tasks", []):
+        bv = t.get("bv", "")
+        target = t.get("target", 0)
+        completed = t.get("completed", 0)
+        status = t.get("status", "pending")
+        task_list.append({"bv": bv, "target": target, "completed": completed, "status": status})
+    return jsonify({"running": running, "tasks": task_list, "last_started": entry.get("last_started")})
 
 
 # ── API: Side Live (直播活动) ────────────────────────────────────────
