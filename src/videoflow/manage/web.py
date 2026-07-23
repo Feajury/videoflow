@@ -1814,6 +1814,7 @@ const _STATS_CACHE_KEY = 'videoflow_published_stats';
 let _publishedBvids = [];  // 话题匹配到的 bvid 列表，供同步用
 let _sidePostingsSort = 'deadline'; // 'value' or 'deadline'
 let _sidePostingsShowAll = false;
+const _todayStr = (()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;})();
 let _statsSyncing = false;  // 同步状态锁
 
 async function renderSidePostings(){
@@ -1829,7 +1830,7 @@ async function renderSidePostings(){
   for(const activity of _sidePostings){
     if(!activity.plan || activity.plan.length === 0) continue;
     // 已过期的活动不再查询播放量（今天到期的仍更新）
-    if(new Date(activity.deadline) < new Date()) continue;
+    if(activity.deadline < _todayStr) continue;
     const topicIds = new Set(activity.plan.filter(t=>t.topic_id).map(t=>t.topic_id));
     const matched = _publishedVideos.filter(v => v.topic_id && topicIds.has(v.topic_id));
     matched.forEach(v => {
@@ -1907,12 +1908,12 @@ function _renderSidePostings(){
         <thead><tr><th>活动名称</th><th>💰 性价比</th><th>⏰ 到期时间</th><th>状态</th><th>规划</th></tr></thead>
         <tbody>
           ${data.map(a=>{
-            const ddl = new Date(a.deadline);
-            const now = new Date();
-            const diff = Math.ceil((ddl - now) / (1000*60*60*24));
+            const diff = a.deadline > _todayStr
+              ? Math.ceil((new Date(a.deadline+'T23:59:59') - new Date()) / (1000*60*60*24))
+              : a.deadline === _todayStr ? 0 : -1;
             let ddlStyle = '';
-            if(diff < 3) ddlStyle = 'color:#dc3545;font-weight:600';
-            else if(diff < 7) ddlStyle = 'color:#e67e22;font-weight:600';
+            if(diff >= 0 && diff < 3) ddlStyle = 'color:#dc3545;font-weight:600';
+            else if(diff >= 0 && diff < 7) ddlStyle = 'color:#e67e22;font-weight:600';
             const statusOpts = ['不参加','待参加','已投稿','已完成'].map(s=>
               `<option value="${s}" ${s===a.status?'selected':''}>${s}</option>`
             ).join('');
