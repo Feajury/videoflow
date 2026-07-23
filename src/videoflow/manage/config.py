@@ -27,7 +27,7 @@ def _default_data_root() -> str:
     if _is_windows():
         return r"\\192.168.31.241\test"
     # macOS: use external drive if mounted
-    external = Path("/Volumes/test")
+    external = Path("/Volumes/mycloud")
     if external.is_dir():
         return str(external)
     return str(_project_root() / "data")
@@ -43,7 +43,7 @@ def _default_local_work() -> str:
 def _default_watch_dir() -> str:
     if _is_windows():
         return r"\\192.168.31.241\test\待剪辑"
-    external = Path("/Volumes/test")
+    external = Path("/Volumes/mycloud")
     if external.is_dir():
         return str(external / "待剪辑")
     return str(_project_root() / "data" / "待剪辑")
@@ -52,14 +52,14 @@ def _default_watch_dir() -> str:
 def _default_output_dir() -> str:
     if _is_windows():
         return r"\\192.168.31.241\test\已剪辑"
-    external = Path("/Volumes/test")
+    external = Path("/Volumes/mycloud")
     if external.is_dir():
         return str(external / "已剪辑")
     return str(_project_root() / "data" / "已剪辑")
 
 
-DEFAULT_SHARE = _default_data_root()
-DATA_DIR = os.path.join(DEFAULT_SHARE, ".videoflow")
+_DEFAULT_SHARE = _default_data_root()
+DATA_DIR = os.path.expanduser("~/.videoflow")  # data root no longer depends on external drive
 
 CONFIG_PATH = os.path.join(DATA_DIR, "config.json")
 GAME_TYPES_PATH = os.path.join(DATA_DIR, "game_types.json")

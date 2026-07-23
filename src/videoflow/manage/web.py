@@ -108,7 +108,7 @@ def _make_credential() -> BiliCredential:
 _upload_logger = logging.getLogger("videoflow.upload")
 _upload_logger.setLevel(logging.DEBUG)
 _upload_log_handler = logging.handlers.RotatingFileHandler(
-    "/Volumes/test/.videoflow/logs/upload.log",
+    os.path.join(DATA_DIR, "logs", "upload.log"),
     maxBytes=10 * 1024 * 1024,  # 10 MB
     backupCount=5,
     encoding="utf-8",
@@ -3039,8 +3039,10 @@ def api_video_play():
     """Stream a video file with Range support for browser playback."""
     video_path = request.args.get("path", "")
 
-    # Security: only serve files under /Volumes/test/
-    if not video_path.startswith("/Volumes/test/"):
+    # Security: only serve files under the configured watch/output directories
+    cfg = load_config()
+    allowed_prefixes = [os.path.dirname(cfg.watch_dir), os.path.dirname(cfg.output_dir)]
+    if not any(video_path.startswith(p) for p in allowed_prefixes):
         return jsonify({"error": "Forbidden"}), 403
 
     if not os.path.isfile(video_path):
