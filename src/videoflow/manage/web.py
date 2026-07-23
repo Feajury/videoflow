@@ -1846,6 +1846,19 @@ async function renderSidePostings(){
   _sidePostings = postings.activities;
   _publishedVideos = published;
 
+  // 自动将"待参加"状态改为"已投稿"
+  for(const activity of _sidePostings){
+    if(activity.status !== '待参加') continue;
+    if(!activity.plan || activity.plan.length === 0) continue;
+    const topicIds = new Set(activity.plan.filter(t=>t.topic_id).map(t=>t.topic_id));
+    if(topicIds.size === 0) continue;
+    const matched = _publishedVideos.some(v => v.topic_id && topicIds.has(v.topic_id));
+    if(matched){
+      activity.status = '已投稿';
+      await api('POST','/api/side-postings/status',{id:activity.id,status:'已投稿'});
+    }
+  }
+
   // 提取所有匹配到的 bvid（去重），缓存供后续同步按钮使用
   const bvids = new Set();
   for(const activity of _sidePostings){
