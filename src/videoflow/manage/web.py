@@ -1833,6 +1833,21 @@ let _publishedVideos = [];
 let _publishedStats = {};
 const _STATS_CACHE_KEY = 'videoflow_published_stats';
 let _publishedBvids = [];  // 话题匹配到的 bvid 列表，供同步用
+function _isVideoInActivity(v, activity){
+  // 检查话题是否匹配
+  if(!v.topic_id) return false;
+  const topicIds = new Set((activity.plan||[]).filter(t=>t.topic_id).map(t=>t.topic_id));
+  if(!topicIds.has(v.topic_id)) return false;
+  // 检查投稿日期是否在活动区间内（用 uploaded_at）
+  const pubDate = v.upload_result?.uploaded_at ? v.upload_result.uploaded_at.slice(0,10) : '';
+  if(!pubDate) return false;
+  const start = activity.start_time ? activity.start_time.slice(0,10) : '';
+  const end = activity.deadline || '';
+  if(start && pubDate < start) return false;
+  if(end && pubDate > end) return false;
+  return true;
+}
+
 let _sidePostingsSort = 'deadline'; // 'value' or 'deadline'
 let _sidePostingsShowAll = false;
 const _todayStr = (()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;})();
@@ -1852,7 +1867,7 @@ async function renderSidePostings(){
     if(!activity.plan || activity.plan.length === 0) continue;
     const topicIds = new Set(activity.plan.filter(t=>t.topic_id).map(t=>t.topic_id));
     if(topicIds.size === 0) continue;
-    const matched = _publishedVideos.some(v => v.topic_id && topicIds.has(v.topic_id));
+    const matched = _publishedVideos.some(v => _isVideoInActivity(v, activity));
     if(matched){
       activity.status = '已投稿';
       await api('POST','/api/side-postings/status',{id:activity.id,status:'已投稿'});
@@ -1865,8 +1880,7 @@ async function renderSidePostings(){
     if(!activity.plan || activity.plan.length === 0) continue;
     // 已过期的活动不再查询播放量（今天到期的仍更新）
     if(activity.deadline < _todayStr) continue;
-    const topicIds = new Set(activity.plan.filter(t=>t.topic_id).map(t=>t.topic_id));
-    const matched = _publishedVideos.filter(v => v.topic_id && topicIds.has(v.topic_id));
+    const matched = _publishedVideos.filter(v => _isVideoInActivity(v, activity));
     matched.forEach(v => {
       if(v.upload_result?.bvid) bvids.add(v.upload_result.bvid);
     });
@@ -1882,6 +1896,30 @@ async function renderSidePostings(){
   _renderSidePostings();
 }
 
+async function syncSideData(){
+  const btn = document.getElementById('syncSideDataBtn');
+  if(!btn) return;
+  btn.disabled = true;
+  btn.innerHTML = '<span class="loading"></span> 同步中...';
+  try {
+    const r = await api('POST','/api/side-postings/sync');
+    if(r.ok){
+      let msg = '✅ 同步成功！';
+      if(r.summary) msg += '\n' + r.summary;
+      alert(msg);
+      location.reload();
+    } else {
+      alert('❌ 同步失败：' + (r.error || '未知错误'));
+      btn.disabled = false;
+      btn.innerHTML = '🔄 同步最新活动';
+    }
+  } catch(e) {
+    alert('❌ 请求失败：' + e.message);
+    btn.disabled = false;
+    btn.innerHTML = '🔄 同步最新活动';
+  }
+}
+
 async function syncPublishedStats(force){
   if(_statsSyncing) return;
   let bvids;
@@ -1890,8 +1928,7 @@ async function syncPublishedStats(force){
     bvids = new Set();
     for(const activity of _sidePostings){
       if(!activity.plan || activity.plan.length === 0) continue;
-      const topicIds = new Set(activity.plan.filter(t=>t.topic_id).map(t=>t.topic_id));
-      const matched = _publishedVideos.filter(v => v.topic_id && topicIds.has(v.topic_id));
+      const matched = _publishedVideos.filter(v => _isVideoInActivity(v, activity));
       matched.forEach(v => {
         if(v.upload_result?.bvid) bvids.add(v.upload_result.bvid);
       });
@@ -1933,6 +1970,7 @@ function _renderSidePostings(){
       <button class="btn ${btnVal}" onclick="_sidePostingsSort='value';_renderSidePostings()">💰 按性价比</button>
       <button class="btn ${_statsSyncing?'':'btn-primary'}" onclick="syncPublishedStats()" style="margin-left:12px" ${_statsSyncing?'disabled':''}>${_statsSyncing?'🔄 同步中...':'🔄 同步播放量'}</button>
       <button class="btn" onclick="syncPublishedStats(true)" style="margin-left:6px">📊 强制同步</button>
+      <button class="btn btn-primary" id="syncSideDataBtn" onclick="syncSideData()" style="margin-left:6px">🔄 同步最新活动</button>
       <label style="display:flex;align-items:center;gap:4px;margin-left:12px;font-size:13px;cursor:pointer">
         <input type="checkbox" onchange="_sidePostingsShowAll=this.checked;_renderSidePostings()" ${showAll?'checked':''}> 显示全部
       </label>
@@ -1983,8 +2021,7 @@ function renderPlanSummary(plan, activity){
   let header = topic ? `<div style="font-size:11px;color:#005c8a;margin-bottom:4px">📌 话题: ${topic}</div>` : '';
   
   // 匹配已发布视频（跨活动共享 topic_id 判断）
-  const topicIds = new Set(plan.filter(t=>t.topic_id).map(t=>t.topic_id));
-  const matchedVideos = _publishedVideos.filter(v => v.topic_id && topicIds.has(v.topic_id));
+  const matchedVideos = _publishedVideos.filter(v => _isVideoInActivity(v, activity));
   const postedCount = matchedVideos.length;
   const totalViews = matchedVideos.reduce((sum, v) => {
     const bvid = v.upload_result?.bvid;
@@ -2024,9 +2061,7 @@ function renderPostingProgress(activity){
   if(topicIds.size === 0) return '';
   
   // 匹配已发布视频
-  const matchedVideos = _publishedVideos.filter(v => 
-    v.topic_id && topicIds.has(v.topic_id)
-  );
+  const matchedVideos = _publishedVideos.filter(v => _isVideoInActivity(v, activity));
   
   // 计算总进度
   let maxPosts = 0;
@@ -2305,7 +2340,125 @@ async function saveSidePostingPlan(){
   _renderSidePostings();
 }
 
-// ── Playback Dialog ──
+// ── Side Live: Planning Modal ──
+let _livePlanActivityName = '';
+
+function renderLivePlanSummary(plan, activity){
+  if(!plan || plan.length===0) return '';
+  const lines = plan.map(t => {
+    let desc = `${t.name||'档位'} / ${t.posts||0}稿`;
+    if(t.hours) desc += ` / ${t.hours}小时`;
+    if(t.reward) desc += ` / ¥${(t.reward||0).toLocaleString()}`;
+    return `<div style="padding:3px 6px;border-radius:4px;background:#f8f9fa;color:#666;margin:1px 0">${desc}</div>`;
+  }).join('');
+  return `<div style="font-size:11px;margin-bottom:6px;line-height:1.8">${lines}</div>`;
+}
+
+function renderLiveProgress(activity){
+  if(!activity.plan || activity.plan.length === 0) return '';
+  return `<div style="margin-top:4px;font-size:11px;color:#888">已规划 ${activity.plan.length} 个档位</div>`;
+}
+
+function showSideLivePlan(activityName){
+  const a = _sideLiveActivities.find(x=>x.name===activityName);
+  if(!a) return;
+  _livePlanActivityName = activityName;
+  const plan = a.plan || [];
+  const m = document.getElementById('gameModal');
+  m.innerHTML = `
+    <div class="modal" style="max-width:600px">
+      <h2>📋 直播规划</h2>
+      <div class="msg msg-info" style="font-size:13px">${a.name}</div>
+      <div id="livePlanTierRows">
+      </div>
+      <div style="margin-bottom:12px">
+        <button class="btn btn-sm" style="background:#e8f4fd;color:#005c8a" onclick="addLiveTierRow()">+ 添加档位</button>
+      </div>
+      <div class="msg msg-info" style="font-size:13px;text-align:center" id="liveTotalSummary">暂无档位</div>
+      <div class="flex" style="margin-top:16px">
+        <button class="btn btn-primary" onclick="saveSideLivePlan()">💾 保存规划</button>
+        <button class="btn" style="background:#eee" onclick="closeGameModal()">关闭</button>
+      </div>
+    </div>
+  `;
+  m.classList.add('open');
+  // Populate tier rows: use saved plan if exists, else populate from original tiers
+  if(plan.length>0){
+    plan.forEach(t => addLiveTierRow(t));
+  } else if(a.tiers && a.tiers.length>0){
+    a.tiers.forEach(t => addLiveTierRow({name: t.name, posts: 0, hours: t.hours_required||0, reward: t.reward}));
+  } else {
+    addLiveTierRow();
+  }
+  updateLiveTotalSummary();
+}
+
+function addLiveTierRow(data){
+  const container = document.getElementById('livePlanTierRows');
+  const row = document.createElement('div');
+  row.className = 'tier-row';
+  row.style.cssText = 'display:flex;gap:6px;align-items:center;margin-bottom:8px;padding:8px;background:#f8f9fa;border-radius:6px;flex-wrap:wrap';
+  row.innerHTML = `
+    <input class="tier-name" style="width:80px;padding:6px 8px;border:1px solid #d0d5dd;border-radius:4px;font-size:12px" placeholder="档位名称" value="${data&&data.name?data.name:''}">
+    <span class="tier-posts-wrap" style="display:flex;gap:6px;align-items:center">
+      <input class="tier-posts" type="number" min="0" style="width:52px;padding:6px 8px;border:1px solid #d0d5dd;border-radius:4px;font-size:12px" placeholder="稿数" oninput="updateLiveTotalSummary()" value="${data?data.posts||'':''}">
+      <span style="font-size:11px;color:#888;white-space:nowrap">稿</span>
+      <input class="tier-hours" type="number" min="0" style="width:52px;padding:6px 8px;border:1px solid #d0d5dd;border-radius:4px;font-size:12px" placeholder="小时" oninput="updateLiveTotalSummary()" value="${data?data.hours||'':''}">
+      <span style="font-size:11px;color:#888;white-space:nowrap">小时</span>
+    </span>
+    <input class="tier-reward" type="number" min="0" style="width:70px;padding:6px 8px;border:1px solid #d0d5dd;border-radius:4px;font-size:12px" placeholder="瓜分金额" oninput="updateLiveTotalSummary()" value="${data&&data.reward?data.reward:''}">
+    <span style="font-size:11px;color:#888">¥</span>
+    <button class="btn btn-sm btn-danger" onclick="removeLiveTierRow(this)" style="padding:4px 8px">✕</button>
+  `;
+  container.appendChild(row);
+}
+
+function removeLiveTierRow(btn){
+  const rows = document.querySelectorAll('#livePlanTierRows .tier-row');
+  if(rows.length <= 1) return;
+  btn.closest('.tier-row').remove();
+  updateLiveTotalSummary();
+}
+
+function updateLiveTotalSummary(){
+  const rows = document.querySelectorAll('#livePlanTierRows .tier-row');
+  let totalPosts = 0, totalHours = 0, totalReward = 0;
+  rows.forEach(r => {
+    const posts = parseInt(r.querySelector('.tier-posts').value) || 0;
+    const hours = parseInt(r.querySelector('.tier-hours').value) || 0;
+    const reward = parseInt(r.querySelector('.tier-reward').value) || 0;
+    totalPosts += posts;
+    totalHours = Math.max(totalHours, hours);
+    totalReward += reward;
+  });
+  document.getElementById('liveTotalSummary').innerHTML = 
+    `📄 ${totalPosts}稿 / ${totalHours}小时 / ¥${totalReward.toLocaleString()}` || '暂无档位';
+}
+
+async function saveSideLivePlan(){
+  const a = _sideLiveActivities.find(x=>x.name===_livePlanActivityName);
+  if(!a) return;
+  const rows = document.querySelectorAll('#livePlanTierRows .tier-row');
+  const tiers = [];
+  rows.forEach(r => {
+    const name = r.querySelector('.tier-name').value.trim();
+    const posts = parseInt(r.querySelector('.tier-posts').value) || 0;
+    const hours = parseInt(r.querySelector('.tier-hours').value) || 0;
+    const reward = parseInt(r.querySelector('.tier-reward').value) || 0;
+    if(name || posts || hours || reward){
+      tiers.push({name, posts, hours, reward});
+    }
+  });
+  if(tiers.length === 0){
+    alert('请至少填写一个档位');
+    return;
+  }
+  await api('POST','/api/side-live/plan',{activity_name: _livePlanActivityName, tiers});
+  // Update local data
+  a.plan = tiers;
+  closeGameModal();
+  renderSideLive();
+}
 let _playbackActivityId = '';
 
 async function showPlaybackDialog(activityId){
@@ -2315,8 +2468,7 @@ async function showPlaybackDialog(activityId){
 
   // 获取已发布的视频列表
   const published = await api('GET','/api/published');
-  const topicIds = new Set((a.plan||[]).filter(t=>t.topic_id).map(t=>t.topic_id));
-  const matched = published.filter(v => v.topic_id && topicIds.has(v.topic_id));
+  const matched = published.filter(v => _isVideoInActivity(v, a));
 
   // 取当前保存的刷播配置
   const pb = await api('GET','/api/side-postings/playback/'+activityId);
@@ -2421,52 +2573,79 @@ function _stopPlaybackPoll(){
 }
 
 // ── Side: Live (直播活动) ──
+let _sideLiveActivities = [];
+
 async function renderSideLive(){
   const d=await api('GET','/api/side-live');
-  const acts = d.activities;
-  // Group by game
-  const groups = {};
-  for(const a of acts){
-    if(!groups[a.game]) groups[a.game] = [];
-    groups[a.game].push(a);
-  }
-  const gameNames = Object.keys(groups).sort();
+  let acts = d.activities;
+  _sideLiveActivities = acts;
+  // Sort by deadline (period_end) ascending
+  acts.sort((a,b)=>new Date(a.period_end)-new Date(b.period_end));
   render(`
-    <div class="page-title">🎙️ 直播活动</div>
-    ${gameNames.map(g=>{
-      const items = groups[g];
-      // Sort within group by highest tier value descending
-      items.sort((a,b)=>{
-        const va = Math.max(...a.tiers.map(t=>t.value));
-        const vb = Math.max(...b.tiers.map(t=>t.value));
-        return vb - va;
-      });
-      return `<div class="card">
-        <h2>🎮 ${g}</h2>
-        <div class="table-wrap"><table>
-          <thead><tr><th>活动名称</th><th>档位</th><th>要求</th><th>💰 瓜分金额</th><th>💰 性价比</th><th>活动周期</th></tr></thead>
-          <tbody>
-            ${items.map(a=>{
-              const tierRows = a.tiers.map((t,ti)=>{
-                const rowspan = ti===0 ? a.tiers.length : 0;
-                const nameCell = ti===0 ? `<td rowspan="${a.tiers.length}"><a href="${a.url}" target="_blank" style="color:#00a1d6;text-decoration:none">${a.name}</a><br><span class="text-muted" style="font-size:11px">${a.period_start} ~ ${a.period_end}</span></td>` : '';
-                return `<tr>
-                  ${nameCell}
-                  <td>${t.name}</td>
-                  <td>${t.days_required}天 / ${t.hours_required}小时</td>
-                  <td style="font-weight:600">¥${t.reward.toLocaleString()}</td>
-                  <td style="font-weight:600">¥${t.value.toLocaleString()}</td>
-                  <td>${a.period_start} ~ ${a.period_end}</td>
-                </tr>`;
-              }).join('');
-              return tierRows;
-            }).join('')}
-          </tbody>
-        </table></div>
-      </div>`;
-    }).join('')}
+    <div class="page-title">🎙️ 直播活动
+      <button class="btn btn-primary" id="syncLiveDataBtn" onclick="syncLiveData()" style="vertical-align:middle;margin-left:12px">🔄 同步最新活动</button>
+    </div>
+    <div class="card">
+      <div class="table-wrap"><table>
+        <thead><tr><th>活动名称</th><th>档位</th><th>要求</th><th>💰 瓜分金额</th><th>💰 性价比</th><th>到期时间</th><th>规划</th></tr></thead>
+        <tbody>
+          ${acts.map(a=>{
+            const diff = a.period_end > _todayStr
+              ? Math.ceil((new Date(a.period_end+'T23:59:59') - new Date()) / (1000*60*60*24))
+              : a.period_end === _todayStr ? 0 : -1;
+            let ddlStyle = '';
+            if(diff >= 0 && diff < 3) ddlStyle = 'color:#dc3545;font-weight:600';
+            else if(diff >= 0 && diff < 7) ddlStyle = 'color:#e67e22;font-weight:600';
+            const tierRows = a.tiers.map((t,ti)=>{
+              const rowspan = ti===0 ? a.tiers.length : 0;
+              const nameCell = ti===0 ? `<td rowspan="${a.tiers.length}"><a href="${a.url}" target="_blank" style="color:#00a1d6;text-decoration:none">${a.name}</a></td>` : '';
+              const ddlCell = ti===0 ? `<td rowspan="${a.tiers.length}" style="${ddlStyle}">${a.period_end}${diff>=0?` (${diff}天后)`:' (已过期)'}</td>` : '';
+              const planCell = ti===0 ? `<td rowspan="${a.tiers.length}" style="vertical-align:top">
+                ${a.plan && a.plan.length>0?renderLivePlanSummary(a.plan, a):''}
+                ${renderLiveProgress(a)}
+                <button class="btn btn-primary btn-sm" onclick="showSideLivePlan('${a.name.replace(/'/g,"\\'")}')" style="margin-top:${renderLiveProgress(a)?'4':'0'}px">📋 规划</button>
+              </td>` : '';
+              return `<tr>
+                ${nameCell}
+                <td>${t.name}</td>
+                <td>${t.days_required}天 / ${t.hours_required}小时</td>
+                <td style="font-weight:600">¥${t.reward.toLocaleString()}</td>
+                <td style="font-weight:600">¥${t.value.toLocaleString()}</td>
+                ${ddlCell}
+                ${planCell}
+              </tr>`;
+            }).join('');
+            return tierRows;
+          }).join('')}
+        </tbody>
+      </table></div>
+    </div>
     ${acts.length===0?'<div class="card"><div class="text-muted">暂无直播活动</div></div>':''}
   `);
+}
+
+async function syncLiveData(){
+  const btn = document.getElementById('syncLiveDataBtn');
+  if(!btn) return;
+  btn.disabled = true;
+  btn.innerHTML = '<span class="loading"></span> 同步中...';
+  try {
+    const r = await api('POST','/api/side-live/sync');
+    if(r.ok){
+      let msg = '✅ 同步成功！';
+      if(r.summary) msg += '\n' + r.summary;
+      alert(msg);
+      location.reload();
+    } else {
+      alert('❌ 同步失败：' + (r.error || '未知错误'));
+      btn.disabled = false;
+      btn.innerHTML = '🔄 同步最新活动';
+    }
+  } catch(e) {
+    alert('❌ 请求失败：' + e.message);
+    btn.disabled = false;
+    btn.innerHTML = '🔄 同步最新活动';
+  }
 }
 
 // ── Init ──
@@ -3603,6 +3782,113 @@ def api_side_postings_plan():
     return jsonify({"ok": True})
 
 
+# ── API: Sync side data from knowledge base ──────────────────────────
+
+
+@app.route("/api/side-postings/sync", methods=["POST"])
+def api_side_postings_sync():
+    """
+    Execute scripts/sync_side_data.py to sync activity data from knowledge base.
+    Returns summary of changes.
+    """
+    script_path = "/Users/springmac/code/videoflow/scripts/sync_side_data.py"
+    python_path = "/Users/springmac/code/videoflow/.venv/bin/python3"
+
+    if not os.path.isfile(script_path):
+        return jsonify({"ok": False, "error": f"同步脚本不存在: {script_path}"}), 500
+    if not os.path.isfile(python_path):
+        return jsonify({"ok": False, "error": f"Python 解释器不存在: {python_path}"}), 500
+
+    try:
+        result = subprocess.run(
+            [python_path, script_path],
+            capture_output=True,
+            text=True,
+            timeout=120,
+            cwd=os.path.dirname(script_path),
+        )
+        if result.returncode != 0:
+            error_msg = result.stderr.strip() or result.stdout.strip() or f"脚本退出码: {result.returncode}"
+            return jsonify({"ok": False, "error": error_msg}), 500
+
+        # Extract summary from stdout
+        output = result.stdout.strip()
+        # 找到变更摘要部分
+        summary_lines = []
+        capture = False
+        for line in output.split("\n"):
+            stripped = line.strip()
+            if stripped == "变更摘要":
+                capture = True
+                continue
+            if capture and stripped.startswith("="):
+                continue
+            if capture and stripped:
+                summary_lines.append(line)
+
+        summary = "\n".join(summary_lines) if summary_lines else output
+
+        return jsonify({"ok": True, "summary": summary, "output": output})
+
+    except subprocess.TimeoutExpired:
+        return jsonify({"ok": False, "error": "脚本执行超时（120秒）"}), 500
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 500
+
+
+# ── API: Sync Live Data ────────────────────────────────────────────
+
+
+@app.route("/api/side-live/sync", methods=["POST"])
+def api_side_live_sync():
+    """
+    Execute scripts/sync_live_data.py to sync live activity data from knowledge base.
+    Returns summary of changes.
+    """
+    script_path = "/Users/springmac/code/videoflow/scripts/sync_live_data.py"
+    python_path = "/Users/springmac/code/videoflow/.venv/bin/python3"
+
+    if not os.path.isfile(script_path):
+        return jsonify({"ok": False, "error": f"同步脚本不存在: {script_path}"}), 500
+    if not os.path.isfile(python_path):
+        return jsonify({"ok": False, "error": f"Python 解释器不存在: {python_path}"}), 500
+
+    try:
+        result = subprocess.run(
+            [python_path, script_path],
+            capture_output=True,
+            text=True,
+            timeout=120,
+            cwd=os.path.dirname(script_path),
+        )
+        if result.returncode != 0:
+            error_msg = result.stderr.strip() or result.stdout.strip() or f"脚本退出码: {result.returncode}"
+            return jsonify({"ok": False, "error": error_msg}), 500
+
+        # Extract summary from stdout
+        output = result.stdout.strip()
+        summary_lines = []
+        capture = False
+        for line in output.split("\n"):
+            stripped = line.strip()
+            if stripped == "变更摘要":
+                capture = True
+                continue
+            if capture and stripped.startswith("="):
+                continue
+            if capture and stripped:
+                summary_lines.append(line)
+
+        summary = "\n".join(summary_lines) if summary_lines else output
+
+        return jsonify({"ok": True, "summary": summary, "output": output})
+
+    except subprocess.TimeoutExpired:
+        return jsonify({"ok": False, "error": "脚本执行超时（120秒）"}), 500
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 500
+
+
 # ── API: Published Stats (播放量实时查询) ─────────────────────────────
 
 
@@ -3798,9 +4084,28 @@ def api_playback_log(activity_id):
 
 # ── API: Side Live (直播活动) ────────────────────────────────────────
 
+_SIDE_LIVE_STATUS_PATH = os.path.join(DATA_DIR, "side_live_status.json")
+
+
+def _load_side_live_status() -> dict:
+    if not os.path.isfile(_SIDE_LIVE_STATUS_PATH):
+        return {}
+    try:
+        with open(_SIDE_LIVE_STATUS_PATH, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def _save_side_live_status(status: dict):
+    os.makedirs(os.path.dirname(_SIDE_LIVE_STATUS_PATH), exist_ok=True)
+    with open(_SIDE_LIVE_STATUS_PATH, "w", encoding="utf-8") as f:
+        json.dump(status, f, indent=2, ensure_ascii=False)
+
 
 @app.route("/api/side-live")
 def api_side_live():
+    saved_plans = _load_side_live_status()
     activities = []
     for entry in LIVE_DATA:
         activity = {
@@ -3810,9 +4115,21 @@ def api_side_live():
             "period_start": entry["period_start"][:10],
             "period_end": entry["period_end"][:10],
             "tiers": entry["tiers"],
+            "plan": saved_plans.get(entry["name"], []),
         }
         activities.append(activity)
     return jsonify({"activities": activities})
+
+
+@app.route("/api/side-live/plan", methods=["POST"])
+def api_side_live_plan():
+    data = request.get_json(force=True) or {}
+    activity_name = data.get("activity_name", "")
+    tiers = data.get("tiers", [])
+    saved = _load_side_live_status()
+    saved[activity_name] = tiers
+    _save_side_live_status(saved)
+    return jsonify({"ok": True})
 
 
 # ── Download Background Runner ──────────────────────────────────────
