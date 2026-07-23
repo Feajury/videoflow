@@ -1066,6 +1066,27 @@ async function editSegment(id){
   const segs=await api('GET','/api/segments');
   const seg=segs.find(s=>s.id===id);
   if(!seg)return;
+
+  // 继承上一个片段的话题和定时时间
+  const sorted=[...segs].filter(s=>s.created_at).sort((a,b)=>a.created_at.localeCompare(b.created_at));
+  const idx=sorted.findIndex(s=>s.id===id);
+  const prev=idx>0?sorted[idx-1]:null;
+  const topicId=seg.topic_id||(prev?.topic_id||0);
+  const topicName=seg.topic_name||(prev?.topic_name||'');
+  const missionId=seg.mission_id||(prev?.mission_id||0);
+  let scheduledAt=seg.scheduled_at||'';
+  if(!scheduledAt){
+    const pad=n=>String(n).padStart(2,'0');
+    const fmt=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    if(prev?.scheduled_at){
+      const d=new Date(prev.scheduled_at);
+      d.setHours(d.getHours()+4);
+      scheduledAt=d<=new Date()?fmt(new Date(Date.now()+14400000)):fmt(d);
+    }else{
+      scheduledAt=fmt(new Date(Date.now()+14400000));
+    }
+  }
+
   const games=await api('GET','/api/game-types');
   const gameNames=Object.keys(games);
   const zones=await getZoneTree();
@@ -1110,7 +1131,7 @@ async function editSegment(id){
       <div class="full-name" id="fullNamePreview">${seg.full_name||''}</div>
       <div class="field">
         <label>定时上传（选填，到点自动执行上传）</label>
-        <input type="datetime-local" id="segScheduledAt" value="${seg.scheduled_at||''}">
+        <input type="datetime-local" id="segScheduledAt" value="${scheduledAt}">
       </div>
       <div class="field">
         <label>视频封面（点击截图选择）</label>
@@ -1124,16 +1145,16 @@ async function editSegment(id){
     </div>
   `;
   m.classList.add('open');
-  _selectedTopicId.value = seg.topic_id || 0;
-  _selectedTopicName = seg.topic_name || '';
-  _selectedMissionId = seg.mission_id || 0;
+  _selectedTopicId.value = topicId;
+  _selectedTopicName = topicName;
+  _selectedMissionId = missionId;
   _selectedCoverIndex = -1;
   _selectedCoverPath = seg.cover_path || '';
   const topicSelect = document.getElementById('segTopic');
-  topicSelect.value = seg.topic_id || '';
+  topicSelect.value = topicId;
   const topicText = document.getElementById('segTopicText');
-  if(seg.topic_name){
-    topicText.textContent = seg.topic_name;
+  if(topicName){
+    topicText.textContent = topicName;
   }
   if(!seg.game_type&&gameNames.length) onGameChange();
   setTimeout(()=>onZoneChange(), 100);
