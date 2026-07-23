@@ -3885,9 +3885,74 @@ def _run_download_task(
 
 _scheduler_started = False
 
+# 截图清理计数器：每次循环加 1，满 120 次（约 1 小时，循环间隔 30 秒）执行一次清理
+_scheduler_cleanup_counter = 0
+
+
+def _cleanup_old_screenshots():
+    """删除已上传超过 5 天的视频的截图缓存。"""
+    try:
+        segs = load_segments()
+        now = datetime.now()
+        cutoff = now - timedelta(days=5)
+        cleaned_count = 0
+
+        for s in segs:
+            # 只处理已上传的 segment
+            upload_result = s.get("upload_result")
+            if not upload_result:
+                continue
+            uploaded_at_str = upload_result.get("uploaded_at")
+            if not uploaded_at_str:
+                continue
+
+            try:
+                uploaded_at = datetime.fromisoformat(uploaded_at_str)
+            except (ValueError, TypeError):
+                continue
+
+            if uploaded_at >= cutoff:
+                continue  # 未超过 5 天
+
+            segment_id = s.get("id")
+            if not segment_id:
+                continue
+
+            screenshot_dir = os.path.join(_SCREENSHOTS_DIR, segment_id)
+            if not os.path.isdir(screenshot_dir):
+                continue
+
+            try:
+                shutil.rmtree(screenshot_dir)
+                _log_upload(f"[截图清理] 已删除 segment={segment_id} 的截图目录: {screenshot_dir}")
+                logger.info(f"[截图清理] 已删除 segment={segment_id} 的截图目录: {screenshot_dir}")
+
+                # 清理后更新 cover_path 为空
+                if s.get("cover_path") and s["cover_path"].startswith(screenshot_dir):
+                    s["cover_path"] = ""
+
+                cleaned_count += 1
+            except Exception as e:
+                _log_upload(f"[截图清理] 删除异常 segment={segment_id}: {e}", level="error")
+                logger.error(f"[截图清理] 删除异常 segment={segment_id}: {e}")
+
+        if cleaned_count > 0:
+            save_segments(segs)
+            _log_upload(f"[截图清理] 本次清理了 {cleaned_count} 个视频的截图缓存")
+            logger.info(f"[截图清理] 本次清理了 {cleaned_count} 个视频的截图缓存")
+        else:
+            logger.debug("[截图清理] 本次无需清理")
+
+    except Exception as e:
+        _log_upload(f"[截图清理] 清理过程异常: {e}", level="error")
+        logger.error(f"[截图清理] 清理过程异常: {e}")
+
 
 def _scheduler_loop():
-    """Background thread: every 30s, check for segments with scheduled_at ≤ now and auto-upload."""
+    """Background thread: every 30s, check for segments with scheduled_at ≤ now and auto-upload.
+    Also runs screenshot cleanup every ~120 iterations (≈1 hour).
+    """
+    global _scheduler_cleanup_counter
     _log_upload("[定时调度] 调度器已启动")
     logger.info("[定时] 调度器已启动")
     while True:
@@ -3900,6 +3965,13 @@ def _scheduler_loop():
                     _log_upload(f"[定时调度] 触发上传 segment={s['id']} scheduled={scheduled}")
                     logger.info(f"[定时] 触发上传 segment={s['id']} scheduled={scheduled}")
                     _trigger_scheduled_upload(s["id"])
+
+            # 截图清理：每循环 120 次（约 1 小时）执行一次
+            _scheduler_cleanup_counter += 1
+            if _scheduler_cleanup_counter >= 120:
+                _scheduler_cleanup_counter = 0
+                _cleanup_old_screenshots()
+
         except Exception as e:
             _log_upload(f"[定时调度] 调度器异常: {e}", level="error")
             logger.error(f"[定时] 调度器异常: {e}")
