@@ -83,7 +83,7 @@ class GoodSegment:
     end: float
 
 
-def _run_ffmpeg(ffmpeg_bin: str, cmd: list[str], action: str, timeout: int = 600) -> str:
+def _run_ffmpeg(ffmpeg_bin: str, cmd: list[str], action: str, timeout: int = 900) -> str:
     logger.debug(f"{action}: {' '.join(cmd)}")
     process = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     try:
@@ -127,6 +127,7 @@ def detect_frozen_frames(
     video_path: str,
     freeze_duration: float = 5.0,
     noise_threshold: float = 0.001,
+    timeout: int = 900,
 ) -> List[BadSegment]:
     logger.info(f"Detecting frozen frames (threshold: {freeze_duration}s, noise: {noise_threshold})...")
     cmd = [
@@ -136,7 +137,7 @@ def detect_frozen_frames(
         "-f", "null",
         "-",
     ]
-    stderr = _run_ffmpeg(ffmpeg_bin, cmd, "Frozen frame detection")
+    stderr = _run_ffmpeg(ffmpeg_bin, cmd, "Frozen frame detection", timeout=timeout)
 
     segments: List[BadSegment] = []
     freeze_start: float | None = None
@@ -164,6 +165,7 @@ def detect_black_screens(
     black_duration: float = 3.0,
     picture_black_ratio: float = 0.85,
     pixel_black_th: float = 0.1,
+    timeout: int = 900,
 ) -> List[BadSegment]:
     logger.info(f"Detecting black screens (threshold: {black_duration}s)...")
     cmd = [
@@ -177,7 +179,7 @@ def detect_black_screens(
         "-f", "null",
         "-",
     ]
-    stderr = _run_ffmpeg(ffmpeg_bin, cmd, "Black screen detection")
+    stderr = _run_ffmpeg(ffmpeg_bin, cmd, "Black screen detection", timeout=timeout)
 
     segments: List[BadSegment] = []
     for line in stderr.splitlines():
@@ -200,6 +202,7 @@ def detect_white_screens(
     ffmpeg_bin: str,
     video_path: str,
     white_duration: float = 3.0,
+    timeout: int = 900,
 ) -> List[BadSegment]:
     logger.info(f"Detecting white screens (threshold: {white_duration}s)...")
     cmd = [
@@ -209,7 +212,7 @@ def detect_white_screens(
         "-f", "null",
         "-",
     ]
-    stderr = _run_ffmpeg(ffmpeg_bin, cmd, "White screen detection")
+    stderr = _run_ffmpeg(ffmpeg_bin, cmd, "White screen detection", timeout=timeout)
 
     segments: List[BadSegment] = []
     for line in stderr.splitlines():
@@ -233,6 +236,7 @@ def detect_low_motion(
     video_path: str,
     low_motion_duration: float = 5.0,
     low_motion_noise: float = 0.01,
+    timeout: int = 900,
 ) -> List[BadSegment]:
     logger.info(f"Detecting low-motion content (duration: {low_motion_duration}s, noise: {low_motion_noise})...")
     cmd = [
@@ -242,7 +246,7 @@ def detect_low_motion(
         "-f", "null",
         "-",
     ]
-    stderr = _run_ffmpeg(ffmpeg_bin, cmd, "Low-motion detection")
+    stderr = _run_ffmpeg(ffmpeg_bin, cmd, "Low-motion detection", timeout=timeout)
 
     segments: List[BadSegment] = []
     freeze_start: float | None = None
@@ -309,6 +313,7 @@ def trim_video_segment(
     output_path: str,
     start: float,
     end: float,
+    timeout: int = 900,
 ) -> bool:
     duration = end - start
     if duration <= 0:
@@ -331,7 +336,7 @@ def trim_video_segment(
         output_path,
     ]
     try:
-        _run_ffmpeg(ffmpeg_bin, cmd, f"Trim segment {start:.1f}s-{end:.1f}s")
+        _run_ffmpeg(ffmpeg_bin, cmd, f"Trim segment {start:.1f}s-{end:.1f}s", timeout=timeout)
         return os.path.exists(output_path) and os.path.getsize(output_path) > 0
     except RuntimeError as e:
         logger.warning(f"  Re-encode failed, trying stream copy: {e}")
@@ -348,7 +353,7 @@ def trim_video_segment(
             output_path,
         ]
         try:
-            _run_ffmpeg(ffmpeg_bin, cmd2, f"Trim segment(copy) {start:.1f}s-{end:.1f}s")
+            _run_ffmpeg(ffmpeg_bin, cmd2, f"Trim segment(copy) {start:.1f}s-{end:.1f}s", timeout=timeout)
             return os.path.exists(output_path) and os.path.getsize(output_path) > 0
         except RuntimeError:
             return False
@@ -415,11 +420,14 @@ def _execute(args: argparse.Namespace):
 
     all_bad: List[BadSegment] = []
 
+    # Compute ffmpeg detection timeout: video duration + 120s buffer (minimum 900s)
+    detect_timeout = max(900, int(total_duration) + 120)
+
     if not args.no_clean:
-        all_bad.extend(detect_frozen_frames(ffmpeg_bin, args.video_path, args.freeze_duration))
-        all_bad.extend(detect_black_screens(ffmpeg_bin, args.video_path, args.black_duration))
-        all_bad.extend(detect_white_screens(ffmpeg_bin, args.video_path, args.white_duration))
-        all_bad.extend(detect_low_motion(ffmpeg_bin, args.video_path, args.low_motion_duration, args.low_motion_noise))
+        all_bad.extend(detect_frozen_frames(ffmpeg_bin, args.video_path, args.freeze_duration, timeout=detect_timeout))
+        all_bad.extend(detect_black_screens(ffmpeg_bin, args.video_path, args.black_duration, timeout=detect_timeout))
+        all_bad.extend(detect_white_screens(ffmpeg_bin, args.video_path, args.white_duration, timeout=detect_timeout))
+        all_bad.extend(detect_low_motion(ffmpeg_bin, args.video_path, args.low_motion_duration, args.low_motion_noise, timeout=detect_timeout))
 
         if all_bad:
             logger.info(f"Merging {len(all_bad)} bad segments...")
@@ -450,6 +458,8 @@ def _execute(args: argparse.Namespace):
         def _trim_one_segment(i: int, seg: GoodSegment) -> str:
             temp_out = os.path.join(temp_segments_dir, f"seg_{i:04d}.mp4")
             dur = seg.end - seg.start
+            # Use a generous timeout for re-encode: duration + 120s buffer, minimum 900s
+            trim_timeout = max(900, int(dur) + 120)
             cmd = [
                 ffmpeg_bin, "-y",
                 "-ss", f"{seg.start:.3f}",
@@ -464,7 +474,7 @@ def _execute(args: argparse.Namespace):
                 "-avoid_negative_ts", "make_zero",
                 temp_out,
             ]
-            _run_ffmpeg(ffmpeg_bin, cmd, f"Trim segment {i+1}/{len(good_segments)}")
+            _run_ffmpeg(ffmpeg_bin, cmd, f"Trim segment {i+1}/{len(good_segments)}", timeout=trim_timeout)
             import gc; gc.collect()
             return temp_out
 
@@ -500,7 +510,7 @@ def _execute(args: argparse.Namespace):
             temp_concat,
         ]
         logger.info(f"Concatenating {len(good_segments)} good segments into clean video...")
-        _run_ffmpeg(ffmpeg_bin, cmd, "Concat good segments")
+        _run_ffmpeg(ffmpeg_bin, cmd, "Concat good segments", timeout=detect_timeout)
 
         clean_duration = _probe_duration(ffprobe_bin, temp_concat)
         seg_dur = args.segment_duration
@@ -538,7 +548,7 @@ def _execute(args: argparse.Namespace):
             output_filename = f"{video_name}_segment_{i + 1:03d}.mp4"
             output_path = os.path.join(segments_dir, output_filename)
             logger.info(f"[{i + 1}/{n_chunks}] Trimming {format_time(start)} -> {format_time(end)} ({end - start:.1f}s)")
-            if trim_video_segment(ffmpeg_bin, temp_concat, output_path, start, end):
+            if trim_video_segment(ffmpeg_bin, temp_concat, output_path, start, end, timeout=detect_timeout):
                 file_size = os.path.getsize(output_path)
                 logger.success(f"  -> {output_path} ({file_size / 1024 / 1024:.1f} MB)")
                 report["output_segments"].append({
