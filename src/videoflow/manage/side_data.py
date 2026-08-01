@@ -10,7 +10,7 @@ POSTINGS_DATA = [
     "value": 400000.0,
     "start_time": "2026-06-17 00:00:00",
     "deadline": "2026-08-18",
-    "status": "待参加",
+    "status": "不参加",
   },
   {
     "id": "34",
@@ -29,7 +29,7 @@ POSTINGS_DATA = [
     "url": "https://www.bilibili.com/blackboard/era/5qPMahN4Cm0rYrmZ.html",
     "value": 20000.0,
     "deadline": "2026-07-31",
-    "status": "待参加",
+    "status": "已投稿",
     "start_time": "2026-06-07 00:00:00",
   },
   {
@@ -40,7 +40,7 @@ POSTINGS_DATA = [
     "value": 20000.0,
     "start_time": "2026-06-12 18:00:00",
     "deadline": "2026-08-11",
-    "status": "待参加",
+    "status": "不参加",
   },
   {
     "id": "4",
@@ -49,7 +49,7 @@ POSTINGS_DATA = [
     "url": "https://www.bilibili.com/blackboard/era/5PUZZ1SOTO8onmZk.html",
     "value": 10000.0,
     "deadline": "2026-07-31",
-    "status": "待参加",
+    "status": "已投稿",
     "start_time": "2026-05-16 23:59:59",
   },
   {
@@ -59,7 +59,7 @@ POSTINGS_DATA = [
     "url": "https://www.bilibili.com/blackboard/era/mutKn1cu4keFaK3t.html",
     "value": 10000.0,
     "deadline": "2026-07-31",
-    "status": "待参加",
+    "status": "已投稿",
     "start_time": "2026-07-06 00:00:00",
   },
   {
@@ -89,7 +89,7 @@ POSTINGS_DATA = [
     "url": "https://www.bilibili.com/blackboard/era/Ccir6HPRXCqtZ9AX.html?auto_media_playback=1",
     "value": 10000.0,
     "deadline": "2026-08-02",
-    "status": "待参加",
+    "status": "不参加",
     "start_time": "2026-06-30 00:00:00",
   },
   {
@@ -99,7 +99,7 @@ POSTINGS_DATA = [
     "url": "https://www.bilibili.com/blackboard/era/9mVkGOHkKC2OzybI.html",
     "value": 10000.0,
     "deadline": "2026-07-31",
-    "status": "待参加",
+    "status": "已投稿",
     "start_time": "2026-06-17 00:00:00",
   },
   {
@@ -139,7 +139,7 @@ POSTINGS_DATA = [
     "url": "https://www.bilibili.com/blackboard/era/YhVi94hspViWq8Vg.html",
     "value": 3333.33,
     "deadline": "2026-07-28",
-    "status": "待参加",
+    "status": "已投稿",
     "start_time": "2026-06-29 12:00:00",
   },
   {
@@ -229,7 +229,7 @@ POSTINGS_DATA = [
     "url": "https://www.bilibili.com/blackboard/era/pUBwW7P9WmxFApUV.html",
     "value": 750.0,
     "deadline": "2026-08-02",
-    "status": "待参加",
+    "status": "不参加",
     "start_time": "2026-06-08 00:00:00",
   },
   {
@@ -280,7 +280,7 @@ POSTINGS_DATA = [
     "value": 200.0,
     "start_time": "2026-07-01 00:00:00",
     "deadline": "2026-08-15",
-    "status": "待参加",
+    "status": "不参加",
   },
   {
     "id": "50",
@@ -299,7 +299,7 @@ POSTINGS_DATA = [
     "url": "https://www.bilibili.com/blackboard/era/50vJyRaHTEpddkiL.html",
     "value": 100.0,
     "deadline": "2026-07-31",
-    "status": "待参加",
+    "status": "已投稿",
     "start_time": "2026-07-02 00:00:00",
   },
   {
@@ -339,7 +339,7 @@ POSTINGS_DATA = [
     "url": "https://www.bilibili.com/blackboard/era/KX932QVWJJB9jc9g.html",
     "value": 40.0,
     "deadline": "2026-07-31",
-    "status": "待参加",
+    "status": "已投稿",
     "start_time": "2026-06-11 10:00:00",
   },
   {
@@ -350,7 +350,7 @@ POSTINGS_DATA = [
     "value": 40.0,
     "start_time": "2026-07-08 12:00:00",
     "deadline": "2026-08-08",
-    "status": "待参加",
+    "status": "不参加",
   },
   {
     "id": "55",
@@ -369,7 +369,7 @@ POSTINGS_DATA = [
     "url": "https://www.bilibili.com/blackboard/era/WWheeheGhMRcGsvh.html",
     "value": 33.33,
     "deadline": "2026-08-01",
-    "status": "待参加",
+    "status": "已投稿",
     "start_time": "2026-07-01 00:00:00",
   },
   {
@@ -409,7 +409,7 @@ POSTINGS_DATA = [
     "url": "https://www.bilibili.com/blackboard/era/UqjUNsvjTQvAg0xp.html",
     "value": 29.6,
     "deadline": "2026-07-31",
-    "status": "不参加",
+    "status": "已投稿",
     "start_time": "2026-07-01 00:00:00",
   },
   {
@@ -419,7 +419,7 @@ POSTINGS_DATA = [
     "url": "https://www.bilibili.com/blackboard/era/UqjUNsvjTQvAg0xp.html",
     "value": 29.6,
     "deadline": "2026-07-31",
-    "status": "不参加",
+    "status": "已投稿",
     "start_time": "2026-07-01 00:00:00",
   },
   {
@@ -450,7 +450,7 @@ POSTINGS_DATA = [
     "value": 20.0,
     "start_time": "2026-07-08 10:00:00",
     "deadline": "2026-08-08",
-    "status": "待参加",
+    "status": "不参加",
   },
   {
     "id": "62",
@@ -469,7 +469,7 @@ POSTINGS_DATA = [
     "url": "https://www.bilibili.com/blackboard/era/XcU3iK2ejneLxvLp.html",
     "value": 20.0,
     "deadline": "2026-07-30",
-    "status": "待参加",
+    "status": "已投稿",
     "start_time": "2026-06-26 12:00:00",
   },
   {
@@ -530,7 +530,7 @@ POSTINGS_DATA = [
     "value": 20.0,
     "start_time": "2026-07-21 12:00:00",
     "deadline": "2026-08-20",
-    "status": "待参加",
+    "status": "不参加",
   },
   {
     "id": "67",
@@ -570,7 +570,7 @@ POSTINGS_DATA = [
     "value": 10.0,
     "start_time": "2026-07-08 00:00:00",
     "deadline": "2026-08-06",
-    "status": "待参加",
+    "status": "不参加",
   },
   {
     "id": "29",
@@ -579,7 +579,7 @@ POSTINGS_DATA = [
     "url": "https://www.bilibili.com/blackboard/era/WNE0mQlIZtgjRmXo.html",
     "value": 10.0,
     "deadline": "2026-08-02",
-    "status": "待参加",
+    "status": "不参加",
     "start_time": "2026-06-22 12:00:00",
   },
   {
@@ -689,7 +689,7 @@ POSTINGS_DATA = [
     "url": "https://cm.bilibili.com/adclue-template/pages/h5/activity-template?code=HnUpyZbYFthuxCGC3Ia39w&actId=4068282",
     "value": 10.0,
     "deadline": "2026-08-03",
-    "status": "待参加",
+    "status": "已投稿",
     "start_time": "2026-07-03 12:00:00",
   },
   {
@@ -710,7 +710,7 @@ POSTINGS_DATA = [
     "value": 6.0,
     "start_time": "2026-07-20 12:00:00",
     "deadline": "2026-08-21",
-    "status": "待参加",
+    "status": "不参加",
   },
   {
     "id": "30",
@@ -719,7 +719,7 @@ POSTINGS_DATA = [
     "url": "https://www.bilibili.com/blackboard/era/RUBvdkZKK3vrB5OV.html",
     "value": 5.0,
     "deadline": "2026-07-31",
-    "status": "待参加",
+    "status": "已投稿",
     "start_time": "2026-06-25 12:20:00",
   },
   {
@@ -740,7 +740,7 @@ POSTINGS_DATA = [
     "value": 5.0,
     "start_time": "2026-07-04 12:00:00",
     "deadline": "2026-08-10",
-    "status": "待参加",
+    "status": "不参加",
   },
   {
     "id": "83",
@@ -760,7 +760,7 @@ POSTINGS_DATA = [
     "value": 5.0,
     "start_time": "2026-07-02 10:00:00",
     "deadline": "2026-08-12",
-    "status": "待参加",
+    "status": "不参加",
   },
   {
     "id": "85",
@@ -770,7 +770,7 @@ POSTINGS_DATA = [
     "value": 5.0,
     "start_time": "2026-06-26 00:00:00",
     "deadline": "2026-08-20",
-    "status": "待参加",
+    "status": "不参加",
   },
   {
     "id": "86",
@@ -780,7 +780,7 @@ POSTINGS_DATA = [
     "value": 5.0,
     "start_time": "2026-07-12 10:00:00",
     "deadline": "2026-08-11",
-    "status": "待参加",
+    "status": "不参加",
   },
   {
     "id": "87",
@@ -820,7 +820,7 @@ POSTINGS_DATA = [
     "value": 1.0,
     "start_time": "2026-06-08 00:00:00",
     "deadline": "2026-08-10",
-    "status": "待参加",
+    "status": "不参加",
   },
   {
     "id": "91",
@@ -843,15 +843,6 @@ POSTINGS_DATA = [
     "status": "待参加",
   },
   {
-    "id": "31",
-    "activity_id": "4067148",
-    "name": "金铲铲之战怪兽入侵回归！创作者激励计划",
-    "url": "https://www.bilibili.com/blackboard/era/pgDCI6vu1zWJTGc4.html",
-    "value": 3.33,
-    "deadline": "2026-07-16",
-    "status": "不参加",
-  },
-  {
     "id": "15",
     "activity_id": "4067168",
     "name": "绿梦：时空之声创作者激励计划",
@@ -861,12 +852,39 @@ POSTINGS_DATA = [
     "status": "已投稿",
   },
   {
+    "id": "32",
+    "activity_id": "4065753",
+    "name": "直播区切片大赛3.0征稿",
+    "url": "https://www.bilibili.com/blackboard/era/6NA8paxJ1qlnPe1V.html",
+    "value": 1.0,
+    "deadline": "2026-07-21",
+    "status": "不参加",
+  },
+  {
     "id": "25",
     "activity_id": "4067648",
     "name": "战双帕弥什创作激励计划-孑念空行",
     "url": "https://www.bilibili.com/blackboard/era/RpGIFtXJrr6baM8P.html",
     "value": 16.7,
     "deadline": "2026-07-26",
+    "status": "已投稿",
+  },
+  {
+    "id": "31",
+    "activity_id": "4067148",
+    "name": "金铲铲之战怪兽入侵回归！创作者激励计划",
+    "url": "https://www.bilibili.com/blackboard/era/pgDCI6vu1zWJTGc4.html",
+    "value": 3.33,
+    "deadline": "2026-07-16",
+    "status": "不参加",
+  },
+  {
+    "id": "26",
+    "activity_id": "4064984",
+    "name": "桃花坞创作大赏",
+    "url": "https://www.bilibili.com/blackboard/era/3Jjxqaa6zoYNXUTV.html",
+    "value": 15.0,
+    "deadline": "2026-07-24",
     "status": "已投稿",
   },
   {
@@ -888,15 +906,6 @@ POSTINGS_DATA = [
     "status": "已投稿",
   },
   {
-    "id": "26",
-    "activity_id": "4064984",
-    "name": "桃花坞创作大赏",
-    "url": "https://www.bilibili.com/blackboard/era/3Jjxqaa6zoYNXUTV.html",
-    "value": 15.0,
-    "deadline": "2026-07-24",
-    "status": "已投稿",
-  },
-  {
     "id": "11",
     "activity_id": "4065180",
     "name": "ThinkPad小想法大学",
@@ -904,15 +913,6 @@ POSTINGS_DATA = [
     "value": 1333.33,
     "deadline": "2026-07-22",
     "status": "已投稿",
-  },
-  {
-    "id": "32",
-    "activity_id": "4065753",
-    "name": "直播区切片大赛3.0征稿",
-    "url": "https://www.bilibili.com/blackboard/era/6NA8paxJ1qlnPe1V.html",
-    "value": 1.0,
-    "deadline": "2026-07-21",
-    "status": "不参加",
   },
 ]
 

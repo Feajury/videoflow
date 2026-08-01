@@ -808,6 +808,8 @@ async function processVideo(id){
       alert('请先在「游戏管理」中添加游戏类型后再剪辑');
       return;
     }
+    const cfg = await api('GET','/api/config');
+    const defaultDur = cfg.trim_defaults ? cfg.trim_defaults.segment_duration : 180;
     const m=document.getElementById('gameModal');
     const gameOpts=gameNames.map(g=>`<option value="${g}">${g}</option>`).join('');
     m.innerHTML=`
@@ -822,6 +824,10 @@ async function processVideo(id){
           <label>自定义标题（可选）</label>
           <input id="bindGameTitle" placeholder="留空则使用文件名">
         </div>
+        <div class="field">
+          <label>分段时长（秒）</label>
+          <input id="bindSegDur" type="number" value="${defaultDur}">
+        </div>
         <div class="flex" style="margin-top:16px">
           <button class="btn btn-success" onclick="bindAndProcess('${id}')">绑定并剪辑</button>
           <button class="btn" style="background:#eee" onclick="closeGameModal()">取消</button>
@@ -832,6 +838,40 @@ async function processVideo(id){
     return;
   }
 
+  // Video has game bound — show segment duration dialog
+  const cfg = await api('GET','/api/config');
+  const defaultDur = cfg.trim_defaults ? cfg.trim_defaults.segment_duration : 180;
+  const m=document.getElementById('gameModal');
+  m.innerHTML=`
+    <div class="modal">
+      <h2>✂️ 剪辑分段</h2>
+      <p class="text-muted" style="margin-bottom:12px">设置分段参数后开始剪辑</p>
+      <div class="field">
+        <label>分段时长（秒）</label>
+        <input id="processSegDur" type="number" value="${defaultDur}">
+      </div>
+      <div class="flex" style="margin-top:16px">
+        <button class="btn btn-success" onclick="doProcessWithDuration('${id}')">开始剪辑</button>
+        <button class="btn" style="background:#eee" onclick="closeGameModal()">取消</button>
+      </div>
+    </div>
+  `;
+  m.classList.add('open');
+}
+
+async function doProcessWithDuration(id){
+  const dur = parseFloat(document.getElementById('processSegDur').value) || 180;
+  // Save segment_duration to the raw video via bind API (which supports segment_duration field)
+  const r = await api('POST','/api/raw-video/'+id+'/bind',{segment_duration:dur});
+  if(!r.ok){
+    // If no game_type passed, bind might consider it invalid — try direct save via config
+    // fallback: just continue with default
+  }
+  closeGameModal();
+  _doProcess(id);
+}
+
+async function _doProcess(id){
   _processingId = id;
   const m=document.getElementById('gameModal');
   m.innerHTML=`
@@ -876,11 +916,12 @@ async function processVideo(id){
 async function bindAndProcess(id){
   const gameType=document.getElementById('bindGameType').value;
   const title=document.getElementById('bindGameTitle').value.trim();
+  const segDur = parseFloat(document.getElementById('bindSegDur').value) || 180;
   if(!gameType){alert('请选择游戏类型');return}
-  const r=await api('POST','/api/raw-video/'+id+'/bind',{game_type:gameType,title:title});
+  const r=await api('POST','/api/raw-video/'+id+'/bind',{game_type:gameType,title:title,segment_duration:segDur});
   if(!r.ok){alert('绑定失败：'+r.error);return}
   closeGameModal();
-  processVideo(id);
+  _doProcess(id);
 }
 
 // ── Reclip Dialog ──
@@ -2969,12 +3010,25 @@ def api_raw_video(video_id):
 
 @app.route("/api/raw-video/<video_id>/bind", methods=["POST"])
 def api_raw_video_bind(video_id):
-    """Bind a game type to a raw video."""
+    """Bind a game type to a raw video, and optionally set segment duration."""
     data = request.get_json(force=True) or {}
     game_type = data.get("game_type", "").strip()
     title = data.get("title", "").strip()
+    segment_duration = data.get("segment_duration")
+
+    # If segment_duration is provided, save it to the raw video
+    if segment_duration is not None:
+        raws = load_raw_videos()
+        for v in raws:
+            if v["id"] == video_id:
+                v["segment_duration"] = int(segment_duration)
+                save_raw_videos(raws)
+                break
 
     if not game_type:
+        if segment_duration is not None:
+            # Only updating segment_duration, return success
+            return jsonify({"ok": True, "video": {"id": video_id}})
         return jsonify({"ok": False, "error": "游戏类型不能为空"})
 
     updated = scanner.bind_game(video_id, game_type, title)
@@ -4348,12 +4402,12 @@ def api_playback_start(activity_id):
             urls_parts.append(f"{t['bv']}:{remaining}")
 
     urls_str = ",".join(urls_parts)
-    v5_path = "/Users/springmac/code/runoobThings/adb/scripts/bilibili_play_v5"
-    if not os.path.isfile(v5_path):
-        return jsonify({"ok": False, "error": f"刷播程序不存在: {v5_path}"}), 500
+    v6_path = "/Users/springmac/code/runoobThings/adb/scripts/bilibili_play_v6"
+    if not os.path.isfile(v6_path):
+        return jsonify({"ok": False, "error": f"刷播程序不存在: {v6_path}"}), 500
 
     cmd = [
-        v5_path,
+        v6_path,
         "--urls", urls_str,
         "--mode", "round-robin",
         "--no-switch",
