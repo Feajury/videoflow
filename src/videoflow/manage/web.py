@@ -1946,6 +1946,7 @@ async function calcRemaining(){
   const byDdl = {};
   for(const a of _sidePostings){
     if(a.status === '不参加' || a.status === '已完成') continue;
+    if(a.deadline && a.deadline < _todayStr) continue; // 过滤已过期活动（今天到期仍计入）
     if(!a.plan || a.plan.length === 0) continue;
     const dl = a.deadline || '';
     if(!byDdl[dl]) byDdl[dl] = [];
@@ -2711,12 +2712,15 @@ async function showPlaybackDialog(activityId){
   if(matched.length === 0){
     html += `<div class="msg msg-warning" style="background:#fff3cd;color:#856404;border:1px solid #ffc107;border-radius:6px;padding:10px 14px;font-size:13px">该活动尚未关联到已发布的视频，请先在规划中设置话题</div>`;
   } else {
+    let totalView = 0, totalTarget = 0;
     html += `<table><thead><tr><th>视频</th><th>BV号</th><th>当前播放</th><th>目标次数</th></tr></thead><tbody>`;
     for(const v of matched){
       const bvid = v.upload_result?.bvid || '';
       const saved = savedTasks.find(t=>t.bv===bvid);
       const target = saved ? saved.target : 0;
       const viewCount = _publishedStats[bvid]?.view || 0;
+      totalView += viewCount;
+      totalTarget += target;
       html += `<tr>
         <td style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${v.full_name||v.file_name}</td>
         <td><a href="https://www.bilibili.com/video/${bvid}" target="_blank" style="color:#00a1d6">${bvid}</a></td>
@@ -2724,7 +2728,12 @@ async function showPlaybackDialog(activityId){
         <td><input class="pb-target" data-bv="${bvid}" type="number" min="0" value="${target}" style="width:70px;padding:4px 6px;border:1px solid #d0d5dd;border-radius:4px;font-size:12px"></td>
       </tr>`;
     }
-    html += `</tbody></table>`;
+    html += `</tbody>
+      <tfoot><tr style="background:#f7f9fc;font-weight:700">
+        <td colspan="2">📊 播放总数</td>
+        <td>${totalView.toLocaleString()}</td>
+        <td>${totalTarget.toLocaleString()}</td>
+      </tr></tfoot></table>`;
   }
 
   html += `
