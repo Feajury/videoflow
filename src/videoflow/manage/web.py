@@ -3395,6 +3395,7 @@ def api_upload():
             mission_id=mission_id,
             type_id=type_id,
             cover_path=seg.get("cover_path"),
+            page_title=title,
         )
         seg["status"] = "uploaded"
         seg["scheduled_at"] = None
@@ -4806,6 +4807,7 @@ def _trigger_scheduled_upload(segment_id: str):
             mission_id=mission_id,
             type_id=type_id,
             cover_path=seg.get("cover_path"),
+            page_title=title,
         )
         seg["status"] = "uploaded"
         seg["scheduled_at"] = None
