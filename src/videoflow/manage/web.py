@@ -216,6 +216,7 @@ _HTML = r"""<!DOCTYPE html>
   .modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:999;justify-content:center;align-items:center}
   .modal-overlay.open{display:flex}
   .modal{background:#fff;border-radius:10px;padding:24px;max-width:520px;width:90%;max-height:80vh;overflow-y:auto}
+  .modal-actions{position:sticky;bottom:0;z-index:2;display:flex;gap:8px;margin-top:16px;padding-top:12px;border-top:1px solid #eee;background:#fff}
   .modal h2{font-size:16px;font-weight:600;margin-bottom:16px}
   .tag-list{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
   .tag{display:inline-block;padding:2px 8px;background:#e8f4fd;color:#005c8a;border-radius:4px;font-size:11px}
@@ -236,16 +237,21 @@ _HTML = r"""<!DOCTYPE html>
   .combo-option:hover{background:#e8f4fd;color:#005c8a}
   .combo-option.selected{background:#00a1d6;color:#fff}
   .combo-option.hidden{display:none}
-  .cover-grid{display:flex;gap:6px;overflow-x:auto;padding:4px 0;max-width:100%}
-  .cover-grid::-webkit-scrollbar{height:4px}
-  .cover-grid::-webkit-scrollbar-thumb{background:#d0d5dd;border-radius:2px}
-  .cover-item{flex:0 0 auto;width:120px;border:2px solid transparent;border-radius:6px;cursor:pointer;overflow:hidden;transition:border-color .15s}
+  .cover-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:4px 0;max-width:100%}
+  .cover-item{position:relative;box-sizing:border-box;border:2px solid transparent;border-radius:6px;cursor:pointer;overflow:hidden;transition:border-color .15s}
   .cover-item:hover{border-color:#00a1d6}
   .cover-item.selected{border-color:#00a1d6;box-shadow:0 0 0 2px #00a1d644}
-  .cover-item{position:relative}
   .cover-item img{width:100%;height:68px;object-fit:cover;display:block;border-radius:4px}
   .cover-item .ts{position:absolute;bottom:2px;left:2px;font-size:10px;color:#fff;background:rgba(0,0,0,.6);padding:1px 4px;border-radius:3px;line-height:1.4}
-  .cover-item.custom{height:68px;display:flex;align-items:center;justify-content:center;font-size:11px;color:#999;background:#f5f5f5;border-radius:4px;width:120px}
+  .cover-item.custom{height:68px;display:flex;align-items:center;justify-content:center;font-size:11px;color:#999;background:#f5f5f5;border-radius:4px}
+  .lightbox{position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.92);display:none;align-items:center;justify-content:center;z-index:10000}
+  .lightbox img{max-width:92vw;max-height:88vh;object-fit:contain;border-radius:6px;box-shadow:0 4px 30px rgba(0,0,0,.6)}
+  .lightbox .lb-arrow{position:absolute;top:50%;transform:translateY(-50%);font-size:44px;color:#fff;background:rgba(255,255,255,.12);border:none;border-radius:50%;width:52px;height:52px;cursor:pointer;line-height:1;user-select:none}
+  .lightbox .lb-arrow:hover{background:rgba(255,255,255,.3)}
+  .lightbox .lb-prev{left:18px}
+  .lightbox .lb-next{right:18px}
+  .lightbox .lb-close{position:absolute;top:16px;right:22px;font-size:32px;color:#fff;background:none;border:none;cursor:pointer}
+  .lightbox .lb-counter{position:absolute;bottom:18px;left:50%;transform:translateX(-50%);color:#fff;font-size:14px;background:rgba(0,0,0,.6);padding:5px 16px;border-radius:20px}
   .nav-toggle{display:none;background:none;border:none;color:#fff;font-size:22px;cursor:pointer;padding:0;line-height:1}
   @media(max-width:768px){
     .nav{flex-wrap:wrap;gap:0;padding:0 16px;height:auto;min-height:52px}
@@ -268,9 +274,8 @@ _HTML = r"""<!DOCTYPE html>
     .table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
     .row{flex-direction:column;gap:0}
     .modal{padding:16px}
-    .cover-item{width:90px}
     .cover-item img{height:52px}
-    .cover-item.custom{height:52px;width:90px}
+    .cover-item.custom{height:52px}
     .full-name{font-size:13px;padding:4px 8px}
     .btn{font-size:12px;padding:5px 10px}
     .log-box{font-size:11px;max-height:200px}
@@ -541,14 +546,14 @@ function segTbl(d,g){
     <thead><tr><th>片段</th><th>来源</th><th>时长</th><th>大小</th><th>游戏</th><th>编号</th><th>标题</th><th>全名</th><th>状态</th><th>操作</th></tr></thead>
     <tbody>
       ${d.map(v=>`<tr>
-        <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><a href="javascript:void(0)" class="video-link" data-path="${v.file_path}">${v.file_name}</a></td>
-        <td style="max-width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${v.raw_video_name||'-'}</td>
+        <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${v.file_name}"><a href="javascript:void(0)" class="video-link" data-path="${v.file_path}">${v.file_name}</a></td>
+        <td style="max-width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${v.raw_video_name||'-'}">${v.raw_video_name||'-'}</td>
         <td>${fmtDur(v.duration)}</td>
         <td>${fmtSize(v.file_size)}</td>
         <td>${v.game_type||'-'}</td>
         <td>${v.number||'-'}</td>
-        <td style="max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${v.title||'-'}</td>
-        <td style="max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${v.full_name||'-'}</td>
+        <td style="max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${v.title||'-'}">${v.title||'-'}</td>
+        <td style="max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${v.full_name||'-'}">${v.full_name||'-'}</td>
         <td>${badge(v.status,v.status)}${v.scheduled_at?`<br><span class="badge badge-scheduled">⏰ ${fmtDate(v.scheduled_at)}</span>`:''}</td>
         <td>
           ${v.status==='draft'||v.status==='ready'?`<button class="btn btn-primary btn-sm" onclick="editSegment('${v.id}')">✏️ 编辑</button>`:''}
@@ -580,7 +585,7 @@ async function renderPublished(){
         <tbody>
           ${d.map(v=>`<tr>
             <td><a href="javascript:void(0)" class="video-link" data-path="${v.file_path}">${v.full_name||v.file_name}</a></td>
-            <td style="max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><a href="javascript:void(0)" class="video-link" data-path="${v.file_path}">${v.file_name}</a></td>
+            <td style="max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${v.file_name}"><a href="javascript:void(0)" class="video-link" data-path="${v.file_path}">${v.file_name}</a></td>
             <td>${v.game_type||'-'}</td>
             <td>${v.number||'-'}</td>
             <td>${v.upload_result?fmtDate(v.upload_result.uploaded_at):'-'}</td>
@@ -1143,20 +1148,16 @@ async function editSegment(id){
   m.innerHTML=`
     <div class="modal" style="max-width:560px">
       <h2>编辑发布信息</h2>
-      ${inheritedNote}
       <div class="field">
-        <label>游戏类型</label>
-        <select id="segGameType" onchange="onGameChange()">${gameOpts}<option value="">-- 自定义 --</option></select>
+        <label>视频封面（点击截图选择）</label>
+        <div class="cover-grid" id="coverGrid"></div>
+        <div style="margin-top:8px"><button class="btn btn-sm" style="background:#f0f0f0" onclick="loadScreenshots(_editSegmentId,_editCoverPath,true)">🔄 重新生成候选图</button></div>
       </div>
       <div class="row">
-        <div class="field"><label>编号</label><input id="segNumber" type="number" value="${seg.number||''}"></div>
+        <div class="field"><label>序号</label><input id="segNumber" type="number" value="${seg.number||''}"></div>
         <div class="field"><label>标题</label><input id="segTitle" value="${seg.title||''}" placeholder="如 绝杀" oninput="onSegTitleChange()"></div>
       </div>
-      <div class="field"><label>标签（英文逗号分隔）</label><input id="segTags" value="${(seg.tags||[]).join(',')}"></div>
-      <div class="field">
-        <label>B站分区</label>
-        <select id="segTypeId" onchange="onZoneChange()">${zoneOpts}</select>
-      </div>
+      <div class="full-name" id="fullNamePreview">${seg.full_name||''}</div>
       <div class="field">
         <label>活动/话题</label>
         <div class="combo-wrap" id="segTopicWrap">
@@ -1171,17 +1172,21 @@ async function editSegment(id){
           <select id="segTopic" style="display:none"></select>
         </div>
       </div>
-      <div class="full-name" id="fullNamePreview">${seg.full_name||''}</div>
       <div class="field">
-        <label>定时上传（选填，到点自动执行上传）</label>
+        <label>B站分区</label>
+        <select id="segTypeId" onchange="onZoneChange()">${zoneOpts}</select>
+      </div>
+      <div class="field">
+        <label>投稿时间（选填，到点自动执行上传）</label>
         <input type="datetime-local" id="segScheduledAt" value="${scheduledAt}">
       </div>
       <div class="field">
-        <label>视频封面（点击截图选择）</label>
-        <div class="cover-grid" id="coverGrid"></div>
-        <div style="margin-top:8px"><button class="btn btn-sm" style="background:#f0f0f0" onclick="loadScreenshots(_editSegmentId,_editCoverPath,true)">🔄 重新生成候选图</button></div>
+        <label>游戏类型</label>
+        ${inheritedNote}
+        <select id="segGameType" onchange="onGameChange()">${gameOpts}<option value="">-- 自定义 --</option></select>
       </div>
-      <div class="flex" style="margin-top:16px">
+      <div class="field"><label>标签（英文逗号分隔）</label><input id="segTags" value="${(seg.tags||[]).join(',')}"></div>
+      <div class="modal-actions">
         <button class="btn btn-primary" onclick="saveSegment('${id}')">保存</button>
         <button class="btn" style="background:#eee" onclick="closeGameModal()">取消</button>
       </div>
@@ -1250,6 +1255,9 @@ async function loadScreenshots(segmentId, currentCover, force){
         _selectedCoverIndex=parseInt(this.dataset.index);
         _selectedCoverPath=this.dataset.localPath;
       };
+      div.ondblclick=function(){
+        openCoverViewer(parseInt(this.dataset.index));
+      };
       grid.appendChild(div);
     });
     if(currentCover && _selectedCoverIndex===-1){
@@ -1264,6 +1272,70 @@ async function loadScreenshots(segmentId, currentCover, force){
     grid.innerHTML='<div style="color:#999">截图加载失败</div>';
   }
 }
+
+// ── Cover Viewer (lightbox) ──
+let _viewerIndex = -1;
+let _viewerUrls = [];
+let _viewerTimes = [];
+
+function openCoverViewer(index){
+  const items = [...document.querySelectorAll('#coverGrid .cover-item:not(.custom)')];
+  _viewerUrls = items.map(el => el.dataset.url);
+  _viewerTimes = items.map(el => (el.querySelector('.ts') ? el.querySelector('.ts').textContent : ''));
+  if(!_viewerUrls.length || index < 0) return;
+  _viewerIndex = index;
+  _viewerRender();
+  document.body.style.overflow = 'hidden';
+}
+
+function _viewerRender(){
+  const idx = _viewerIndex;
+  const url = _viewerUrls[idx];
+  if(!url) return;
+  let lb = document.getElementById('coverLightbox');
+  if(!lb){
+    lb = document.createElement('div');
+    lb.id = 'coverLightbox';
+    lb.className = 'lightbox';
+    lb.onclick = function(e){ if(e.target === lb) closeCoverViewer(); };
+    document.body.appendChild(lb);
+  }
+  lb.innerHTML = `
+    <img src="${url}" alt="封面预览">
+    <button class="lb-arrow lb-prev" onclick="moveCoverViewer(-1);event.stopPropagation()">‹</button>
+    <button class="lb-arrow lb-next" onclick="moveCoverViewer(1);event.stopPropagation()">›</button>
+    <button class="lb-close" onclick="closeCoverViewer()">✕</button>
+    <div class="lb-counter">${idx + 1} / ${_viewerUrls.length} · ${_viewerTimes[idx] || ''}</div>
+  `;
+  lb.style.display = 'flex';
+}
+
+function moveCoverViewer(dir){
+  _viewerIndex = (_viewerIndex + dir + _viewerUrls.length) % _viewerUrls.length;
+  _viewerRender();
+  const items = [...document.querySelectorAll('#coverGrid .cover-item:not(.custom)')];
+  items.forEach(el => el.classList.remove('selected'));
+  const el = items[_viewerIndex];
+  if(el){
+    el.classList.add('selected');
+    _selectedCoverIndex = parseInt(el.dataset.index);
+    _selectedCoverPath = el.dataset.localPath;
+  }
+}
+
+function closeCoverViewer(){
+  const lb = document.getElementById('coverLightbox');
+  if(lb) lb.style.display = 'none';
+  document.body.style.overflow = '';
+}
+
+document.addEventListener('keydown', function(e){
+  const lb = document.getElementById('coverLightbox');
+  if(!lb || lb.style.display === 'none') return;
+  if(e.key === 'ArrowLeft'){ moveCoverViewer(-1); e.preventDefault(); }
+  else if(e.key === 'ArrowRight'){ moveCoverViewer(1); e.preventDefault(); }
+  else if(e.key === 'Escape'){ closeCoverViewer(); }
+});
 
 async function onGameChange(){
   const sel=document.getElementById('segGameType');
@@ -1672,7 +1744,7 @@ async function renderDownloaded(){
         <thead><tr><th>文件名</th><th>大小</th><th>下载时间</th><th>来源</th><th>操作</th></tr></thead>
         <tbody>
           ${videos.map(v=>`<tr>
-            <td style="max-width:250px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><a href="javascript:void(0)" class="video-link" data-path="${v.file_path}">${v.file_name}</a></td>
+            <td style="max-width:250px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${v.file_name}"><a href="javascript:void(0)" class="video-link" data-path="${v.file_path}">${v.file_name}</a></td>
             <td>${fmtSize(v.size)}</td>
             <td>${fmtDate(v.downloaded_at)}</td>
             <td style="max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><a href="${v.source_url}" target="_blank" style="color:#00a1d6;text-decoration:none">${v.source_url||'-'}</a></td>
@@ -1895,6 +1967,7 @@ function _isVideoInActivity(v, activity){
 let _sidePostingsSort = 'deadline'; // 'value' or 'deadline'
 let _sidePostingsShowAll = false;
 let _sidePostingsShowExpired = false;
+let _sidePostingsShowPeriodic = false;
 const _todayStr = (()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;})();
 let _statsSyncing = false;  // 同步状态锁
 
@@ -2065,12 +2138,16 @@ async function syncPublishedStats(force){
 function _renderSidePostings(){
   const showAll = _sidePostingsShowAll;
   const showExpired = _sidePostingsShowExpired;
+  const showPeriodic = _sidePostingsShowPeriodic;
   let data = [..._sidePostings];
   if(!showExpired){
     data = data.filter(a => !a.deadline || a.deadline >= _todayStr);
   }
   if(!showAll){
     data = data.filter(a => a.status !== '不参加');
+  }
+  if(showPeriodic){
+    data = data.filter(a => (a.plan||[]).some(t => t.type === 'daily' || t.type === 'periodic'));
   }
   if(_sidePostingsSort==='value'){
     data.sort((a,b)=>b.value - a.value);
@@ -2093,6 +2170,9 @@ function _renderSidePostings(){
       </label>
       <label style="display:flex;align-items:center;gap:4px;margin-left:6px;font-size:13px;cursor:pointer">
         <input type="checkbox" onchange="_sidePostingsShowExpired=this.checked;_renderSidePostings()" ${showExpired?'checked':''}> 显示已过期
+      </label>
+      <label style="display:flex;align-items:center;gap:4px;margin-left:6px;font-size:13px;cursor:pointer">
+        <input type="checkbox" onchange="_sidePostingsShowPeriodic=this.checked;_renderSidePostings()" ${showPeriodic?'checked':''}> 只看有周期活动
       </label>
     </div>
     <div class="card">
@@ -2308,7 +2388,7 @@ function renderPostingProgress(activity){
         viewText = `<span style="color:#999;flex-shrink:0">同步中...</span>`;
       }
       html += `<div style="display:flex;gap:6px;align-items:center;padding:2px 0">`;
-      html += `<span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${v.full_name||v.file_name}</span>`;
+      html += `<span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${v.full_name||v.file_name}">${v.full_name||v.file_name}</span>`;
       html += `<span style="color:#999;flex-shrink:0">${date}</span>`;
       html += viewText;
       html += `<span style="flex-shrink:0">${bvidLink}</span>`;
@@ -2722,7 +2802,7 @@ async function showPlaybackDialog(activityId){
       totalView += viewCount;
       totalTarget += target;
       html += `<tr>
-        <td style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${v.full_name||v.file_name}</td>
+        <td style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${v.full_name||v.file_name}">${v.full_name||v.file_name}</td>
         <td><a href="https://www.bilibili.com/video/${bvid}" target="_blank" style="color:#00a1d6">${bvid}</a></td>
         <td>${viewCount.toLocaleString()}</td>
         <td><input class="pb-target" data-bv="${bvid}" type="number" min="0" value="${target}" style="width:70px;padding:4px 6px;border:1px solid #d0d5dd;border-radius:4px;font-size:12px"></td>
@@ -2926,7 +3006,7 @@ async function doImportEdited(){
     html += '<table><thead><tr><th>文件名</th><th>大小</th><th>推测游戏</th><th>状态</th></tr></thead><tbody>';
     for(const f of group.files){
       const statusBadge = f.imported ? '<span class="badge badge-done">已导入</span>' : '<span class="badge badge-pending">已存在</span>';
-      html += '<tr><td style="max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+f.file_name+'</td><td>'+fmtSize(f.file_size)+'</td><td>'+f.game_type+'</td><td>'+statusBadge+'</td></tr>';
+      html += '<tr><td style="max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="'+f.file_name+'">'+f.file_name+'</td><td>'+fmtSize(f.file_size)+'</td><td>'+f.game_type+'</td><td>'+statusBadge+'</td></tr>';
     }
     html += '</tbody></table></div>';
   }
