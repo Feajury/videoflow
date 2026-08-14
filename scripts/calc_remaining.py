@@ -77,6 +77,20 @@ def main():
             return False
         return True
 
+    def in_topic(v, tid, a):
+        if not v.get("topic_id") or v["topic_id"] != tid:
+            return False
+        pub_date = ((v.get("upload_result") or {}).get("uploaded_at") or "")[:10]
+        if not pub_date:
+            return False
+        start = (a.get("start_time") or "")[:10]
+        end = a.get("deadline") or ""
+        if start and pub_date < start:
+            return False
+        if end and pub_date > end:
+            return False
+        return True
+
     activities = postings.get("activities", [])
 
     filtered = []
@@ -118,45 +132,57 @@ def main():
         dl_remain = 0
         for a in items:
             plan = a.get("plan") or []
-            max_req = 0
+            # 按话题分组，每个话题独立结算剩余量
+            groups = {}
             for t in plan:
-                if t.get("type") in ("daily", "periodic"):
-                    cnt = t.get("period_count") or t.get("days") or 0
-                    total = cnt * (t.get("posts") or 0)
-                else:
-                    total = t.get("posts") or 0
-                if total > max_req:
-                    max_req = total
+                tid = t.get("topic_id")
+                if not tid:
+                    continue
+                groups.setdefault(tid, []).append(t)
+
+            req = 0
+            remain = 0
+            n_sched = 0
+            for tid, tiers in groups.items():
+                g_max = 0
+                for t in tiers:
+                    if t.get("type") in ("daily", "periodic"):
+                        cnt = t.get("period_count") or t.get("days") or 0
+                        total = cnt * (t.get("posts") or 0)
+                    else:
+                        total = t.get("posts") or 0
+                    if total > g_max:
+                        g_max = total
+                g_posted = sum(1 for v in published if in_topic(v, tid, a))
+                g_sched = [
+                    s
+                    for s in segments
+                    if s.get("status") == "ready"
+                    and s.get("scheduled_at")
+                    and s.get("topic_id") == tid
+                ]
+                req += g_max
+                n_sched += len(g_sched)
+                remain += max(0, g_max - g_posted - len(g_sched))
 
             posted = sum(1 for v in published if in_activity(v, a))
-
-            atids = set(t.get("topic_id") for t in plan if t.get("topic_id"))
-            sched = [
-                s
-                for s in segments
-                if s.get("status") == "ready"
-                and s.get("scheduled_at")
-                and s.get("topic_id") in atids
-            ]
-            n_sched = len(sched)
-            remain = max(0, max_req - posted - n_sched)
             dl_remain += remain
 
             if not summary_only:
                 icon = "🆕" if a["status"] == "待参加" else "📹"
                 sched_str = f" (+{n_sched}定时)" if n_sched else ""
 
-                posted_display = min(posted, max_req) if max_req > 0 else posted
+                posted_display = min(posted, req) if req > 0 else posted
                 if no_bar:
                     print(
-                        f"  {icon} {a['name']:<28} {posted}/{max_req}{sched_str}  还需 {remain}"
+                        f"  {icon} {a['name']:<28} {posted}/{req}{sched_str}  还需 {remain}"
                     )
                 else:
                     bar_len = 15
-                    filled = round(posted_display / max_req * bar_len) if max_req > 0 else 0
+                    filled = round(posted_display / req * bar_len) if req > 0 else 0
                     bar = "█" * filled + "░" * (bar_len - filled)
                     print(
-                        f"  {icon} {a['name']:<26} {bar} {posted}/{max_req}{sched_str}  还需 {remain}"
+                        f"  {icon} {a['name']:<26} {bar} {posted}/{req}{sched_str}  还需 {remain}"
                     )
 
         if not summary_only:

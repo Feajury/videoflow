@@ -173,6 +173,8 @@ _HTML = r"""<!DOCTYPE html>
   .stat-card{background:#fff;border-radius:8px;padding:16px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
   .stat-card .num{font-size:28px;font-weight:700;color:#1a1a2e}
   .stat-card .label{font-size:12px;color:#888;margin-top:2px}
+  .stat-card.clickable{cursor:pointer;transition:transform .1s,box-shadow .15s;border:1px solid transparent}
+  .stat-card.clickable:hover{transform:translateY(-2px);box-shadow:0 4px 12px rgba(0,0,0,.12);border-color:#00a1d6}
   .card{background:#fff;border-radius:8px;padding:20px;box-shadow:0 1px 3px rgba(0,0,0,.08);margin-bottom:16px}
   .card h2{font-size:15px;font-weight:600;margin-bottom:12px}
   table{width:100%;border-collapse:collapse;font-size:13px}
@@ -240,7 +242,9 @@ _HTML = r"""<!DOCTYPE html>
   .cover-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:4px 0;max-width:100%}
   .cover-item{position:relative;box-sizing:border-box;border:2px solid transparent;border-radius:6px;cursor:pointer;overflow:hidden;transition:border-color .15s}
   .cover-item:hover{border-color:#00a1d6}
-  .cover-item.selected{border-color:#00a1d6;box-shadow:0 0 0 2px #00a1d644}
+  .cover-item.selected{border-color:#00a1d6;box-shadow:0 0 0 3px #00a1d666,0 0 10px 2px rgba(0,161,214,.4);z-index:2}
+  .cover-item.selected img{filter:brightness(.78) saturate(1.15)}
+  .cover-item.selected::after{content:'✓';position:absolute;top:3px;right:3px;width:20px;height:20px;font-size:13px;line-height:20px;text-align:center;color:#fff;font-weight:700;background:#00a1d6;border-radius:50%;box-shadow:0 1px 4px rgba(0,0,0,.45)}
   .cover-item img{width:100%;height:68px;object-fit:cover;display:block;border-radius:4px}
   .cover-item .ts{position:absolute;bottom:2px;left:2px;font-size:10px;color:#fff;background:rgba(0,0,0,.6);padding:1px 4px;border-radius:3px;line-height:1.4}
   .cover-item.custom{height:68px;display:flex;align-items:center;justify-content:center;font-size:11px;color:#999;background:#f5f5f5;border-radius:4px}
@@ -322,6 +326,7 @@ _HTML = r"""<!DOCTYPE html>
     <a href="/side-postings">📝 投稿活动</a>
     <a href="/side-live">🎙️ 直播活动</a>
     <a href="/import-edited">📥 导入已剪辑</a>
+    <a href="/earnings">💰 收益</a>
   </div>
 </div>
 
@@ -377,8 +382,8 @@ async function renderDashboard(){
     <div class="stats">
       <div class="stat-card"><div class="num">${d.raw_pending}</div><div class="label">待剪辑</div></div>
       <div class="stat-card"><div class="num">${d.raw_processing}</div><div class="label">剪辑中</div></div>
-      <div class="stat-card"><div class="num">${d.seg_draft}</div><div class="label">待发布草稿</div></div>
-      <div class="stat-card"><div class="num">${d.seg_ready}</div><div class="label">待上传</div></div>
+      <div class="stat-card clickable" onclick="showPendingUploadDetail()" title="点击查看按游戏统计明细"><div class="num">${d.seg_ready}</div><div class="label">待上传</div></div>
+      <div class="stat-card"><div class="num">${d.seg_scheduled}</div><div class="label">定时发布</div></div>
       <div class="stat-card"><div class="num">${d.seg_uploaded}</div><div class="label">已发布</div></div>
     </div>
     <div class="card">
@@ -405,6 +410,26 @@ function renderRecentRaw(list){
   if(!list||!list.length)return'<span class="text-muted">暂无</span>';
   return list.map(v=>`<div style="padding:4px 0;font-size:13px"><a href="javascript:void(0)" class="video-link" data-path="${v.file_path}">${v.file_name}</a> ${badge(v.status,v.status)}</div>`).join('');
 }
+async function showPendingUploadDetail(){
+  const r=await api('GET','/api/stats/pending-upload');
+  const rows=(r.items||[]).map(i=>`<tr><td>${i.game}</td><td style="text-align:right;font-weight:600">${i.count}</td></tr>`).join('');
+  const m=document.getElementById('gameModal');
+  m.innerHTML=`
+    <div class="modal" style="max-width:420px">
+      <h2>📤 待上传明细</h2>
+      <p class="text-muted" style="margin:0 0 10px">按游戏统计（共 ${r.total} 个未定时稿件）</p>
+      <table>
+        <thead><tr><th>游戏</th><th style="text-align:right">数量</th></tr></thead>
+        <tbody>${rows||'<tr><td colspan="2" class="text-muted">暂无</td></tr>'}</tbody>
+      </table>
+      <div style="margin-top:16px;text-align:right">
+        <button class="btn" style="background:#eee" onclick="closeGameModal()">关闭</button>
+      </div>
+    </div>
+  `;
+  m.classList.add('open');
+}
+
 function renderRecentPub(list){
   if(!list||!list.length)return'<span class="text-muted">暂无</span>';
   return list.map(v=>`<div style="padding:4px 0;font-size:13px"><a href="javascript:void(0)" class="video-link" data-path="${v.file_path}">${v.full_name||v.file_name}</a> ${badge(v.status,v.status)}</div>`).join('');
@@ -1267,6 +1292,14 @@ async function loadScreenshots(segmentId, currentCover, force){
       info.textContent='当前封面（自定义路径）';
       info.title=currentCover;
       grid.prepend(info);
+    }else if(!currentCover && _selectedCoverIndex===-1){
+      // No cover selected, default to the first screenshot
+      const first=grid.querySelector('.cover-item');
+      if(first){
+        first.classList.add('selected');
+        _selectedCoverIndex=parseInt(first.dataset.index);
+        _selectedCoverPath=first.dataset.localPath;
+      }
     }
   }catch(e){
     grid.innerHTML='<div style="color:#999">截图加载失败</div>';
@@ -1941,6 +1974,7 @@ route = async function(){
   if(path==='/side-postings')return renderSidePostings();
   if(path==='/side-live')return renderSideLive();
   if(path==='/import-edited')return renderImportEdited();
+  if(path==='/earnings')return renderEarnings();
 };
 
 // ── Side: Postings (投稿活动) ──
@@ -2036,22 +2070,35 @@ async function calcRemaining(){
     let groupRemain = 0;
     let rows = '';
     for(const a of items){
-      let maxReq = 0;
-      for(const t of (a.plan||[])){
-        const total = (t.type === 'daily' || t.type === 'periodic')
-          ? ((t.posts||0) * ((t.period_count||t.days||0)))
-          : (t.posts||0);
-        if(total > maxReq) maxReq = total;
+      // 按话题分组计算，每个话题独立结算剩余量
+      const groups = new Map();
+      (a.plan||[]).forEach(t => {
+        if(!t.topic_id) return;
+        const key = t.topic_id;
+        if(!groups.has(key)) groups.set(key, {topic_id: t.topic_id, tiers: []});
+        groups.get(key).tiers.push(t);
+      });
+      let req = 0, remain = 0, schedTotal = 0;
+      for(const [,g] of groups){
+        let gMax = 0;
+        g.tiers.forEach(t => {
+          const total = (t.type === 'daily' || t.type === 'periodic')
+            ? ((t.posts||0) * ((t.period_count||t.days||0)))
+            : (t.posts||0);
+          if(total > gMax) gMax = total;
+        });
+        const gPosted = _publishedVideos.filter(v => _isInTopic(v, g.topic_id, a)).length;
+        const gSched = segments.filter(s => s.status==='ready' && s.scheduled_at && s.topic_id === g.topic_id).length;
+        req += gMax;
+        schedTotal += gSched;
+        remain += Math.max(0, gMax - gPosted - gSched);
       }
       const posted = _publishedVideos.filter(v => _isVideoInActivity(v, a)).length;
-      const atids = new Set((a.plan||[]).filter(t=>t.topic_id).map(t=>t.topic_id));
-      const sched = segments.filter(s => s.status==='ready' && s.scheduled_at && atids.has(s.topic_id)).length;
-      const remain = Math.max(0, maxReq - posted - sched);
       groupRemain += remain;
       const icon = a.status === '待参加' ? '🆕' : '📹';
-      const schedStr = sched ? ` (+${sched}定时)` : '';
+      const schedStr = schedTotal ? ` (+${schedTotal}定时)` : '';
       rows += `<tr><td style="padding:3px 6px;font-size:12px">${icon} ${a.name}</td>
-        <td style="padding:3px 6px;font-size:12px;text-align:center">${posted}/${maxReq}${schedStr}</td>
+        <td style="padding:3px 6px;font-size:12px;text-align:center">${posted}/${req}${schedStr}</td>
         <td style="padding:3px 6px;font-size:12px;text-align:center;font-weight:600;color:${remain>0?'#dc3545':'#28a745'}">${remain}</td></tr>`;
     }
     totalRemain += groupRemain;
@@ -2196,10 +2243,9 @@ function _renderSidePostings(){
               <td style="${ddlStyle}">${a.deadline}${diff>=0?` (${diff}天后)`:' (已过期)'}</td>
               <td><select onchange="updateSidePostingStatus('${a.id}',this.value)" style="padding:4px 8px;border-radius:4px;border:1px solid #d0d5dd;font-size:12px">${statusOpts}</select></td>
               <td>
-                ${a.plan && a.plan.length>0?renderPlanSummary(a.plan, a):''}
-                ${renderPostingProgress(a)}
-                <button class="btn btn-primary btn-sm" onclick="showSidePostingPlan('${a.id}')" style="margin-top:${renderPostingProgress(a)?'4':'0'}px">📋 规划</button>
-                <button class="btn btn-sm" style="background:#e8f4fd;color:#005c8a;margin-top:${renderPostingProgress(a)?'4':'0'}px" onclick="showPlaybackDialog('${a.id}')">▶️ 刷播</button>
+                ${a.plan && a.plan.length>0?renderPlanBlock(a.plan, a):''}
+                <button class="btn btn-primary btn-sm" onclick="showSidePostingPlan('${a.id}')" style="margin-top:${a.plan && a.plan.length>0?'4':'0'}px">📋 规划</button>
+                <button class="btn btn-sm" style="background:#e8f4fd;color:#005c8a;margin-top:${a.plan && a.plan.length>0?'4':'0'}px" onclick="showPlaybackDialog('${a.id}')">▶️ 刷播</button>
               </td>
             </tr>`;
           }).join('')}
@@ -2216,191 +2262,199 @@ async function updateSidePostingStatus(id, status){
   if(item) item.status = status;
 }
 
-function renderPlanSummary(plan, activity){
+function renderPlanBlock(plan, activity){
   if(!plan || plan.length===0) return '';
-  const topic = plan[0].topic_name || '';
-  let header = topic ? `<div style="font-size:11px;color:#005c8a;margin-bottom:4px">📌 话题: ${topic}</div>` : '';
-  
-  // 匹配已发布视频（跨活动共享 topic_id 判断）
-  const matchedVideos = _publishedVideos.filter(v => _isVideoInActivity(v, activity));
-  const postedCount = matchedVideos.length;
-  const totalViews = matchedVideos.reduce((sum, v) => {
-    const bvid = v.upload_result?.bvid;
-    return sum + (_publishedStats[bvid]?.view || 0);
-  }, 0);
-  
-  const lines = plan.map(t => {
-    const isPeriodic = t.type === 'daily' || t.type === 'periodic';
-    const required = isPeriodic ? (t.posts || 0) * (t.period_count || t.days || 0) : (t.posts || 0);
-    const requiredViews = t.views || 0;
-    const postsMet = required <= 0 || postedCount >= required;
-    const viewsMet = requiredViews <= 0 || totalViews >= requiredViews;
-    const isComplete = postsMet && viewsMet;
-    
-    if(isPeriodic){
-      const unit = t.period_unit || 'day';
-      const unitLabels = {day:'天',week:'周',biweek:'双周',month:'月'};
-      const unitLabel = unitLabels[unit] || '天';
-      const count = t.period_count || t.days || 0;
-      const bg = isComplete ? '#d4edda' : '#f8f9fa';
-      const color = isComplete ? '#155724' : '#666';
-      let desc = `${isComplete?'✅':'⬜'} ${t.name||'档位'} / ${count}${unitLabel}×${t.posts||0}稿/${unitLabel}`;
-      if(required) desc += ` (共${required}稿)`;
+  // 按话题分组，每个话题显示：要求档位 + 进度 + 投稿记录
+  const groups = new Map();
+  plan.forEach(t => {
+    const key = t.topic_id || '';
+    if(!groups.has(key)) groups.set(key, {topic_id: t.topic_id, topic_name: t.topic_name || '', tiers: []});
+    groups.get(key).tiers.push(t);
+  });
+  let html = '';
+  for(const [, g] of groups){
+    const topicName = g.topic_name || '未指定话题';
+    const matchedVideos = g.topic_id
+      ? _publishedVideos.filter(v => _isInTopic(v, g.topic_id, activity))
+      : [];
+    const postedCount = matchedVideos.length;
+    const totalViews = matchedVideos.reduce((sum, v) => {
+      const bvid = v.upload_result?.bvid;
+      return sum + (_publishedStats[bvid]?.view || 0);
+    }, 0);
+
+    const lines = g.tiers.map(t => {
+      const isPeriodic = t.type === 'daily' || t.type === 'periodic';
+      const required = isPeriodic ? (t.posts || 0) * (t.period_count || t.days || 0) : (t.posts || 0);
+      const requiredViews = t.views || 0;
+      const postsMet = required <= 0 || postedCount >= required;
+      const viewsMet = requiredViews <= 0 || totalViews >= requiredViews;
+      const isComplete = postsMet && viewsMet;
+
+      if(isPeriodic){
+        const unit = t.period_unit || 'day';
+        const unitLabels = {day:'天',week:'周',biweek:'双周',month:'月'};
+        const unitLabel = unitLabels[unit] || '天';
+        const count = t.period_count || t.days || 0;
+        const bg = isComplete ? '#d4edda' : '#f8f9fa';
+        const color = isComplete ? '#155724' : '#666';
+        let desc = `${isComplete?'✅':'⬜'} ${t.name||'档位'} / ${count}${unitLabel}×${t.posts||0}稿/${unitLabel}`;
+        if(required) desc += ` (共${required}稿)`;
+        if(t.reward) desc += ` / ¥${(t.reward||0).toLocaleString()}`;
+        if(t.remark) desc += ` <span style="color:#999;font-style:italic">(${t.remark})</span>`;
+        return `<div style="padding:3px 6px;border-radius:4px;background:${bg};color:${color};margin:1px 0">${desc}</div>`;
+      }
+      let desc = `${isComplete?'✅':'⬜'} ${t.name||'档位'} / ${t.posts||0}稿`;
+      if(t.views) desc += ` / ${t.views.toLocaleString()}播放`;
       if(t.reward) desc += ` / ¥${(t.reward||0).toLocaleString()}`;
       if(t.remark) desc += ` <span style="color:#999;font-style:italic">(${t.remark})</span>`;
+      const bg = isComplete ? '#d4edda' : '#f8f9fa';
+      const color = isComplete ? '#155724' : '#666';
       return `<div style="padding:3px 6px;border-radius:4px;background:${bg};color:${color};margin:1px 0">${desc}</div>`;
-    }
-    let desc = `${isComplete?'✅':'⬜'} ${t.name||'档位'} / ${t.posts||0}稿`;
-    if(t.views) desc += ` / ${t.views.toLocaleString()}播放`;
-    if(t.reward) desc += ` / ¥${(t.reward||0).toLocaleString()}`;
-    if(t.remark) desc += ` <span style="color:#999;font-style:italic">(${t.remark})</span>`;
-    const bg = isComplete ? '#d4edda' : '#f8f9fa';
-    const color = isComplete ? '#155724' : '#666';
-    return `<div style="padding:3px 6px;border-radius:4px;background:${bg};color:${color};margin:1px 0">${desc}</div>`;
-  }).join('');
-  return `<div style="font-size:11px;margin-bottom:6px;line-height:1.8">${header}${lines}</div>`;
-}
+    }).join('');
 
-function renderPostingProgress(activity){
-  if(!activity.plan || activity.plan.length === 0) return '';
-  
-  const topicIds = new Set();
-  activity.plan.forEach(t => {
-    if(t.topic_id) topicIds.add(t.topic_id);
-  });
-  if(topicIds.size === 0) return '';
-  
-  const matchedVideos = _publishedVideos.filter(v => _isVideoInActivity(v, activity));
-  
-  let maxPosts = 0;
-  let hasPeriodic = false;
-  activity.plan.forEach(t => {
-    const isPeriodic = t.type === 'daily' || t.type === 'periodic';
-    const total = isPeriodic ? (t.posts || 0) * (t.period_count || t.days || 0) : (t.posts || 0);
-    if(total > maxPosts) maxPosts = total;
-    if(isPeriodic) hasPeriodic = true;
-  });
-  
-  const posted = matchedVideos.length;
-  const pct = maxPosts > 0 ? Math.min(posted / maxPosts * 100, 100) : 0;
-  const barColor = pct >= 100 ? '#28a745' : pct >= 50 ? '#e67e22' : '#dc3545';
-  
-  let html = `<div style="margin-top:8px;padding-top:8px;border-top:1px solid #eee;font-size:12px">`;
-  
-  if(maxPosts > 0) {
-    html += `<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
-      <span style="font-size:11px;color:#666;white-space:nowrap">📊 ${posted}/${maxPosts}</span>
-      <div style="flex:1;height:6px;background:#eee;border-radius:3px;overflow:hidden">
-        <div style="height:100%;width:${pct}%;background:${barColor};border-radius:3px;transition:width .3s"></div>
-      </div>
-      <span style="font-size:11px;font-weight:600;color:${barColor}">${Math.round(pct)}%</span>
-    </div>`;
-  }
-  
-  if(hasPeriodic && activity.start_time && activity.deadline && maxPosts > 0) {
-    const s = new Date(activity.start_time.slice(0,10));
-    const e = new Date(activity.deadline.slice(0,10));
-    const D = 86400000;
-    const unitLabels = {day:'天',week:'周',biweek:'双周',month:'月'};
-    activity.plan.forEach(t => {
-      if(t.type !== 'daily' && t.type !== 'periodic') return;
-      const unit = t.period_unit || 'day';
-      if(unit === 'day') return; // 天粒度太细，不展示逐日卡片
-      const ul = unitLabels[unit] || '天';
-      const cnt = t.period_count || t.days || 0;
-      const ppp = t.posts || 0;
-      if(cnt <= 0 || ppp <= 0) return;
+    html += `<div style="font-size:11px;margin-bottom:8px;line-height:1.8">`;
+    html += `<div style="font-size:11px;color:#005c8a;margin:4px 0 4px;font-weight:600">📌 话题: ${topicName}</div>`;
+    html += lines;
 
-      const ranges = [];
-      const endRef = new Date(e.getTime() + D);
-
-      if(unit === 'week') {
-        const dow = endRef.getDay();
-        const monOff = dow === 0 ? 6 : dow - 1;
-        const weekEnd = new Date(endRef.getTime() - monOff * D + 7 * D);
-        for(let i = 0; i < cnt; i++) {
-          const pE = new Date(weekEnd.getTime() - 7 * D * (cnt - 1 - i));
-          ranges.push({pS: new Date(pE.getTime() - 7 * D), pE});
-        }
-      } else if(unit === 'month') {
-        for(let i = 0; i < cnt; i++) {
-          const pE = new Date(e.getFullYear(), e.getMonth() + 1 - i, 1);
-          ranges.push({pS: new Date(pE.getFullYear(), pE.getMonth() - 1, 1), pE});
-        }
-        ranges.reverse();
-      } else if(unit === 'biweek') {
-        const dow = endRef.getDay();
-        const monOff = dow === 0 ? 6 : dow - 1;
-        const refMon = new Date(endRef.getTime() - monOff * D);
-        const daysPast = Math.ceil((endRef - refMon) / D);
-        const biEnd = new Date(refMon.getTime() + 14 * D * Math.ceil(daysPast / 14));
-        for(let i = 0; i < cnt; i++) {
-          const pE = new Date(biEnd.getTime() - 14 * D * (cnt - 1 - i));
-          ranges.push({pS: new Date(pE.getTime() - 14 * D), pE});
-        }
-      } else {
-        for(let i = 0; i < cnt; i++) {
-          const pE = new Date(endRef.getTime() - D * (cnt - 1 - i));
-          ranges.push({pS: new Date(pE.getTime() - D), pE});
-        }
-      }
-
-      // clamp to activity start
-      ranges.forEach(r => { if(r.pS < s) r.pS = s; });
-
-      html += `<div style="margin:6px 0 4px;font-size:11px;font-weight:600;color:#555">📌 ${t.name||'档位'} ${cnt}${ul}×${ppp}稿/${ul}</div>`;
-      html += `<div style="display:flex;gap:4px;flex-wrap:wrap">`;
-      ranges.forEach((r, i) => {
-        const pp = matchedVideos.filter(v => {
-          const pd = v.upload_result?.uploaded_at ? new Date(v.upload_result.uploaded_at.slice(0,10)) : null;
-          return pd && pd >= r.pS && pd < r.pE;
-        });
-        const n = pp.length;
-        const met = n >= ppp;
-        const bg = met ? '#d4edda' : n > 0 ? '#fff3cd' : '#f8f9fa';
-        const bc = met ? '#28a745' : n > 0 ? '#ffc107' : '#dee2e6';
-        html += `<div style="flex:1;min-width:70px;padding:6px 4px;background:${bg};border:1px solid ${bc};border-radius:6px;text-align:center;font-size:10px">
-          <div style="font-weight:600;color:#555;margin-bottom:2px">第${i+1}${ul}</div>
-          <div style="font-size:13px;font-weight:700;color:${met?'#28a745':n>0?'#e67e22':'#999'}">${n}/${ppp}</div>
-          <div style="font-size:9px;color:#888">${met?'✅':'⬜'}</div>
-        </div>`;
+    if(g.topic_id){
+      let maxPosts = 0;
+      let hasPeriodic = false;
+      g.tiers.forEach(t => {
+        const isPeriodic = t.type === 'daily' || t.type === 'periodic';
+        const total = isPeriodic ? (t.posts || 0) * (t.period_count || t.days || 0) : (t.posts || 0);
+        if(total > maxPosts) maxPosts = total;
+        if(isPeriodic) hasPeriodic = true;
       });
-      html += `</div>`;
-    });
-  }
-  
-  if(matchedVideos.length > 0) {
-    html += `<div style="margin-top:6px;max-height:80px;overflow-y:auto;font-size:11px;line-height:1.6;background:#f8f9fa;border-radius:6px;padding:4px 6px">`;
-    for(const v of matchedVideos) {
-      const bvid = v.upload_result?.bvid;
-      const bvidLink = bvid ? `<a href="https://www.bilibili.com/video/${bvid}" target="_blank" style="color:#00a1d6">${bvid}</a>` : '-';
-      const date = v.upload_result?.uploaded_at ? new Date(v.upload_result.uploaded_at).toLocaleDateString('zh-CN') : '-';
-      const viewCount = bvid && _publishedStats[bvid]?.view;
-      let viewText = '';
-      if(viewCount != null){
-        viewText = viewCount >= 1000
-          ? `${(viewCount/1000).toFixed(1)}K播放`
-          : `${viewCount}播放`;
-        viewText = `<span style="color:#e67e22;flex-shrink:0;font-weight:500">${viewText}</span>`;
-      } else if(_publishedStats[bvid] === null) {
-        viewText = `<span style="color:#e74c3c;flex-shrink:0">查询失败</span>`;
-      } else if(bvid && _statsSyncing) {
-        viewText = `<span style="color:#999;flex-shrink:0">同步中...</span>`;
+      const pct = maxPosts > 0 ? Math.min(postedCount / maxPosts * 100, 100) : 0;
+      const barColor = pct >= 100 ? '#28a745' : pct >= 50 ? '#e67e22' : '#dc3545';
+
+      if(maxPosts > 0) {
+        html += `<div style="display:flex;align-items:center;gap:8px;margin:6px 0">
+        <span style="font-size:11px;color:#666;white-space:nowrap">📊 ${postedCount}/${maxPosts}</span>
+        <div style="flex:1;height:6px;background:#eee;border-radius:3px;overflow:hidden">
+          <div style="height:100%;width:${pct}%;background:${barColor};border-radius:3px;transition:width .3s"></div>
+        </div>
+        <span style="font-size:11px;font-weight:600;color:${barColor}">${Math.round(pct)}%</span>
+      </div>`;
       }
-      html += `<div style="display:flex;gap:6px;align-items:center;padding:2px 0">`;
-      html += `<span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${v.full_name||v.file_name}">${v.full_name||v.file_name}</span>`;
-      html += `<span style="color:#999;flex-shrink:0">${date}</span>`;
-      html += viewText;
-      html += `<span style="flex-shrink:0">${bvidLink}</span>`;
-      html += `</div>`;
+
+      if(hasPeriodic && activity.start_time && activity.deadline && maxPosts > 0) {
+        const s = new Date(activity.start_time.slice(0,10));
+        const e = new Date(activity.deadline.slice(0,10));
+        const D = 86400000;
+        const unitLabels = {day:'天',week:'周',biweek:'双周',month:'月'};
+        g.tiers.forEach(t => {
+          if(t.type !== 'daily' && t.type !== 'periodic') return;
+          const unit = t.period_unit || 'day';
+          if(unit === 'day') return; // 天粒度太细，不展示逐日卡片
+          const ul = unitLabels[unit] || '天';
+          const cnt = t.period_count || t.days || 0;
+          const ppp = t.posts || 0;
+          if(cnt <= 0 || ppp <= 0) return;
+
+          const ranges = [];
+          const endRef = new Date(e.getTime() + D);
+
+          if(unit === 'week') {
+            const dow = endRef.getDay();
+            const monOff = dow === 0 ? 6 : dow - 1;
+            const weekEnd = new Date(endRef.getTime() - monOff * D + 7 * D);
+            for(let i = 0; i < cnt; i++) {
+              const pE = new Date(weekEnd.getTime() - 7 * D * (cnt - 1 - i));
+              ranges.push({pS: new Date(pE.getTime() - 7 * D), pE});
+            }
+          } else if(unit === 'month') {
+            for(let i = 0; i < cnt; i++) {
+              const pE = new Date(e.getFullYear(), e.getMonth() + 1 - i, 1);
+              ranges.push({pS: new Date(pE.getFullYear(), pE.getMonth() - 1, 1), pE});
+            }
+            ranges.reverse();
+          } else if(unit === 'biweek') {
+            const dow = endRef.getDay();
+            const monOff = dow === 0 ? 6 : dow - 1;
+            const refMon = new Date(endRef.getTime() - monOff * D);
+            const daysPast = Math.ceil((endRef - refMon) / D);
+            const biEnd = new Date(refMon.getTime() + 14 * D * Math.ceil(daysPast / 14));
+            for(let i = 0; i < cnt; i++) {
+              const pE = new Date(biEnd.getTime() - 14 * D * (cnt - 1 - i));
+              ranges.push({pS: new Date(pE.getTime() - 14 * D), pE});
+            }
+          } else {
+            for(let i = 0; i < cnt; i++) {
+              const pE = new Date(endRef.getTime() - D * (cnt - 1 - i));
+              ranges.push({pS: new Date(pE.getTime() - D), pE});
+            }
+          }
+
+          // clamp to activity start
+          ranges.forEach(r => { if(r.pS < s) r.pS = s; });
+
+          html += `<div style="margin:6px 0 4px;font-size:11px;font-weight:600;color:#555">📌 ${t.name||'档位'} ${cnt}${ul}×${ppp}稿/${ul}</div>`;
+          html += `<div style="display:flex;gap:4px;flex-wrap:wrap">`;
+          ranges.forEach((r, i) => {
+            const pp = matchedVideos.filter(v => {
+              const pd = v.upload_result?.uploaded_at ? new Date(v.upload_result.uploaded_at.slice(0,10)) : null;
+              return pd && pd >= r.pS && pd < r.pE;
+            });
+            const n = pp.length;
+            const met = n >= ppp;
+            const bg = met ? '#d4edda' : n > 0 ? '#fff3cd' : '#f8f9fa';
+            const bc = met ? '#28a745' : n > 0 ? '#ffc107' : '#dee2e6';
+            html += `<div style="flex:1;min-width:70px;padding:6px 4px;background:${bg};border:1px solid ${bc};border-radius:6px;text-align:center;font-size:10px">
+            <div style="font-weight:600;color:#555;margin-bottom:2px">第${i+1}${ul}</div>
+            <div style="font-size:13px;font-weight:700;color:${met?'#28a745':n>0?'#e67e22':'#999'}">${n}/${ppp}</div>
+            <div style="font-size:9px;color:#888">${met?'✅':'⬜'}</div>
+          </div>`;
+          });
+          html += `</div>`;
+        });
+      }
+
+      if(matchedVideos.length > 0) {
+        html += `<div style="margin-top:6px;max-height:80px;overflow-y:auto;font-size:11px;line-height:1.6;background:#f8f9fa;border-radius:6px;padding:4px 6px">`;
+        for(const v of matchedVideos) {
+          const bvid = v.upload_result?.bvid;
+          const bvidLink = bvid ? `<a href="https://www.bilibili.com/video/${bvid}" target="_blank" style="color:#00a1d6">${bvid}</a>` : '-';
+          const date = v.upload_result?.uploaded_at ? new Date(v.upload_result.uploaded_at).toLocaleDateString('zh-CN') : '-';
+          const viewCount = bvid && _publishedStats[bvid]?.view;
+          let viewText = '';
+          if(viewCount != null){
+            viewText = viewCount >= 1000
+              ? `${(viewCount/1000).toFixed(1)}K播放`
+              : `${viewCount}播放`;
+            viewText = `<span style="color:#e67e22;flex-shrink:0;font-weight:500">${viewText}</span>`;
+          } else if(_publishedStats[bvid] === null) {
+            viewText = `<span style="color:#e74c3c;flex-shrink:0">查询失败</span>`;
+          } else if(bvid && _statsSyncing) {
+            viewText = `<span style="color:#999;flex-shrink:0">同步中...</span>`;
+          }
+          html += `<div style="display:flex;gap:6px;align-items:center;padding:2px 0">`;
+          html += `<span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${v.full_name||v.file_name}">${v.full_name||v.file_name}</span>`;
+          html += `<span style="color:#999;flex-shrink:0">${date}</span>`;
+          html += viewText;
+          html += `<span style="flex-shrink:0">${bvidLink}</span>`;
+          html += `</div>`;
+        }
+        html += `</div>`;
+      }
     }
     html += `</div>`;
-  } else {
-    html += `<div class="text-muted" style="font-size:11px;margin-top:6px">暂无投稿</div>`;
   }
-  
-  html += `</div>`;
   return html;
+}
+
+// 判断视频是否属于指定话题且在该活动区间内
+function _isInTopic(v, topic_id, activity){
+  if(!v.topic_id || !topic_id) return false;
+  if(v.topic_id !== topic_id) return false;
+  const pubDate = v.upload_result?.uploaded_at ? v.upload_result.uploaded_at.slice(0,10) : '';
+  if(!pubDate) return false;
+  const start = activity.start_time ? activity.start_time.slice(0,10) : '';
+  const end = activity.deadline || '';
+  if(start && pubDate < start) return false;
+  if(end && pubDate > end) return false;
+  return true;
 }
 
 // ── Side Postings: Planning Modal ──
@@ -2413,26 +2467,14 @@ function showSidePostingPlan(id){
   const plan = a.plan || [];
   const m = document.getElementById('gameModal');
   m.innerHTML = `
-    <div class="modal" style="max-width:600px">
+    <div class="modal" style="max-width:680px">
       <h2>📋 投稿规划</h2>
       <div class="msg msg-info" style="font-size:13px">${a.name}</div>
-      <div class="field">
-        <label>关联B站活动</label>
-        <div class="combo-wrap" id="planTopicWrap">
-          <div class="combo-trigger" id="planTopicTrigger" onclick="togglePlanTopic()">
-            <span id="planTopicText">${plan.length>0&&plan[0].topic_name?plan[0].topic_name:'-- 选择活动/话题 --'}</span>
-            <span class="combo-arrow">▾</span>
-          </div>
-          <div class="combo-dropdown" id="planTopicDropdown" style="display:none">
-            <div class="search"><input type="text" placeholder="搜索话题..." oninput="onPlanTopicSearch(this.value)" autocomplete="off"></div>
-            <div class="combo-options" id="planTopicOptions"></div>
-          </div>
-        </div>
-      </div>
-      <div id="planTierRows">
+      <div class="msg" style="font-size:12px;margin-bottom:8px">先「添加话题」，再在每个话题下「添加档位」。一个活动可关联多个话题。</div>
+      <div id="planTopicGroups">
       </div>
       <div style="margin-bottom:12px">
-        <button class="btn btn-sm" style="background:#e8f4fd;color:#005c8a" onclick="addTierRow()">+ 添加档位</button>
+        <button class="btn btn-sm" style="background:#e8f4fd;color:#005c8a" onclick="addPlanTopicGroup(null)">+ 添加话题</button>
       </div>
       <div class="msg msg-info" style="font-size:13px;text-align:center" id="totalSummary">暂无档位</div>
       <div class="flex" style="margin-top:16px">
@@ -2442,29 +2484,72 @@ function showSidePostingPlan(id){
     </div>
   `;
   m.classList.add('open');
-  // Set plan topic state from existing plan
-  if(plan.length>0 && plan[0].topic_id){
-    _planTopicId = plan[0].topic_id;
-    _planTopicName = plan[0].topic_name || '';
+  // 按话题分组恢复已保存的规划，再展开成「话题组 + 档位」结构
+  const groups = new Map();
+  plan.forEach(t => {
+    const key = t.topic_id || '';
+    if(!groups.has(key)) groups.set(key, {topic_id: t.topic_id, topic_name: t.topic_name || '', tiers: []});
+    groups.get(key).tiers.push(t);
+  });
+  if(groups.size === 0){
+    const g = addPlanTopicGroup(null);
+    addTierRowTo(g, null);
   } else {
-    _planTopicId = null;
-    _planTopicName = '';
-  }
-  // Populate tier rows
-  if(plan.length>0){
-    plan.forEach(t => addTierRow(t));
-  } else {
-    addTierRow();
+    for(const [, grp] of groups){
+      const g = addPlanTopicGroup({topic_id: grp.topic_id, topic_name: grp.topic_name});
+      if(grp.tiers.length === 0) addTierRowTo(g, null);
+      grp.tiers.forEach(t => addTierRowTo(g, t));
+    }
   }
   updateTotalSummary();
 }
 
-function addTierRow(data){
-  const container = document.getElementById('planTierRows');
+function addPlanTopicGroup(data){
+  const container = document.getElementById('planTopicGroups');
+  const group = document.createElement('div');
+  group.className = 'plan-topic-group';
+  group.style.cssText = 'margin:8px 0;padding:8px;background:#f8f9fa;border-radius:6px;border:1px solid #e3e8ef';
+  group.innerHTML = `
+    <div style="display:flex;gap:6px;align-items:center;margin-bottom:6px;flex-wrap:wrap">
+      <span style="font-size:12px;color:#666;flex-shrink:0">话题</span>
+      <div class="combo-wrap plan-topic" data-id="${data&&data.topic_id?data.topic_id:''}" data-name="${data&&data.topic_name?data.topic_name:''}" style="flex:1;min-width:170px">
+        <div class="combo-trigger" onclick="togglePlanTopic(this)">
+          <span class="combo-topic-text">${data&&data.topic_name?data.topic_name:'-- 选择话题 --'}</span>
+          <span class="combo-arrow">▾</span>
+        </div>
+        <div class="combo-dropdown" style="display:none">
+          <div class="search"><input type="text" placeholder="搜索话题..." oninput="onPlanTopicSearch(this)" autocomplete="off"></div>
+          <div class="combo-options"></div>
+        </div>
+      </div>
+      <button class="btn btn-sm btn-danger" onclick="removePlanTopicGroup(this)" style="padding:4px 8px">✕ 移除话题</button>
+    </div>
+    <div class="plan-group-tiers"></div>
+    <div style="margin-top:6px">
+      <button class="btn btn-sm" style="background:#e8f4fd;color:#005c8a" onclick="addTierRow(this)">+ 添加档位</button>
+    </div>`;
+  container.appendChild(group);
+  return group;
+}
+
+function removePlanTopicGroup(btn){
+  const groups = document.querySelectorAll('#planTopicGroups .plan-topic-group');
+  if(groups.length <= 1) return;
+  btn.closest('.plan-topic-group').remove();
+  updateTotalSummary();
+}
+
+function addTierRow(btn){
+  const groupEl = btn.closest('.plan-topic-group');
+  addTierRowTo(groupEl, null);
+}
+
+function addTierRowTo(groupEl, data){
+  const container = groupEl.querySelector('.plan-group-tiers');
   const row = document.createElement('div');
   row.className = 'tier-row';
   const isPeriodic = data && (data.type === 'daily' || data.type === 'periodic');
-  row.style.cssText = 'display:flex;gap:6px;align-items:center;margin-bottom:8px;padding:8px;background:#f8f9fa;border-radius:6px;flex-wrap:wrap';
+  row.style.cssText = 'display:flex;gap:6px;align-items:center;margin-bottom:8px;padding:8px;background:#fff;border:1px solid #e3e8ef;border-radius:6px;flex-wrap:wrap';
   const unit = data && data.period_unit ? data.period_unit : 'day';
   const unitLabels = {day:'天',week:'周',biweek:'双周',month:'月'};
   const unitOpts = ['day','week','biweek','month'].map(u =>
@@ -2495,10 +2580,13 @@ function addTierRow(data){
     <button class="btn btn-sm btn-danger" onclick="removeTierRow(this)" style="padding:4px 8px">✕</button>
   `;
   container.appendChild(row);
+  updateTotalSummary();
 }
 
 function removeTierRow(btn){
-  const rows = document.querySelectorAll('.tier-row');
+  const groupEl = btn.closest('.plan-topic-group');
+  if(!groupEl) return;
+  const rows = groupEl.querySelectorAll('.tier-row');
   if(rows.length <= 1) return;
   btn.closest('.tier-row').remove();
   updateTotalSummary();
@@ -2549,27 +2637,31 @@ function updateTotalSummary(){
   document.getElementById('totalSummary').innerHTML = parts.join('<br>') || '暂无档位';
 }
 
-// ── Plan Topic Selector (independent from editSegment) ──
-let _planTopicId = null;
-let _planTopicName = '';
-let _planSearchTimer = null;
+// ── Plan Topic Selector: 每个话题组一个选择器（多话题） ──
 
-function togglePlanTopic(){
-  const dd = document.getElementById('planTopicDropdown');
-  if(!dd) return;
+function togglePlanTopic(el){
+  const wrap = el.closest('.combo-wrap');
+  const dd = wrap.querySelector('.combo-dropdown');
   const opening = dd.style.display === 'none';
+  const all = document.querySelectorAll('#planTopicGroups .combo-dropdown');
+  all.forEach(d => { if(d !== dd) d.style.display = 'none'; });
   dd.style.display = opening ? '' : 'none';
   if(opening){
-    dd.querySelector('input').focus();
-    dd.querySelector('input').value = '';
-    searchPlanTopics();
+    const input = dd.querySelector('input');
+    input.value = '';
+    input.focus();
+    searchPlanTopic(input);
   }
 }
 
-async function searchPlanTopics(q){
-  const keywords = (q || '').trim();
-  if(!keywords) return;
-  const list = document.getElementById('planTopicOptions');
+async function searchPlanTopic(input){
+  const keywords = (input.value || '').trim();
+  const wrap = input.closest('.combo-wrap');
+  const list = wrap.querySelector('.combo-options');
+  if(!keywords){
+    list.innerHTML = '<div class="combo-option" style="color:#999;cursor:default">请输入关键词搜索</div>';
+    return;
+  }
   list.innerHTML = '<div class="combo-option" style="color:#999;cursor:default">搜索中…</div>';
   let topics;
   try{
@@ -2581,62 +2673,70 @@ async function searchPlanTopics(q){
     list.innerHTML = '<div class="combo-option" style="color:#999;cursor:default">加载失败</div>';
     return;
   }
-  let optsHtml = '<div class="combo-option" data-value="" data-label="-- 不选择话题 --" onclick="selectPlanTopic(this)">-- 不选择话题 --</div>';
+  const curId = parseInt(wrap.dataset.id) || 0;
+  let optsHtml = '<div class="combo-option" data-value="" data-label="" onclick="selectPlanTopic(this)">-- 不选择话题 --</div>';
   for(const t of topics){
-    const sel = t.topic_id === _planTopicId;
+    const sel = t.topic_id === curId;
     optsHtml += `<div class="combo-option${sel?' selected':''}" data-value="${t.topic_id}" data-label="${t.topic_name}" onclick="selectPlanTopic(this)">${t.topic_name}</div>`;
   }
   list.innerHTML = optsHtml;
 }
 
-function onPlanTopicSearch(v){
-  clearTimeout(_planSearchTimer);
-  _planSearchTimer = setTimeout(() => searchPlanTopics(v), 200);
+function onPlanTopicSearch(input){
+  clearTimeout(input._planTopicTimer);
+  input._planTopicTimer = setTimeout(() => searchPlanTopic(input), 200);
 }
 
 function selectPlanTopic(el){
-  const value = el.dataset.value;
-  const label = el.dataset.label || el.textContent;
-  _planTopicId = parseInt(value) || null;
-  _planTopicName = _planTopicId ? label : '';
-  document.getElementById('planTopicText').textContent = _planTopicId ? label : '-- 选择活动/话题 --';
-  document.getElementById('planTopicDropdown').style.display = 'none';
-  document.querySelectorAll('#planTopicOptions .combo-option').forEach(o => o.classList.remove('selected'));
+  const wrap = el.closest('.combo-wrap');
+  const value = el.dataset.value || '';
+  const label = el.dataset.label || '';
+  wrap.dataset.id = value;
+  wrap.dataset.name = label;
+  wrap.querySelector('.combo-topic-text').textContent = value ? label : '-- 选择话题 --';
+  wrap.querySelector('.combo-dropdown').style.display = 'none';
+  wrap.querySelectorAll('.combo-option').forEach(o => o.classList.remove('selected'));
   el.classList.add('selected');
 }
 
 // close plan topic combo on outside click
 document.addEventListener('click', function(e){
-  const wrap = document.getElementById('planTopicWrap');
-  if(wrap && !wrap.contains(e.target)){
-    const dd = document.getElementById('planTopicDropdown');
-    if(dd) dd.style.display = 'none';
-  }
+  document.querySelectorAll('#planTopicGroups .combo-dropdown').forEach(dd => {
+    if(dd.style.display !== 'none' && !dd.closest('.combo-wrap').contains(e.target)){
+      dd.style.display = 'none';
+    }
+  });
 });
 
 async function saveSidePostingPlan(){
   const a = _planningActivity;
   if(!a) return;
-  const rows = document.querySelectorAll('.tier-row');
+  const groups = document.querySelectorAll('#planTopicGroups .plan-topic-group');
   const tiers = [];
-  rows.forEach(r => {
-    const type = r.querySelector('.tier-type').value;
-    const name = r.querySelector('.tier-name').value.trim();
-    const remark = r.querySelector('.tier-remark').value.trim();
-    const reward = parseInt(r.querySelector('.tier-reward').value) || 0;
-    let days = 0, posts = 0, views = 0, period_count = 0, period_unit = 'day';
-    if(type === 'periodic'){
-      period_count = parseInt(r.querySelector('.tier-period-count').value) || 0;
-      period_unit = r.querySelector('.tier-period-unit').value;
-      posts = parseInt(r.querySelector('.tier-fields-periodic .tier-posts').value) || 0;
-      days = period_count;  // keep days for backward compat
-    } else {
-      posts = parseInt(r.querySelector('.tier-fields-normal .tier-posts').value) || 0;
-      views = parseInt(r.querySelector('.tier-views').value) || 0;
-    }
-    if(name || posts || views || period_count || reward){
-      tiers.push({name, type, posts, views, days: period_count, period_count, period_unit, reward, remark, topic_id: _planTopicId, topic_name: _planTopicName});
-    }
+  groups.forEach(g => {
+    const tWrap = g.querySelector('.plan-topic');
+    const topic_id = tWrap ? (parseInt(tWrap.dataset.id) || null) : null;
+    const topic_name = tWrap ? (tWrap.dataset.name || '') : '';
+    const rows = g.querySelectorAll('.tier-row');
+    rows.forEach(r => {
+      const type = r.querySelector('.tier-type').value;
+      const name = r.querySelector('.tier-name').value.trim();
+      const remark = r.querySelector('.tier-remark').value.trim();
+      const reward = parseInt(r.querySelector('.tier-reward').value) || 0;
+      let days = 0, posts = 0, views = 0, period_count = 0, period_unit = 'day';
+      if(type === 'periodic'){
+        period_count = parseInt(r.querySelector('.tier-period-count').value) || 0;
+        period_unit = r.querySelector('.tier-period-unit').value;
+        posts = parseInt(r.querySelector('.tier-fields-periodic .tier-posts').value) || 0;
+        days = period_count;  // keep days for backward compat
+      } else {
+        posts = parseInt(r.querySelector('.tier-fields-normal .tier-posts').value) || 0;
+        views = parseInt(r.querySelector('.tier-views').value) || 0;
+      }
+      if(name || posts || views || period_count || reward){
+        tiers.push({name, type, posts, views, days: period_count, period_count, period_unit, reward, remark, topic_id, topic_name});
+      }
+    });
   });
   if(tiers.length === 0){
     alert('请至少填写一个档位');
@@ -3014,6 +3114,126 @@ async function doImportEdited(){
   el.innerHTML = html;
 }
 
+// ── B站收益 ──
+let _earnData = null;
+let _earnSort = 'time';
+let _earnFilter = '';
+
+async function renderEarnings(){
+  render(`
+    <div class="page-title">💰 B站收益
+      <button class="btn btn-primary" onclick="loadEarnings()" style="vertical-align:middle;margin-left:12px" id="earnRefreshBtn">🔄 加载收益</button>
+    </div>
+    <div class="card" id="earnSummary" style="display:none">
+      <h2>汇总</h2>
+      <div class="stats" id="earnSummaryInner"></div>
+    </div>
+    <div class="card">
+      <div class="mb-12 flex" id="earnFilters" style="display:none">
+        <input id="earnSearch" placeholder="搜索活动名称..." style="padding:6px 10px;border:1px solid #d0d5dd;border-radius:6px;font-size:13px;width:220px" oninput="_earnFilter=this.value;renderEarnTable()">
+        <button class="btn ${_earnSort==='time'?'btn-primary':''}" onclick="_earnSort='time';renderEarnTable()">⏰ 按时间</button>
+        <button class="btn ${_earnSort==='amount'?'btn-primary':''}" onclick="_earnSort='amount';renderEarnTable()">💰 按金额</button>
+      </div>
+      <div class="table-wrap" id="earnTable"><div class="text-muted" style="padding:12px">点击「🔄 加载收益」从 B站拉取活动收益明细</div></div>
+    </div>
+  `);
+  if(_earnData) renderEarnUI(_earnData);
+  else loadEarnings();
+}
+
+async function loadEarnings(){
+  const btn = document.getElementById('earnRefreshBtn');
+  if(btn) btn.disabled = true;
+  const table = document.getElementById('earnTable');
+  if(table) table.innerHTML = '<span class="loading"></span> <span class="text-muted">拉取中...</span>';
+  try{
+    const r = await api('POST','/api/earnings/shell',{limit:100});
+    if(r.error){
+      if(table) table.innerHTML = '<div class="msg msg-error">❌ 拉取失败：'+r.error+'</div>';
+      return;
+    }
+    _earnData = r;
+    renderEarnUI(r);
+  }catch(e){
+    if(table) table.innerHTML = '<div class="msg msg-error">❌ 请求失败：'+e.message+'</div>';
+  }finally{
+    if(btn){ btn.disabled = false; btn.textContent = '🔄 加载收益'; }
+  }
+}
+
+function fmtMoney(n){ return '¥' + (Number(n)/100).toLocaleString('zh-CN'); }
+
+function _dayStr(ts){
+  const d=new Date(ts*1000);
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+}
+function _monthStr(ts){
+  const d=new Date(ts*1000);
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
+}
+
+function renderEarnUI(d){
+  const filters = document.getElementById('earnFilters');
+  const summary = document.getElementById('earnSummary');
+  if(filters) filters.style.display = '';
+  if(summary) summary.style.display = '';
+
+  // 汇总：今日 / 昨日 / 本月 / 上月 / 累计（与正常收益页一致）
+  const items = d.items || [];
+  const total = items.reduce((s,x)=>s+(x.amount||0),0);
+  const now = new Date();
+  const today = now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0');
+  const prev = new Date(now.getFullYear(), now.getMonth()-1, 1);
+  const thisMonth = now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0');
+  const lastMonth = prev.getFullYear()+'-'+String(prev.getMonth()+1).padStart(2,'0');
+  const yesterday = _dayStr(Date.now()/1000 - 86400);
+
+  let todayAmt=0, yesterdayAmt=0, thisMonthAmt=0, lastMonthAmt=0;
+  for(const x of items){
+    const ds=_dayStr(x.time), ms=_monthStr(x.time);
+    if(ds===today) todayAmt+=x.amount;
+    if(ds===yesterday) yesterdayAmt+=x.amount;
+    if(ms===thisMonth) thisMonthAmt+=x.amount;
+    if(ms===lastMonth) lastMonthAmt+=x.amount;
+  }
+
+  const sumEl = document.getElementById('earnSummaryInner');
+  if(sumEl){
+    sumEl.innerHTML = `
+      <div class="stat-card"><div class="num" style="font-size:24px">${fmtMoney(total)}</div><div class="label">累计收益</div></div>
+      <div class="stat-card"><div class="num">${fmtMoney(thisMonthAmt)}</div><div class="label">本月收益</div></div>
+      <div class="stat-card"><div class="num">${fmtMoney(lastMonthAmt)}</div><div class="label">上月收益</div></div>
+      <div class="stat-card"><div class="num">${fmtMoney(todayAmt)}</div><div class="label">今日收益</div></div>
+      <div class="stat-card"><div class="num">${fmtMoney(yesterdayAmt)}</div><div class="label">昨日收益</div></div>
+      <div class="stat-card"><div class="num">${items.length}</div><div class="label">收益笔数</div></div>
+    `;
+  }
+  renderEarnTable();
+}
+
+function renderEarnTable(){
+  const table = document.getElementById('earnTable');
+  if(!table || !_earnData) return;
+  let items = [..._earnData.items];
+  const kw = (_earnFilter||'').trim().toLowerCase();
+  if(kw) items = items.filter(x=>x.activity_name.toLowerCase().includes(kw));
+  if(_earnSort==='amount') items.sort((a,b)=>(b.amount||0)-(a.amount||0));
+  else items.sort((a,b)=>(b.time||0)-(a.time||0));
+  table.innerHTML = `
+    <table>
+      <thead><tr><th>活动名称</th><th>收益时间</th><th>收益金额</th></tr></thead>
+      <tbody>
+        ${items.map(x=>`<tr>
+          <td>${x.activity_name}</td>
+          <td>${fmtDate(new Date(x.time*1000))}</td>
+          <td style="font-weight:600;color:#28a745">${fmtMoney(x.amount)}</td>
+        </tr>`).join('')}
+      </tbody>
+    </table>
+    ${items.length===0?'<div class="text-muted" style="padding:12px 0">暂无数据</div>':''}
+  `;
+}
+
 // ── Init ──
 route();
 window.addEventListener('popstate',route);
@@ -3041,6 +3261,7 @@ def index():
 @app.route("/side-postings")
 @app.route("/side-live")
 @app.route("/import-edited")
+@app.route("/earnings")
 def spa_fallback():
     return render_template_string(_HTML)
 
@@ -3053,19 +3274,34 @@ def api_stats():
     segs = load_segments()
     raw_pending = sum(1 for v in raws if v["status"] == "pending")
     raw_processing = sum(1 for v in raws if v["status"] == "processing")
-    seg_draft = sum(1 for s in segs if s["status"] == "draft")
-    seg_ready = sum(1 for s in segs if s["status"] == "ready")
+    seg_ready = sum(1 for s in segs if s["status"] == "ready" and not s.get("scheduled_at"))
+    seg_scheduled = sum(1 for s in segs if s["status"] == "ready" and s.get("scheduled_at"))
     seg_uploaded = sum(1 for s in segs if s["status"] == "uploaded")
     raw_recent = sorted(raws, key=lambda v: v.get("discovered_at", ""), reverse=True)[:5]
     seg_recent = sorted(segs, key=lambda s: s.get("created_at", ""), reverse=True)[:5]
     return jsonify({
         "raw_pending": raw_pending,
         "raw_processing": raw_processing,
-        "seg_draft": seg_draft,
         "seg_ready": seg_ready,
+        "seg_scheduled": seg_scheduled,
         "seg_uploaded": seg_uploaded,
         "raw_recent": raw_recent,
         "seg_recent": seg_recent,
+    })
+
+
+@app.route("/api/stats/pending-upload")
+def api_stats_pending_upload():
+    segs = load_segments()
+    by_game = {}
+    for s in segs:
+        if s["status"] == "ready" and not s.get("scheduled_at"):
+            g = s.get("game_type") or "未分类"
+            by_game[g] = by_game.get(g, 0) + 1
+    items = sorted(by_game.items(), key=lambda kv: (-kv[1], kv[0]))
+    return jsonify({
+        "total": sum(c for _, c in items),
+        "items": [{"game": g, "count": c} for g, c in items],
     })
 
 
@@ -4633,6 +4869,114 @@ def api_side_live_plan():
     saved[activity_name] = tiers
     _save_side_live_status(saved)
     return jsonify({"ok": True})
+
+
+# ── API: B站活动收益 ──────────────────────────────────────────────
+
+
+def _earnings_session():
+    import requests as _rq
+
+    cookies = _load_golive_cookies()
+    if not cookies.get("SESSDATA"):
+        return None
+    sess = _rq.Session()
+    for k, v in cookies.items():
+        sess.cookies.set(k, v)
+    sess.headers.update({
+        "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+        "Referer": "https://pay.bilibili.com/",
+        "Origin": "https://pay.bilibili.com",
+    })
+    return sess
+
+
+def _fetch_earnings_records(sess, limit):
+    """从「贝壳交易记录-转入」接口分页拉取收益记录。
+    返回 (items, total)，items 为列表[{activity_name, amount, time}]。
+    """
+    import requests as _rq
+    import datetime as _dt
+
+    page_size = 20
+    current_page = 1
+    total_count = None
+    items = []
+
+    now = _dt.datetime.now()
+    begin_time = "2020-01-01 00:00:00"
+    end_time = now.strftime("%Y-%m-%d %H:%M:%S")
+
+    while True:
+        ts_ms = int(_dt.datetime.now().timestamp() * 1000)
+        payload = {
+            "currentPage": current_page,
+            "pageSize": page_size,
+            "traceId": ts_ms,
+            "timestamp": ts_ms,
+            "sdkVersion": "1.0.0",
+            "beginTime": begin_time,
+            "endTime": end_time,
+        }
+        resp = sess.post(
+            "https://pay.bilibili.com/bk/brokerage/v2/listForRechargeRecord",
+            json=payload,
+            timeout=15,
+        )
+        body = resp.json()
+        if body.get("code") != 0:
+            raise RuntimeError(body.get("message", "B站接口返回错误"))
+        data = body.get("data") or {}
+        page = data.get("page") or {}
+        total_count = page.get("totalCount", total_count)
+        result = data.get("result") or []
+        for r in result:
+            try:
+                brokerage = float(r.get("brokerage") or 0)
+                create_time = int(r.get("createTime") or 0)
+            except (TypeError, ValueError):
+                continue
+            items.append({
+                "activity_name": r.get("productName", ""),
+                "amount": int(round(brokerage * 100)),
+                "time": int(create_time // 1000),
+            })
+        total_page = page.get("totalPage") or 1
+        # 达到目标条数或没有更多数据则停止翻页
+        if len(items) >= limit:
+            break
+        if not result or current_page >= total_page:
+            break
+        current_page += 1
+
+    return items, total_count
+
+
+@app.route("/api/earnings/shell", methods=["POST"])
+def api_earnings_shell():
+    """
+    拉取 B站活动收益明细。
+    请求体可选：{ "limit": 100 }
+    返回：{ "ok": true, "total": 92, "items": [ {activity_name, amount, time}, ... ] }
+    """
+    import requests as _rq
+
+    sess = _earnings_session()
+    if sess is None:
+        return jsonify({"ok": False, "error": "未找到本地 B站登录凭证（golive/cookies.json）"}), 400
+
+    data = request.get_json(force=True) or {}
+    limit = int(data.get("limit", 100))
+    items = []
+    total = None
+    try:
+        items, total = _fetch_earnings_records(sess, limit)
+    except _rq.RequestException as e:
+        return jsonify({"ok": False, "error": f"网络请求失败: {e}"}), 500
+    except Exception as e:
+        return jsonify({"ok": False, "error": f"解析失败: {e}"}), 500
+    return jsonify({"ok": True, "total": total, "items": items, "fetched_at": int(time.time())})
+
 
 
 # ── Download Background Runner ──────────────────────────────────────
