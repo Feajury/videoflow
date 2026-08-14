@@ -5011,12 +5011,10 @@ def _earnings_merge(cache, new_records):
     已有 orderNo 的条目以新数据覆盖（字段更新）。返回合并后的新列表。
     """
     by_no = {}
-    no_key_set = set()
     for rec in cache:
         no = rec.get("orderNo") or ""
         if no:
             by_no[no] = rec
-            no_key_set.add(no)
     # 无 orderNo 的已存在记录
     no_no_records = [rec for rec in cache if not (rec.get("orderNo") or "")]
 
@@ -5024,7 +5022,6 @@ def _earnings_merge(cache, new_records):
         no = rec.get("orderNo") or ""
         if no:
             by_no[no] = rec
-            no_key_set.add(no)
         else:
             # 无 orderNo：按 (time, amount, activity_name) 判重，避免与已有无 orderNo 记录重复
             key = (rec.get("time"), rec.get("amount"), rec.get("activity_name"))
