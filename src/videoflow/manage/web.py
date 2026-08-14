@@ -4952,11 +4952,230 @@ def _fetch_earnings_records(sess, limit):
     return items, total_count
 
 
+# ── 收益缓存：首次全量 + 后续增量同步 ─────────────────────────────
+
+
+_EARNINGS_CACHE_PATH = os.path.join(DATA_DIR, "earnings_cache.json")
+_EARNINGS_INCREMENTAL_MAX_PAGES = 200   # 单次增量最多翻 200 页（4000 条），防止异常死循环
+
+
+def _earnings_cache_load():
+    """读取收益缓存文件；不存在或解析失败返回空列表。"""
+    try:
+        with open(_EARNINGS_CACHE_PATH, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if isinstance(data, list):
+            return data
+    except (OSError, ValueError):
+        pass
+    return []
+
+
+def _earnings_cache_save(records):
+    """原子写回缓存文件：先写临时文件再 os.replace，避免写坏。"""
+    os.makedirs(os.path.dirname(_EARNINGS_CACHE_PATH), exist_ok=True)
+    tmp_path = _EARNINGS_CACHE_PATH + ".tmp"
+    with open(tmp_path, "w", encoding="utf-8") as f:
+        json.dump(records, f, ensure_ascii=False)
+    os.replace(tmp_path, _EARNINGS_CACHE_PATH)
+
+
+def _record_to_cache_entry(r):
+    """把接口 result 单条记录转为缓存条目结构。"""
+    brokerage = float(r.get("brokerage") or 0)
+    create_time = int(r.get("createTime") or 0)
+    return {
+        "orderNo": r.get("orderNo", ""),
+        "activity_name": r.get("productName", ""),
+        "amount": int(round(brokerage * 100)),
+        "time": int(create_time // 1000),
+        "brokerage": brokerage,
+        "createTime": create_time,
+        "ctime": r.get("ctime", ""),
+        "customerName": r.get("customerName", ""),
+    }
+
+
+def _entry_is_empty(entry):
+    """判断是否为完全为空的脏条目（接口末尾可能返回占位记录）。"""
+    return (
+        not entry.get("orderNo")
+        and not entry.get("activity_name")
+        and not entry.get("amount")
+        and not entry.get("time")
+    )
+
+
+def _earnings_merge(cache, new_records):
+    """把新记录按 orderNo 去重合并进缓存，保持按 time 降序。
+    已有 orderNo 的条目以新数据覆盖（字段更新）。返回合并后的新列表。
+    """
+    by_no = {}
+    no_key_set = set()
+    for rec in cache:
+        no = rec.get("orderNo") or ""
+        if no:
+            by_no[no] = rec
+            no_key_set.add(no)
+    # 无 orderNo 的已存在记录
+    no_no_records = [rec for rec in cache if not (rec.get("orderNo") or "")]
+
+    for rec in new_records:
+        no = rec.get("orderNo") or ""
+        if no:
+            by_no[no] = rec
+            no_key_set.add(no)
+        else:
+            # 无 orderNo：按 (time, amount, activity_name) 判重，避免与已有无 orderNo 记录重复
+            key = (rec.get("time"), rec.get("amount"), rec.get("activity_name"))
+            if not any(
+                (x.get("time"), x.get("amount"), x.get("activity_name")) == key
+                for x in no_no_records
+            ):
+                no_no_records.append(rec)
+
+    merged = list(by_no.values()) + no_no_records
+    merged.sort(key=lambda x: (x.get("time") or 0), reverse=True)
+    return merged
+
+
+def _earnings_full_sync(sess):
+    """首次全量同步：翻页拉取全部原始记录，写入缓存。返回 (merged_cache, total_count)。"""
+    import datetime as _dt
+
+    page_size = 20
+    current_page = 1
+    total_count = None
+    raw_records = []
+
+    now = _dt.datetime.now()
+    begin_time = "2020-01-01 00:00:00"
+    end_time = now.strftime("%Y-%m-%d %H:%M:%S")
+
+    while True:
+        ts_ms = int(_dt.datetime.now().timestamp() * 1000)
+        payload = {
+            "currentPage": current_page,
+            "pageSize": page_size,
+            "traceId": ts_ms,
+            "timestamp": ts_ms,
+            "sdkVersion": "1.0.0",
+            "beginTime": begin_time,
+            "endTime": end_time,
+        }
+        resp = sess.post(
+            "https://pay.bilibili.com/bk/brokerage/v2/listForRechargeRecord",
+            json=payload,
+            timeout=15,
+        )
+        body = resp.json()
+        if body.get("code") != 0:
+            raise RuntimeError(body.get("message", "B站接口返回错误"))
+        data = body.get("data") or {}
+        page = data.get("page") or {}
+        total_count = page.get("totalCount", total_count)
+        result = data.get("result") or []
+        raw_records.extend(result)
+        total_page = page.get("totalPage") or 1
+        if not result or current_page >= total_page or len(raw_records) >= (total_count or 0):
+            break
+        current_page += 1
+
+    cache = []
+    for r in raw_records:
+        entry = _record_to_cache_entry(r)
+        # 跳过完全为空的脏记录（如接口末尾的占位条目）
+        if _entry_is_empty(entry):
+            continue
+        cache.append(entry)
+    cache = _earnings_merge([], cache)
+    _earnings_cache_save(cache)
+    return cache, total_count
+
+
+def _earnings_incremental_sync(sess, cache):
+    """后续增量同步：翻页直到出现与缓存重复的记录，合并新记录。
+    返回 (merged_cache, total_count)。
+    """
+    import datetime as _dt
+
+    cache_by_no = {rec.get("orderNo"): rec for rec in cache if rec.get("orderNo")}
+    merged = list(cache)
+    page_size = 20
+    current_page = 1
+    total_count = None
+
+    now = _dt.datetime.now()
+    begin_time = "2020-01-01 00:00:00"
+    end_time = now.strftime("%Y-%m-%d %H:%M:%S")
+
+    while current_page <= _EARNINGS_INCREMENTAL_MAX_PAGES:
+        ts_ms = int(_dt.datetime.now().timestamp() * 1000)
+        payload = {
+            "currentPage": current_page,
+            "pageSize": page_size,
+            "traceId": ts_ms,
+            "timestamp": ts_ms,
+            "sdkVersion": "1.0.0",
+            "beginTime": begin_time,
+            "endTime": end_time,
+        }
+        resp = sess.post(
+            "https://pay.bilibili.com/bk/brokerage/v2/listForRechargeRecord",
+            json=payload,
+            timeout=15,
+        )
+        body = resp.json()
+        if body.get("code") != 0:
+            raise RuntimeError(body.get("message", "B站接口返回错误"))
+        data = body.get("data") or {}
+        page = data.get("page") or {}
+        total_count = page.get("totalCount", total_count)
+        result = data.get("result") or []
+
+        # 本页所有条目（含重复，用于合并时字段覆盖）
+        page_entries = []
+        has_duplicate = False
+        for r in result:
+            entry = _record_to_cache_entry(r)
+            if _entry_is_empty(entry):
+                continue
+            no = entry.get("orderNo") or ""
+            if no and no in cache_by_no:
+                has_duplicate = True
+            if not no:
+                # 无 orderNo：按 (time, amount, activity_name) 判重，避免重复插入
+                key = (entry.get("time"), entry.get("amount"), entry.get("activity_name"))
+                if any(
+                    (x.get("time"), x.get("amount"), x.get("activity_name")) == key
+                    for x in merged
+                ):
+                    continue
+            page_entries.append(entry)
+
+        # 合并本页条目（_earnings_merge 会按 orderNo 去重并以新数据覆盖）
+        if page_entries:
+            merged = _earnings_merge(merged, page_entries)
+
+        # 出现重复 → 停止
+        if has_duplicate:
+            break
+        # 本页为空或已是最后一页 → 停止
+        total_page = page.get("totalPage") or 1
+        if not result or current_page >= total_page:
+            break
+        current_page += 1
+
+    _earnings_cache_save(merged)
+    return merged, total_count
+
+
 @app.route("/api/earnings/shell", methods=["POST"])
 def api_earnings_shell():
     """
-    拉取 B站活动收益明细。
-    请求体可选：{ "limit": 100 }
+    拉取 B站活动收益明细（首次全量 + 后续增量同步）。
+    请求体可选：{ "limit": 100, "full": true }
+      - full=true 强制执行全量同步（重建缓存）
     返回：{ "ok": true, "total": 92, "items": [ {activity_name, amount, time}, ... ] }
     """
     import requests as _rq
@@ -4966,16 +5185,20 @@ def api_earnings_shell():
         return jsonify({"ok": False, "error": "未找到本地 B站登录凭证（golive/cookies.json）"}), 400
 
     data = request.get_json(force=True) or {}
-    limit = int(data.get("limit", 100))
-    items = []
-    total = None
+    full = bool(data.get("full", False))
     try:
-        items, total = _fetch_earnings_records(sess, limit)
+        cache = _earnings_cache_load()
+        if full or not cache:
+            items, total = _earnings_full_sync(sess)
+        else:
+            items, total = _earnings_incremental_sync(sess, cache)
     except _rq.RequestException as e:
         return jsonify({"ok": False, "error": f"网络请求失败: {e}"}), 500
     except Exception as e:
         return jsonify({"ok": False, "error": f"解析失败: {e}"}), 500
-    return jsonify({"ok": True, "total": total, "items": items, "fetched_at": int(time.time())})
+
+    # 返回结构不变：items=完整缓存列表，total=len(items)
+    return jsonify({"ok": True, "total": len(items), "items": items, "fetched_at": int(time.time())})
 
 
 
