@@ -8,6 +8,7 @@ import os
 import random
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -5302,6 +5303,54 @@ def _run_download_task(
 # ── Scheduler: 定时上传 ─────────────────────────────────────────────
 
 _scheduler_started = False
+_shell_income_started = False
+
+
+_SHELL_INCOME_INTERVAL = 1800        # 每 30 分钟检查一次贝壳收益到账
+_SHELL_INCOME_FIRST_DELAY = 10       # 服务启动后延迟 10s 再跑第一次，避免启动瞬间抢资源
+
+
+def _shell_income_check_once():
+    """执行一次贝壳收益到账检查（复用 scripts/check_shell_income.py 的 run_check）。
+    任何异常仅打印日志，不抛出，不影响主服务。返回新增条数（无新增为 0）。
+    """
+    try:
+        script_dir = os.path.join(os.path.dirname(__file__), "..", "..", "..", "scripts")
+        sys.path.insert(0, os.path.abspath(script_dir))
+        import check_shell_income as _m
+        has_new, count, _reason = _m.run_check()
+        return count if has_new else 0
+    except Exception as e:
+        logger.warning(f"[贝壳收益] 检查异常: {e}")
+        return 0
+
+
+def _shell_income_loop():
+    """后台线程：每 30 分钟调用一次贝壳收益到账检查。
+    线程内捕获所有异常，保证不会导致主服务崩溃。
+    """
+    global _shell_income_started
+    logger.info("[贝壳收益] 定时检查线程已启动（每 30 分钟）")
+    # 首次延迟，避开服务启动瞬间的资源竞争
+    time.sleep(_SHELL_INCOME_FIRST_DELAY)
+    while True:
+        try:
+            n = _shell_income_check_once()
+            if n:
+                logger.info(f"[贝壳收益] 新增 {n} 条到账，已发送飞书通知")
+        except Exception as e:
+            logger.warning(f"[贝壳收益] 定时检查异常（已捕获，不影响主服务）: {e}")
+        time.sleep(_SHELL_INCOME_INTERVAL)
+
+
+def _start_shell_income_thread():
+    """启动贝壳收益定时检查后台线程（幂等，只启动一次）。"""
+    global _shell_income_started
+    if _shell_income_started:
+        return
+    _shell_income_started = True
+    t = threading.Thread(target=_shell_income_loop, daemon=True)
+    t.start()
 
 # 截图清理计数器：每次循环加 1，满 120 次（约 1 小时，循环间隔 30 秒）执行一次清理
 _scheduler_cleanup_counter = 0
@@ -5482,5 +5531,7 @@ def run(host: str = "127.0.0.1", port: int = 5001, debug: bool = True):
             _scheduler_started = True
             t = threading.Thread(target=_scheduler_loop, daemon=True)
             t.start()
+    # 贝壳收益到账定时检查：每 30 分钟一次（daemon 后台线程）
+    _start_shell_income_thread()
     print(f"VideoFlow 管理系统: http://{host}:{port}")
     app.run(host=host, port=port, debug=debug)
