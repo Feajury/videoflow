@@ -326,6 +326,7 @@ _HTML = r"""<!DOCTYPE html>
     <a href="/settings">设置</a>
     <a href="/side-postings">📝 投稿活动</a>
     <a href="/side-live">🎙️ 直播活动</a>
+    <a href="/playback">▶️ 刷播</a>
     <a href="/import-edited">📥 导入已剪辑</a>
     <a href="/earnings">💰 收益</a>
   </div>
@@ -1974,6 +1975,7 @@ route = async function(){
   if(path==='/settings')return renderSettings();
   if(path==='/side-postings')return renderSidePostings();
   if(path==='/side-live')return renderSideLive();
+  if(path==='/playback')return renderPlayback();
   if(path==='/import-edited')return renderImportEdited();
   if(path==='/earnings')return renderEarnings();
 };
@@ -2990,6 +2992,140 @@ function _stopPlaybackPoll(){
   if(_playbackPollTimer){ clearInterval(_playbackPollTimer); _playbackPollTimer = null; }
 }
 
+// ── Playback (手动刷播) ──
+let _manualPlayback = {running:false, bvs:[], target:30, device:'192.168.31.123:5555', last_started:null};
+let _manualPlaybackPollTimer = null;
+
+async function renderPlayback(){
+  const st = await api('GET','/api/manual-playback/status');
+  _manualPlayback = st;
+  const bvsText = (st.bvs||[]).join('\n');
+  render(`
+    <div class="page-title">▶️ 刷播
+      <button class="btn btn-primary" onclick="startManualPlayback()" id="mpStartBtn" style="vertical-align:middle;margin-left:12px">▶️ 开始刷播</button>
+      <button class="btn btn-danger" onclick="stopManualPlayback()" id="mpStopBtn" style="vertical-align:middle;margin-left:8px;display:none">⏹ 停止刷播</button>
+      <button class="btn" style="background:#eee;vertical-align:middle;margin-left:8px" onclick="showManualPlaybackLog()">📋 日志</button>
+    </div>
+    <div class="msg msg-info" style="font-size:13px" id="mpStatus">${st.running?'⏳ 刷播运行中（启动于 '+(st.last_started||'')+'）':'未在运行'}</div>
+    <div class="card">
+      <h2>🎯 视频列表</h2>
+      <div class="field">
+        <label>BV 码（每行一个，或逗号分隔，支持多个）</label>
+        <textarea id="mpBVs" rows="6" placeholder="BV1xx411c7mD&#10;BV1yy441w7eN, BV1zz441w7eN">${bvsText}</textarea>
+      </div>
+      <div class="row">
+        <div class="field">
+          <label>每个视频刷播次数</label>
+          <input id="mpTarget" type="number" min="1" value="${st.target||30}" style="width:160px">
+        </div>
+        <div class="field">
+          <label>设备（IP:端口 或 USB串号）</label>
+          <input id="mpDevice" value="${st.device||'192.168.31.123:5555'}" placeholder="192.168.31.123:5555" style="width:100%">
+        </div>
+        <div class="field">
+          <label>无线调试端口（可选，填写后自动转为 5555）</label>
+          <input id="mpWirePort" placeholder="如 37417" style="width:160px">
+        </div>
+      </div>
+      <div class="text-muted" style="margin-top:4px">设备可直接填 IP:5555；若手机无线调试使用随机端口，可在此填写该随机端口，系统会自动执行 adb connect → tcpip 5555 → 转为固定 5555。</div>
+    </div>
+    <div class="card">
+      <h2>📊 任务进度</h2>
+      <div id="mpTaskTable"><div class="text-muted">开始刷播后显示进度</div></div>
+    </div>
+  `);
+  if(st.running){
+    document.getElementById('mpStartBtn').style.display = 'none';
+    document.getElementById('mpStopBtn').style.display = '';
+    startManualPlaybackPoll();
+  }
+}
+
+async function startManualPlayback(){
+  const bvsRaw = document.getElementById('mpBVs').value.trim();
+  const bvs = bvsRaw.split(/[\n,，;；]+/).map(s=>s.trim()).filter(Boolean);
+  if(bvs.length===0){ alert('请填写至少一个 BV 码'); return; }
+  const target = parseInt(document.getElementById('mpTarget').value) || 30;
+  const device = document.getElementById('mpDevice').value.trim() || '192.168.31.123:5555';
+  const wirePort = document.getElementById('mpWirePort').value.trim();
+  const startR = await api('POST','/api/manual-playback/start',{bvs, target, device, wire_port: wirePort});
+  if(!startR.ok){ alert('启动失败：'+startR.error); return; }
+  document.getElementById('mpStartBtn').style.display = 'none';
+  document.getElementById('mpStopBtn').style.display = '';
+  document.getElementById('mpStatus').textContent = '⏳ 刷播启动中（设备连接准备：'+startR.device+'）...';
+  renderManualPlaybackTasks();
+  startManualPlaybackPoll();
+}
+
+async function stopManualPlayback(){
+  await api('POST','/api/manual-playback/stop');
+  document.getElementById('mpStartBtn').style.display = '';
+  document.getElementById('mpStopBtn').style.display = 'none';
+  document.getElementById('mpStatus').textContent = '⏹ 已停止';
+  _stopManualPlaybackPoll();
+}
+
+function _stopManualPlaybackPoll(){
+  if(_manualPlaybackPollTimer){ clearInterval(_manualPlaybackPollTimer); _manualPlaybackPollTimer = null; }
+}
+
+function startManualPlaybackPoll(){
+  _stopManualPlaybackPoll();
+  _manualPlaybackPollTimer = setInterval(async ()=>{
+    const st = await api('GET','/api/manual-playback/status');
+    if(!st.running){
+      _stopManualPlaybackPoll();
+      document.getElementById('mpStartBtn').style.display = '';
+      document.getElementById('mpStopBtn').style.display = 'none';
+      document.getElementById('mpStatus').textContent = '⏹ 刷播已结束';
+      return;
+    }
+    document.getElementById('mpStatus').textContent = '⏳ 刷播运行中（启动于 '+(st.last_started||'')+'）';
+    if(st.tasks && st.tasks.length) renderManualPlaybackTaskTable(st.tasks);
+  }, 4000);
+}
+
+function renderManualPlaybackTasks(){
+  document.getElementById('mpTaskTable').innerHTML = '<span class="loading"></span> <span class="text-muted">查询中...</span>';
+}
+
+function renderManualPlaybackTaskTable(tasks){
+  const el = document.getElementById('mpTaskTable');
+  if(!el) return;
+  const total = tasks.reduce((s,t)=>s+t.target,0);
+  const done = tasks.reduce((s,t)=>s+t.completed,0);
+  el.innerHTML = `
+    <div class="stats" style="grid-template-columns:repeat(auto-fit,minmax(120px,1fr));margin-bottom:12px">
+      <div class="stat-card"><div class="num">${tasks.length}</div><div class="label">视频数</div></div>
+      <div class="stat-card"><div class="num">${total}</div><div class="label">目标次数</div></div>
+      <div class="stat-card"><div class="num">${done}</div><div class="label">已完成</div></div>
+      <div class="stat-card"><div class="num">${total-done}</div><div class="label">剩余</div></div>
+    </div>
+    <div class="table-wrap"><table>
+      <thead><tr><th>BV号</th><th>目标</th><th>已完成</th><th>状态</th></tr></thead>
+      <tbody>${tasks.map(t=>`<tr>
+        <td><a href="https://www.bilibili.com/video/${t.bv}" target="_blank" style="color:#00a1d6">${t.bv}</a></td>
+        <td>${t.target}</td>
+        <td>${t.completed}</td>
+        <td>${t.status==='running'?'<span class="badge badge-processing">运行中</span>':t.status==='done'?'<span class="badge badge-done">已完成</span>':'<span class="badge badge-pending">等待中</span>'}</td>
+      </tr>`).join('')}</tbody>
+    </table></div>`;
+}
+
+async function showManualPlaybackLog(){
+  const r = await api('GET','/api/manual-playback/log');
+  const m = document.getElementById('gameModal');
+  m.innerHTML = `
+    <div class="modal" style="max-width:800px;width:90%">
+      <h3 style="margin:0 0 12px;font-size:15px">📋 刷播日志</h3>
+      <pre style="background:#1e1e1e;color:#d4d4d4;padding:12px;border-radius:4px;font-size:12px;line-height:1.5;max-height:60vh;overflow:auto;white-space:pre-wrap;word-break:break-all;margin:0">${(r.lines?r.lines.join(''):'(空)').replace(/</g,'&lt;')}</pre>
+      <div style="margin-top:12px;display:flex;gap:8px;justify-content:flex-end">
+        <button class="btn" style="background:#eee" onclick="showManualPlaybackLog()">🔄 刷新</button>
+        <button class="btn btn-primary" onclick="renderPlayback()">← 返回</button>
+      </div>
+    </div>`;
+}
+
 // ── Side: Live (直播活动) ──
 let _sideLiveActivities = [];
 
@@ -3261,6 +3397,7 @@ def index():
 @app.route("/settings")
 @app.route("/side-postings")
 @app.route("/side-live")
+@app.route("/playback")
 @app.route("/import-edited")
 @app.route("/earnings")
 def spa_fallback():
@@ -4812,6 +4949,201 @@ def api_playback_status(activity_id):
 @app.route("/api/side-postings/playback/<activity_id>/log")
 def api_playback_log(activity_id):
     log_path = os.path.join(DATA_DIR, "logs", f"playback_{activity_id}.log")
+    if not os.path.isfile(log_path):
+        return jsonify({"lines": []})
+    try:
+        with open(log_path, encoding="utf-8") as f:
+            all_lines = f.readlines()
+        return jsonify({"lines": all_lines[-100:]})
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+# ── API: Manual Playback (手动刷播) ─────────────────────────────────
+
+_MANUAL_PLAYBACK_ID = "__manual__"
+_MANUAL_PLAYBACK_PATH = os.path.join(DATA_DIR, "manual_playback.json")
+_manual_playback_state: dict = {"running": False, "bvs": [], "target": 30, "device": "", "tasks": [], "last_started": None}
+
+
+def _adb_exec(args: list[str]) -> str:
+    """执行 adb 命令，返回合并输出。"""
+    try:
+        r = subprocess.run(["adb"] + args, capture_output=True, text=True, timeout=30)
+        return (r.stdout or "") + (r.stderr or "")
+    except FileNotFoundError:
+        return "未找到 adb 命令"
+    except Exception as e:
+        return str(e)
+
+
+def _convert_wire_port_to_5555(device: str, wire_port: str) -> tuple[str, str]:
+    """将无线调试随机端口转换为固定 5555 端口。
+
+    流程：adb connect IP:port → adb -s IP:port tcpip 5555 → adb connect IP:5555
+    返回 (目标设备, 错误信息)
+    """
+    ip = device.split(":")[0].strip()
+    if not ip:
+        return "", "设备 IP 无效"
+    if not wire_port or not wire_port.isdigit():
+        return "", "无线调试端口无效"
+
+    random_addr = f"{ip}:{wire_port}"
+    fixed_addr = f"{ip}:5555"
+
+    out = _adb_exec(["connect", random_addr])
+    logger.info(f"adb connect {random_addr}: {out.strip()}")
+    if "connected" not in out.lower() and "failed" in out.lower():
+        return "", f"连接 {random_addr} 失败: {out.strip()}"
+
+    out = _adb_exec(["-s", random_addr, "tcpip", "5555"])
+    logger.info(f"adb -s {random_addr} tcpip 5555: {out.strip()}")
+    time.sleep(3)
+
+    out = _adb_exec(["connect", fixed_addr])
+    logger.info(f"adb connect {fixed_addr}: {out.strip()}")
+    return fixed_addr, ""
+
+
+def _load_manual_playback() -> dict:
+    if os.path.isfile(_MANUAL_PLAYBACK_PATH):
+        try:
+            with open(_MANUAL_PLAYBACK_PATH, encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            pass
+    return _manual_playback_state
+
+
+def _save_manual_playback(state: dict):
+    os.makedirs(os.path.dirname(_MANUAL_PLAYBACK_PATH), exist_ok=True)
+    with open(_MANUAL_PLAYBACK_PATH, "w", encoding="utf-8") as f:
+        json.dump(state, f, indent=2, ensure_ascii=False)
+
+
+@app.route("/api/manual-playback/status")
+def api_manual_playback_status():
+    proc = _playback_processes.get(_MANUAL_PLAYBACK_ID)
+    running = proc is not None and proc.poll() is None
+    state = _load_manual_playback()
+    return jsonify({
+        "running": running,
+        "bvs": state.get("bvs", []),
+        "target": state.get("target", 30),
+        "device": state.get("device", ""),
+        "tasks": state.get("tasks", []),
+        "last_started": state.get("last_started"),
+    })
+
+
+@app.route("/api/manual-playback/start", methods=["POST"])
+def api_manual_playback_start():
+    proc = _playback_processes.get(_MANUAL_PLAYBACK_ID)
+    if proc is not None and proc.poll() is None:
+        return jsonify({"ok": False, "error": "刷播任务已在运行"}), 400
+
+    data = request.get_json(force=True) or {}
+    bvs = data.get("bvs", [])
+    target = int(data.get("target") or 30)
+    device = (data.get("device") or "").strip()
+    wire_port = (data.get("wire_port") or "").strip()
+
+    bvs = [b.strip() for b in bvs if b.strip()]
+    if not bvs:
+        return jsonify({"ok": False, "error": "请填写至少一个 BV 码"}), 400
+
+    if not device:
+        device = "192.168.31.123:5555"
+
+    # 解析最终设备地址
+    final_device = device
+    if wire_port:
+        # 显式填写了无线调试端口，优先使用：连接随机端口 → tcpip 5555
+        final_device, err = _convert_wire_port_to_5555(device, wire_port)
+        if err:
+            return jsonify({"ok": False, "error": err}), 400
+    elif ":" in device:
+        ip, port = device.rsplit(":", 1)
+        if port == "5555":
+            # 已是固定端口，直接尝试连接
+            out = _adb_exec(["connect", device])
+            logger.info(f"adb connect {device}: {out.strip()}")
+        else:
+            # IP:随机端口，自动转为 5555
+            final_device, err = _convert_wire_port_to_5555(device, str(port))
+            if err:
+                return jsonify({"ok": False, "error": err}), 400
+    else:
+        # 无冒号：纯 IP 或串号。纯 IP 视为固定端口，串号直接使用
+        if device.replace(".", "").isdigit():
+            final_device = f"{device}:5555"
+            out = _adb_exec(["connect", final_device])
+            logger.info(f"adb connect {final_device}: {out.strip()}")
+
+    urls_parts = [f"{bv}:{target}" for bv in bvs]
+    urls_str = ",".join(urls_parts)
+
+    v6_path = "/Users/springmac/code/runoobThings/adb/scripts/bilibili_play_v6"
+    if not os.path.isfile(v6_path):
+        return jsonify({"ok": False, "error": f"刷播程序不存在: {v6_path}"}), 500
+
+    cmd = [
+        v6_path,
+        "--urls", urls_str,
+        "--mode", "round-robin",
+        "--no-switch",
+        "--device", final_device,
+    ]
+
+    state = _load_manual_playback()
+    state["bvs"] = bvs
+    state["target"] = target
+    state["device"] = final_device
+    state["tasks"] = [{"bv": bv, "target": target, "completed": 0, "status": "pending"} for bv in bvs]
+    state["running"] = True
+    state["last_started"] = datetime.now().isoformat()
+    _save_manual_playback(state)
+
+    log_dir = os.path.join(DATA_DIR, "logs")
+    os.makedirs(log_dir, exist_ok=True)
+    log_file = open(os.path.join(log_dir, "playback_manual.log"), "a", encoding="utf-8")
+    log_file.write(f"\n=== 启动 {datetime.now().isoformat()} ===\n")
+
+    try:
+        proc = subprocess.Popen(cmd, stdout=log_file, stderr=subprocess.STDOUT, text=True)
+        _playback_processes[_MANUAL_PLAYBACK_ID] = proc
+        logger.info(f"手动刷播启动 device={final_device} pid={proc.pid} cmd={' '.join(cmd)}")
+    except Exception as e:
+        log_file.close()
+        state["running"] = False
+        _save_manual_playback(state)
+        return jsonify({"ok": False, "error": f"启动失败: {e}"}), 500
+
+    return jsonify({"ok": True, "device": final_device, "bv_count": len(bvs), "urls": urls_str})
+
+
+@app.route("/api/manual-playback/stop", methods=["POST"])
+def api_manual_playback_stop():
+    proc = _playback_processes.pop(_MANUAL_PLAYBACK_ID, None)
+    if proc and proc.poll() is None:
+        proc.terminate()
+        try:
+            proc.wait(timeout=5)
+        except Exception:
+            proc.kill()
+    state = _load_manual_playback()
+    state["running"] = False
+    for t in state.get("tasks", []):
+        if t.get("status") == "running":
+            t["status"] = "stopped"
+    _save_manual_playback(state)
+    return jsonify({"ok": True})
+
+
+@app.route("/api/manual-playback/log")
+def api_manual_playback_log():
+    log_path = os.path.join(DATA_DIR, "logs", "playback_manual.log")
     if not os.path.isfile(log_path):
         return jsonify({"lines": []})
     try:
