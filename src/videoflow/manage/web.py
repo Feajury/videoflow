@@ -4770,10 +4770,31 @@ def api_published_stats():
     return jsonify({"stats": stats})
 
 
+_view_count_logger = logging.getLogger("videoflow.view-count")
+_view_count_logger.setLevel(logging.DEBUG)
+if not _view_count_logger.handlers:
+    _view_count_handler = logging.StreamHandler()
+    _view_count_handler.setFormatter(logging.Formatter("[%(asctime)s] [%(levelname)s] %(message)s"))
+    _view_count_logger.addHandler(_view_count_handler)
+    _view_count_logger.propagate = False
+
+
+def _log_view_count(level: str, msg: str):
+    getattr(_view_count_logger, level, _view_count_logger.info)(msg)
+
+
 def _get_bilibili_view_counts(bvids: list[str]) -> dict[str, int]:
-    """查询B站视频播放次数，返回 {bvid: view_count}。失败返回空dict。"""
+    """查询B站视频播放次数，返回 {bvid: view_count}。失败返回空dict。
+
+    三类日志：
+      - 网络异常 (level=error)  : bvid + 异常类型/信息
+      - 业务错误 (level=warning): bvid + 返回 code/message
+      - 成功     (level=debug)  : bvid + view 值
+    """
     import requests
     result = {}
+    ok = 0
+    fail = 0
     for bvid in bvids:
         try:
             resp = requests.get(
@@ -4783,9 +4804,19 @@ def _get_bilibili_view_counts(bvids: list[str]) -> dict[str, int]:
             )
             data = resp.json()
             if data.get("code") == 0 and data.get("data"):
-                result[bvid] = data["data"].get("stat", {}).get("view", 0)
-        except Exception:
-            pass
+                view = data["data"].get("stat", {}).get("view", 0)
+                result[bvid] = view
+                ok += 1
+                _log_view_count("debug", f"[B站播放量] 成功 bvid={bvid} view={view}")
+            else:
+                code = data.get("code")
+                message = data.get("message") or data.get("msg") or ""
+                fail += 1
+                _log_view_count("warning", f"[B站播放量] 业务错误 bvid={bvid} code={code} message={message}")
+        except Exception as e:
+            fail += 1
+            _log_view_count("error", f"[B站播放量] 网络异常 bvid={bvid} type={type(e).__name__} error={e}")
+    _log_view_count("info", f"[B站播放量] 查询完成 共{len(bvids)}条 成功{ok}条 失败{fail}条")
     return result
 
 
@@ -5204,6 +5235,7 @@ def api_manual_playback_views():
     if not bvs:
         return jsonify({"views": {}})
     views = _get_bilibili_view_counts(bvs)
+    _log_view_count("info", f"[B站播放量] api_manual_playback_views 请求 {len(bvs)} 条 成功 {len(views)} 条 失败 {len(bvs) - len(views)} 条")
     return jsonify({"views": views})
 
 
@@ -5290,8 +5322,10 @@ def api_manual_playback_start():
     # 记录刷播前的播放次数
     try:
         state["initial_views"] = _get_bilibili_view_counts(bvs)
-    except Exception:
+        _log_view_count("info", f"[B站播放量] api_manual_playback_start 记录 initial_views 请求 {len(bvs)} 条 成功 {len(state['initial_views'])} 条 失败 {len(bvs) - len(state['initial_views'])} 条")
+    except Exception as e:
         state["initial_views"] = {}
+        _log_view_count("error", f"[B站播放量] api_manual_playback_start 记录 initial_views 异常 type={type(e).__name__} error={e}")
     _save_manual_playback(state)
 
     log_dir = os.path.join(DATA_DIR, "logs")
