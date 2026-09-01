@@ -2,11 +2,17 @@
 """
 Sync knowledge base live streaming activity data to side_data.py.
 
-Parses 直播执行计划.md and merges with existing LIVE_DATA,
-preserving expired activities that are not in the knowledge base.
+Supports two data sources:
+  --source markdown (default legacy): Parses 直播执行计划.md
+  --source json: Reads side_data_sync.json from bilibili_activity_agent
+
+Merges with existing LIVE_DATA/POSTINGS_DATA, preserving expired activities
+and human-curated statuses.
 """
 
+import argparse
 import ast
+import json
 import os
 import re
 import shutil
@@ -16,6 +22,7 @@ from pathlib import Path
 # === Paths ===
 SIDE_DATA_PATH = Path("/Users/springmac/code/videoflow/src/videoflow/manage/side_data.py")
 KNOWLEDGE_LIVE = Path("/Users/springmac/code/knowledgeMap/副业/直播执行计划.md")
+SIDE_DATA_SYNC_JSON = Path("/Users/springmac/code/golive/bilibili_activity_agent/ai_analysis_reports/side_data_sync.json")
 BACKUP_SUFFIX = date.today().strftime("%Y-%m-%d")
 
 # === Helpers: Extract game name from activity name ===
@@ -264,6 +271,124 @@ def parse_knowledge_live(path: Path) -> list[dict]:
     return activities
 
 
+# === Helper: Parse side_data_sync.json ===
+
+
+def parse_json_side_data(json_path: Path):
+    """
+    Read side_data_sync.json and return (postings_data, live_data).
+
+    postings_data: list of dicts matching POSTINGS_DATA format
+    live_data: list of dicts matching LIVE_DATA format (with tiers)
+    """
+    with open(json_path, "r", encoding="utf-8") as f:
+        data = json.load(f)
+
+    # postings: 直接映射
+    postings_data = []
+    for p in data.get("postings", []):
+        postings_data.append({
+            "activity_id": p.get("activity_id", ""),
+            "name": p.get("name", ""),
+            "url": p.get("url", ""),
+            "value": p.get("value", 0),
+            "start_time": p.get("start_time", ""),
+            "deadline": p.get("deadline", ""),
+        })
+
+    # live: game 需要从 name 提取
+    live_data = []
+    for lv in data.get("live", []):
+        live_data.append({
+            "activity_id": lv.get("activity_id", ""),
+            "game": lv.get("game", extract_game_name(lv.get("name", ""))),
+            "name": lv.get("name", ""),
+            "url": lv.get("url", ""),
+            "period_start": lv.get("period_start", ""),
+            "period_end": lv.get("period_end", ""),
+            "tiers": lv.get("tiers", []),
+        })
+
+    return postings_data, live_data
+
+
+def merge_postings(existing_postings, new_postings):
+    """
+    Merge new POSTINGS_DATA into existing, preserving human-curated fields.
+
+    - Match by activity_id
+    - Keep existing id, status for matched activities
+    - New activities get next sequential id and default status "待参加"
+    """
+    existing_by_id = {p["activity_id"]: p for p in existing_postings if p.get("activity_id")}
+    existing_ids = {p.get("id") for p in existing_postings if p.get("id")}
+
+    # Find max existing id number
+    max_id = 0
+    for pid in existing_ids:
+        try:
+            num = int(pid)
+            if num > max_id:
+                max_id = num
+        except (ValueError, TypeError):
+            pass
+
+    merged = []
+    added = []
+    updated = []
+    seen_ids = set()
+
+    for new_item in new_postings:
+        aid = new_item.get("activity_id", "")
+        if aid in existing_by_id:
+            # Update existing: preserve id and status
+            old = existing_by_id[aid]
+            merged.append({
+                "id": old.get("id", ""),
+                "activity_id": aid,
+                "name": new_item.get("name", old.get("name", "")),
+                "url": new_item.get("url", old.get("url", "")),
+                "value": new_item.get("value", old.get("value", 0)),
+                "start_time": new_item.get("start_time", old.get("start_time", "")),
+                "deadline": new_item.get("deadline", old.get("deadline", "")),
+                "status": old.get("status", "待参加"),
+            })
+            seen_ids.add(old.get("id"))
+            # Check if data changed
+            changes = []
+            if old.get("name") != new_item.get("name"):
+                changes.append("name")
+            if old.get("url") != new_item.get("url"):
+                changes.append("url")
+            if old.get("value") != new_item.get("value"):
+                changes.append("value")
+            if old.get("deadline") != new_item.get("deadline"):
+                changes.append("deadline")
+            if changes:
+                updated.append({"name": new_item.get("name", ""), "changes": changes})
+        else:
+            # New activity
+            max_id += 1
+            merged.append({
+                "id": str(max_id),
+                "activity_id": aid,
+                "name": new_item.get("name", ""),
+                "url": new_item.get("url", ""),
+                "value": new_item.get("value", 0),
+                "start_time": new_item.get("start_time", ""),
+                "deadline": new_item.get("deadline", ""),
+                "status": "待参加",
+            })
+            added.append({"name": new_item.get("name", "")})
+
+    # Append any existing items not in new data (preserved as-is)
+    for old in existing_postings:
+        if old.get("activity_id") not in {p.get("activity_id") for p in new_postings}:
+            merged.append(old)
+
+    return merged, added, updated
+
+
 # === Helper: Write side_data.py ===
 
 
@@ -338,8 +463,15 @@ def write_side_data(path: Path, postings_data: list[dict], live_data: list[dict]
 
 
 def main():
+    parser = argparse.ArgumentParser(description="Sync activity data to side_data.py")
+    parser.add_argument(
+        "--source", choices=["json", "markdown"], default="json",
+        help="Data source: json=bilibili_activity_agent JSON (default), markdown=knowledgeMap markdown"
+    )
+    args = parser.parse_args()
+
     print("=" * 60)
-    print("Sync live data from knowledge base")
+    print(f"Sync live data (source: {args.source})")
     print("=" * 60)
 
     # 1. Backup
@@ -357,18 +489,35 @@ def main():
     print(f"\n[2] Existing LIVE_DATA: {len(existing_live)} activities")
     print(f"    Existing POSTINGS_DATA: {len(existing_postings)} activities")
 
-    # 3. Parse knowledge base
-    if not KNOWLEDGE_LIVE.exists():
-        print(f"ERROR: {KNOWLEDGE_LIVE} not found")
-        return
-    knowledge_activities = parse_knowledge_live(KNOWLEDGE_LIVE)
-    print(f"    Knowledge base activities: {len(knowledge_activities)}")
+    # 3. Parse source data
+    if args.source == "json":
+        if not SIDE_DATA_SYNC_JSON.exists():
+            print(f"ERROR: {SIDE_DATA_SYNC_JSON} not found")
+            print("Run bili_export_side_data in bilibili_activity_agent first.")
+            return
+        new_postings, knowledge_activities = parse_json_side_data(SIDE_DATA_SYNC_JSON)
+        print(f"    JSON postings: {len(new_postings)} activities")
+        print(f"    JSON live: {len(knowledge_activities)} activities")
+    else:
+        if not KNOWLEDGE_LIVE.exists():
+            print(f"ERROR: {KNOWLEDGE_LIVE} not found")
+            return
+        knowledge_activities = parse_knowledge_live(KNOWLEDGE_LIVE)
+        new_postings = None  # markdown mode doesn't sync postings
+        print(f"    Knowledge base activities: {len(knowledge_activities)}")
 
-    # 4. Build new LIVE_DATA
-    # Build lookup by activity_id
+    # 4. Merge POSTINGS_DATA (only in JSON mode)
+    postings_added = []
+    postings_updated = []
+    if args.source == "json" and new_postings is not None:
+        existing_postings, postings_added, postings_updated = merge_postings(
+            existing_postings, new_postings
+        )
+        print(f"\n[3] POSTINGS_DATA merge: +{len(postings_added)} new, ~{len(postings_updated)} updated")
+
+    # 5. Build new LIVE_DATA (same logic for both sources)
     existing_by_id = {}
     for item in existing_live:
-        # LIVE_DATA items don't have activity_id, so we match by name
         existing_by_id[item["name"]] = item
 
     knowledge_by_id = {a["activity_id"]: a for a in knowledge_activities}
@@ -379,41 +528,28 @@ def main():
     updated = []
     retained_expired = []
 
-    # Track which names are in knowledge base
     knowledge_names = set(knowledge_by_name.keys())
     existing_names = set(existing_by_id.keys())
 
-    # a) Activities in knowledge base
     for activity in knowledge_activities:
-        act_id = activity["activity_id"]
         act_name = activity["name"]
 
         if act_name in existing_by_id:
-            # Update existing
             existing_item = existing_by_id[act_name]
 
-            # Check what changed
             changes = []
-            old_game = existing_item.get("game", "")
-            old_url = existing_item.get("url", "")
-            old_period_start = existing_item.get("period_start", "")
-            old_period_end = existing_item.get("period_end", "")
-            old_tiers = existing_item.get("tiers", [])
-
-            if old_game != activity["game"]:
+            if existing_item.get("game", "") != activity["game"]:
                 changes.append("game")
-            if old_url != activity["url"]:
+            if existing_item.get("url", "") != activity["url"]:
                 changes.append("url")
-            if old_period_start != activity["period_start"]:
+            if existing_item.get("period_start", "") != activity["period_start"]:
                 changes.append("period_start")
-            if old_period_end != activity["period_end"]:
+            if existing_item.get("period_end", "") != activity["period_end"]:
                 changes.append("period_end")
 
-            # Check if tiers changed
-            tiers_changed = False
-            if len(old_tiers) != len(activity["tiers"]):
-                tiers_changed = True
-            else:
+            old_tiers = existing_item.get("tiers", [])
+            tiers_changed = len(old_tiers) != len(activity["tiers"])
+            if not tiers_changed:
                 for ot, nt in zip(old_tiers, activity["tiers"]):
                     if ot.get("name") != nt["name"] or \
                        ot.get("days_required") != nt["days_required"] or \
@@ -422,27 +558,21 @@ def main():
                        ot.get("value") != nt["value"]:
                         tiers_changed = True
                         break
-
             if tiers_changed:
                 changes.append("tiers")
 
-            merged = {
+            new_live.append({
                 "game": activity["game"],
                 "name": activity["name"],
                 "url": activity["url"],
                 "period_start": activity["period_start"],
                 "period_end": activity["period_end"],
                 "tiers": activity["tiers"],
-            }
-            new_live.append(merged)
+            })
 
             if changes:
-                updated.append({
-                    "name": activity["name"],
-                    "changes": changes,
-                })
+                updated.append({"name": activity["name"], "changes": changes})
         else:
-            # New activity
             new_live.append({
                 "game": activity["game"],
                 "name": activity["name"],
@@ -453,50 +583,58 @@ def main():
             })
             added.append({"name": activity["name"]})
 
-    # b) Expired/removed activities (in existing but not in knowledge base)
+    # Expired/removed activities
     removed_names = existing_names - knowledge_names
     for name in removed_names:
-        existing_item = existing_by_id[name]
-        new_live.append(existing_item)
+        new_live.append(existing_by_id[name])
         retained_expired.append({"name": name})
 
-    # 5. Write output
+    # 6. Write output
     write_side_data(SIDE_DATA_PATH, existing_postings, new_live)
     new_size = SIDE_DATA_PATH.stat().st_size
 
-    print(f"\n[3] Writing new side_data.py ({new_size} bytes)")
+    print(f"\n[4] Writing new side_data.py ({new_size} bytes)")
 
-    # 6. Summary
+    # 7. Summary
     print("\n" + "=" * 60)
     print("变更摘要")
     print("=" * 60)
 
+    if postings_added:
+        print(f"\n✅ 新增投稿活动 ({len(postings_added)}):")
+        for a in postings_added:
+            print(f"   • {a['name']}")
+    if postings_updated:
+        print(f"\n📝 更新投稿活动 ({len(postings_updated)}):")
+        for u in postings_updated:
+            print(f"   • {u['name']} - 变更: {', '.join(u['changes'])}")
+
     if added:
-        print(f"\n✅ 新增活动 ({len(added)}):")
+        print(f"\n✅ 新增直播活动 ({len(added)}):")
         for a in added:
             print(f"   • {a['name']}")
     else:
-        print("\n✅ 新增活动: 0")
+        print("\n✅ 新增直播活动: 0")
 
     if updated:
-        print(f"\n📝 更新活动 ({len(updated)}):")
+        print(f"\n📝 更新直播活动 ({len(updated)}):")
         for u in updated:
             print(f"   • {u['name']} - 变更: {', '.join(u['changes'])}")
     else:
-        print("\n📝 更新活动: 0")
+        print("\n📝 更新直播活动: 0")
 
     if retained_expired:
-        print(f"\n⏳ 保留过期活动 ({len(retained_expired)}):")
+        print(f"\n⏳ 保留过期直播活动 ({len(retained_expired)}):")
         for r in retained_expired:
             print(f"   • {r['name']}")
     else:
-        print("\n⏳ 保留过期活动: 0")
+        print("\n⏳ 保留过期直播活动: 0")
 
     if SIDE_DATA_PATH.exists():
         backup_path = SIDE_DATA_PATH.with_name(f"side_data.py.bak.{BACKUP_SUFFIX}")
         print(f"\n💾 备份文件: {backup_path}")
     print(f"📄 新文件: {SIDE_DATA_PATH} ({new_size} bytes)")
-    print(f"📊 总计: {len(new_live)} 个活动")
+    print(f"📊 总计: POSTINGS={len(existing_postings)}, LIVE={len(new_live)}")
     print("\n✅ 同步完成!")
 
 

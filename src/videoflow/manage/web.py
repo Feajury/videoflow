@@ -6,6 +6,7 @@ import logging
 import logging.handlers
 import os
 import random
+import re
 import shutil
 import subprocess
 import sys
@@ -29,7 +30,7 @@ from .config import (
 from bilibili_api import Credential as BiliCredential
 from ..publish.bilibili import Credential as LocalCredential, upload_video_sync, get_zone_tree, get_available_topics_v2_sync, search_topics_sync, type2_to_tid, generate_screenshots
 from ..downloader import BiliDownloader, DownloadError, find_ffmpeg, parse_video_info, _remove_bilibili_watermark
-from .side_data import POSTINGS_DATA, LIVE_DATA
+from .side_data import POSTINGS_DATA
 
 # golive Cookie 路径
 _GOLIVE_COOKIE_PATH = os.path.join(os.path.dirname(__file__), "..", "..", "..", "..", "golive", "cookies.json")
@@ -325,7 +326,6 @@ _HTML = r"""<!DOCTYPE html>
     <a href="/game-types">游戏管理</a>
     <a href="/settings">设置</a>
     <a href="/side-postings">📝 投稿活动</a>
-    <a href="/side-live">🎙️ 直播活动</a>
     <a href="/playback">▶️ 刷播</a>
     <a href="/import-edited">📥 导入已剪辑</a>
     <a href="/earnings">💰 收益</a>
@@ -378,7 +378,10 @@ async function route(){
 
 // ── Dashboard ──
 async function renderDashboard(){
-  const d=await api('GET','/api/stats');
+  const [d, pa] = await Promise.all([
+    api('GET','/api/stats'),
+    api('GET','/api/stats/posting-activities'),
+  ]);
   render(`
     <div class="page-title">工作台</div>
     <div class="stats">
@@ -388,12 +391,19 @@ async function renderDashboard(){
       <div class="stat-card"><div class="num">${d.seg_scheduled}</div><div class="label">定时发布</div></div>
       <div class="stat-card"><div class="num">${d.seg_uploaded}</div><div class="label">已发布</div></div>
     </div>
+    <div class="stats">
+      <div class="stat-card"><div class="num">${pa.pending}</div><div class="label">待参加</div></div>
+      <div class="stat-card"><div class="num">${pa.posted}</div><div class="label">已投稿</div></div>
+      <div class="stat-card"><div class="num">${pa.no_plan}</div><div class="label">待规划</div></div>
+      <div class="stat-card"><div class="num">${pa.expired}</div><div class="label">已过期</div></div>
+    </div>
     <div class="card">
       <h2>快速操作</h2>
       <div class="flex">
         <button class="btn btn-primary" onclick="scanAndRefresh()">📂 扫描待剪辑</button>
         <button class="btn btn-success" onclick="location.href='/raw-videos'">✂️ 开始剪辑</button>
         <button class="btn btn-primary" onclick="location.href='/segments'">📤 去发布</button>
+        <button class="btn" style="background:#e8f4fd;color:#005c8a" onclick="location.href='/side-postings'">📝 投稿活动</button>
       </div>
       <div id="scanResult" class="mt-12"></div>
     </div>
@@ -467,9 +477,11 @@ async function renderRawVideos(){
               ${v.status==='pending'?
                 `<button class="btn btn-success btn-sm" onclick="processVideo('${v.id}')">✂️ 剪辑</button>`
               :v.status==='processing'?
-                `<button class="btn btn-primary btn-sm" onclick="showLog('${v.id}')">📋 查看日志</button>`
+                `<button class="btn btn-primary btn-sm" onclick="showLog('${v.id}')">📋 查看日志</button> <button class="btn btn-danger btn-sm" onclick="resetProcessingVideo('${v.id}')">🔄 重置</button>`
               :v.status==='done'?
                 `<span class="text-muted">已完成</span> <button class="btn btn-sm" style="background:#eee" onclick="showLog('${v.id}')">📋 日志</button> <button class="btn btn-danger btn-sm" onclick="showReclipDialog('${v.id}')">🔄 重新剪辑</button>`
+              :v.status==='failed'?
+                `<span class="badge badge-failed">失败</span> <button class="btn btn-sm" style="background:#eee" onclick="showLog('${v.id}')">📋 日志</button> <button class="btn btn-danger btn-sm" onclick="resetProcessingVideo('${v.id}')">🔄 重置</button>`
               :''}
               <button class="btn btn-primary btn-sm" onclick="showBindGame('${v.id}','${(v.game_type||'').replace(/'/g,"\\'")}')">🎮 绑定游戏</button>
               <button class="btn btn-danger btn-sm" onclick="deleteRawVideo('${v.id}','${(v.file_name||'').replace(/'/g,"\\'")}')">🗑️ 删除</button>
@@ -755,6 +767,12 @@ async function renderSettings(){
       <div id="settingsResult" class="mt-12"></div>
     </div>
     <div class="card">
+      <h2>发布时间配置</h2>
+      <div class="field"><label>发布时间间隔 (小时)</label><input id="scheduleIntervalHours" type="number" value="${cfg.schedule_interval_hours}" min="1" max="24"></div>
+      <button class="btn btn-primary" onclick="saveSettings()">保存设置</button>
+      <div id="scheduleResult" class="mt-12"></div>
+    </div>
+    <div class="card">
       <h2>全局默认标签</h2>
       <p class="text-muted" style="margin-bottom:8px">所有视频发布时自动附加这些标签</p>
       <div class="field"><label>标签（英文逗号分隔）</label><input id="globalTags" value="${(globalTags||[]).join(',')}"></div>
@@ -770,6 +788,7 @@ async function saveSettings(){
     output_dir: document.getElementById('outputDir').value.trim(),
     local_work_dir: document.getElementById('localWorkDir').value.trim(),
     download_dir: document.getElementById('downloadDir').value.trim(),
+    schedule_interval_hours: parseInt(document.getElementById('scheduleIntervalHours').value)||3,
     trim_defaults:{
       segment_duration: parseFloat(document.getElementById('segDur').value)||180,
       freeze_duration: parseFloat(document.getElementById('freezeDur').value)||5,
@@ -1138,7 +1157,7 @@ async function onZoneChange(){
 
 // ── Edit Segment Modal ──
 async function editSegment(id){
-  const segs=await api('GET','/api/segments');
+  const [segs, cfg]=await Promise.all([api('GET','/api/segments'), api('GET','/api/config')]);
   const seg=segs.find(s=>s.id===id);
   if(!seg)return;
 
@@ -1151,14 +1170,15 @@ async function editSegment(id){
   const missionId=seg.mission_id||(prev?.mission_id||0);
   let scheduledAt=seg.scheduled_at||'';
   if(!scheduledAt){
+    const hours=cfg.schedule_interval_hours||3;
     const pad=n=>String(n).padStart(2,'0');
     const fmt=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
     if(prev?.scheduled_at){
       const d=new Date(prev.scheduled_at);
-      d.setHours(d.getHours()+4);
-      scheduledAt=d<=new Date()?fmt(new Date(Date.now()+14400000)):fmt(d);
+      d.setHours(d.getHours()+hours);
+      scheduledAt=d<=new Date()?fmt(new Date(Date.now()+hours*3600000)):fmt(d);
     }else{
-      scheduledAt=fmt(new Date(Date.now()+14400000));
+      scheduledAt=fmt(new Date(Date.now()+hours*3600000));
     }
   }
 
@@ -1952,6 +1972,13 @@ async function showDownloadLog(){
   m.classList.add('open');
 }
 
+// ── Reset Processing Video ──
+async function resetProcessingVideo(videoId){
+  if(!confirm('确认重置该任务？\n当前处理进度将丢失，可重新开始剪辑。')) return;
+  const r = await api('POST','/api/raw-video/'+videoId+'/reset',{});
+  if(r.ok){ renderRawVideos(); }else{ alert('重置失败：'+r.error); }
+}
+
 // ── Delete Raw Video ──
 async function deleteRawVideo(videoId, fileName){
   if(!confirm(`确认删除「${fileName}」及其所有分段？\n相关文件将从盘中永久删除。`)) return;
@@ -1974,7 +2001,6 @@ route = async function(){
   if(path==='/game-types')return renderGameTypes();
   if(path==='/settings')return renderSettings();
   if(path==='/side-postings')return renderSidePostings();
-  if(path==='/side-live')return renderSideLive();
   if(path==='/playback')return renderPlayback();
   if(path==='/import-edited')return renderImportEdited();
   if(path==='/earnings')return renderEarnings();
@@ -2359,34 +2385,17 @@ function renderPlanBlock(plan, activity){
           const ranges = [];
           const endRef = new Date(e.getTime() + D);
 
-          if(unit === 'week') {
-            const dow = endRef.getDay();
-            const monOff = dow === 0 ? 6 : dow - 1;
-            const weekEnd = new Date(endRef.getTime() - monOff * D + 7 * D);
-            for(let i = 0; i < cnt; i++) {
-              const pE = new Date(weekEnd.getTime() - 7 * D * (cnt - 1 - i));
-              ranges.push({pS: new Date(pE.getTime() - 7 * D), pE});
-            }
-          } else if(unit === 'month') {
+          if(unit === 'month') {
             for(let i = 0; i < cnt; i++) {
               const pE = new Date(e.getFullYear(), e.getMonth() + 1 - i, 1);
               ranges.push({pS: new Date(pE.getFullYear(), pE.getMonth() - 1, 1), pE});
             }
             ranges.reverse();
-          } else if(unit === 'biweek') {
-            const dow = endRef.getDay();
-            const monOff = dow === 0 ? 6 : dow - 1;
-            const refMon = new Date(endRef.getTime() - monOff * D);
-            const daysPast = Math.ceil((endRef - refMon) / D);
-            const biEnd = new Date(refMon.getTime() + 14 * D * Math.ceil(daysPast / 14));
-            for(let i = 0; i < cnt; i++) {
-              const pE = new Date(biEnd.getTime() - 14 * D * (cnt - 1 - i));
-              ranges.push({pS: new Date(pE.getTime() - 14 * D), pE});
-            }
           } else {
+            const stepDays = unit === 'week' ? 7 : unit === 'biweek' ? 14 : 1;
             for(let i = 0; i < cnt; i++) {
-              const pE = new Date(endRef.getTime() - D * (cnt - 1 - i));
-              ranges.push({pS: new Date(pE.getTime() - D), pE});
+              const pE = new Date(endRef.getTime() - stepDays * D * (cnt - 1 - i));
+              ranges.push({pS: new Date(pE.getTime() - stepDays * D), pE});
             }
           }
 
@@ -2752,125 +2761,6 @@ async function saveSidePostingPlan(){
   _renderSidePostings();
 }
 
-// ── Side Live: Planning Modal ──
-let _livePlanActivityName = '';
-
-function renderLivePlanSummary(plan, activity){
-  if(!plan || plan.length===0) return '';
-  const lines = plan.map(t => {
-    let desc = `${t.name||'档位'} / ${t.posts||0}稿`;
-    if(t.hours) desc += ` / ${t.hours}小时`;
-    if(t.reward) desc += ` / ¥${(t.reward||0).toLocaleString()}`;
-    return `<div style="padding:3px 6px;border-radius:4px;background:#f8f9fa;color:#666;margin:1px 0">${desc}</div>`;
-  }).join('');
-  return `<div style="font-size:11px;margin-bottom:6px;line-height:1.8">${lines}</div>`;
-}
-
-function renderLiveProgress(activity){
-  if(!activity.plan || activity.plan.length === 0) return '';
-  return `<div style="margin-top:4px;font-size:11px;color:#888">已规划 ${activity.plan.length} 个档位</div>`;
-}
-
-function showSideLivePlan(activityName){
-  const a = _sideLiveActivities.find(x=>x.name===activityName);
-  if(!a) return;
-  _livePlanActivityName = activityName;
-  const plan = a.plan || [];
-  const m = document.getElementById('gameModal');
-  m.innerHTML = `
-    <div class="modal" style="max-width:600px">
-      <h2>📋 直播规划</h2>
-      <div class="msg msg-info" style="font-size:13px">${a.name}</div>
-      <div id="livePlanTierRows">
-      </div>
-      <div style="margin-bottom:12px">
-        <button class="btn btn-sm" style="background:#e8f4fd;color:#005c8a" onclick="addLiveTierRow()">+ 添加档位</button>
-      </div>
-      <div class="msg msg-info" style="font-size:13px;text-align:center" id="liveTotalSummary">暂无档位</div>
-      <div class="flex" style="margin-top:16px">
-        <button class="btn btn-primary" onclick="saveSideLivePlan()">💾 保存规划</button>
-        <button class="btn" style="background:#eee" onclick="closeGameModal()">关闭</button>
-      </div>
-    </div>
-  `;
-  m.classList.add('open');
-  // Populate tier rows: use saved plan if exists, else populate from original tiers
-  if(plan.length>0){
-    plan.forEach(t => addLiveTierRow(t));
-  } else if(a.tiers && a.tiers.length>0){
-    a.tiers.forEach(t => addLiveTierRow({name: t.name, posts: 0, hours: t.hours_required||0, reward: t.reward}));
-  } else {
-    addLiveTierRow();
-  }
-  updateLiveTotalSummary();
-}
-
-function addLiveTierRow(data){
-  const container = document.getElementById('livePlanTierRows');
-  const row = document.createElement('div');
-  row.className = 'tier-row';
-  row.style.cssText = 'display:flex;gap:6px;align-items:center;margin-bottom:8px;padding:8px;background:#f8f9fa;border-radius:6px;flex-wrap:wrap';
-  row.innerHTML = `
-    <input class="tier-name" style="width:80px;padding:6px 8px;border:1px solid #d0d5dd;border-radius:4px;font-size:12px" placeholder="档位名称" value="${data&&data.name?data.name:''}">
-    <span class="tier-posts-wrap" style="display:flex;gap:6px;align-items:center">
-      <input class="tier-posts" type="number" min="0" style="width:52px;padding:6px 8px;border:1px solid #d0d5dd;border-radius:4px;font-size:12px" placeholder="稿数" oninput="updateLiveTotalSummary()" value="${data?data.posts||'':''}">
-      <span style="font-size:11px;color:#888;white-space:nowrap">稿</span>
-      <input class="tier-hours" type="number" min="0" style="width:52px;padding:6px 8px;border:1px solid #d0d5dd;border-radius:4px;font-size:12px" placeholder="小时" oninput="updateLiveTotalSummary()" value="${data?data.hours||'':''}">
-      <span style="font-size:11px;color:#888;white-space:nowrap">小时</span>
-    </span>
-    <input class="tier-reward" type="number" min="0" style="width:70px;padding:6px 8px;border:1px solid #d0d5dd;border-radius:4px;font-size:12px" placeholder="瓜分金额" oninput="updateLiveTotalSummary()" value="${data&&data.reward?data.reward:''}">
-    <span style="font-size:11px;color:#888">¥</span>
-    <button class="btn btn-sm btn-danger" onclick="removeLiveTierRow(this)" style="padding:4px 8px">✕</button>
-  `;
-  container.appendChild(row);
-}
-
-function removeLiveTierRow(btn){
-  const rows = document.querySelectorAll('#livePlanTierRows .tier-row');
-  if(rows.length <= 1) return;
-  btn.closest('.tier-row').remove();
-  updateLiveTotalSummary();
-}
-
-function updateLiveTotalSummary(){
-  const rows = document.querySelectorAll('#livePlanTierRows .tier-row');
-  let totalPosts = 0, totalHours = 0, totalReward = 0;
-  rows.forEach(r => {
-    const posts = parseInt(r.querySelector('.tier-posts').value) || 0;
-    const hours = parseInt(r.querySelector('.tier-hours').value) || 0;
-    const reward = parseInt(r.querySelector('.tier-reward').value) || 0;
-    totalPosts += posts;
-    totalHours = Math.max(totalHours, hours);
-    totalReward += reward;
-  });
-  document.getElementById('liveTotalSummary').innerHTML = 
-    `📄 ${totalPosts}稿 / ${totalHours}小时 / ¥${totalReward.toLocaleString()}` || '暂无档位';
-}
-
-async function saveSideLivePlan(){
-  const a = _sideLiveActivities.find(x=>x.name===_livePlanActivityName);
-  if(!a) return;
-  const rows = document.querySelectorAll('#livePlanTierRows .tier-row');
-  const tiers = [];
-  rows.forEach(r => {
-    const name = r.querySelector('.tier-name').value.trim();
-    const posts = parseInt(r.querySelector('.tier-posts').value) || 0;
-    const hours = parseInt(r.querySelector('.tier-hours').value) || 0;
-    const reward = parseInt(r.querySelector('.tier-reward').value) || 0;
-    if(name || posts || hours || reward){
-      tiers.push({name, posts, hours, reward});
-    }
-  });
-  if(tiers.length === 0){
-    alert('请至少填写一个档位');
-    return;
-  }
-  await api('POST','/api/side-live/plan',{activity_name: _livePlanActivityName, tiers});
-  // Update local data
-  a.plan = tiers;
-  closeGameModal();
-  renderSideLive();
-}
 let _playbackActivityId = '';
 
 async function showPlaybackDialog(activityId){
@@ -2983,9 +2873,11 @@ async function showPlaybackLog(){
       <pre style="background:#1e1e1e;color:#d4d4d4;padding:12px;border-radius:4px;font-size:12px;line-height:1.5;max-height:60vh;overflow:auto;white-space:pre-wrap;word-break:break-all;margin:0">${(r.lines?r.lines.join(''):'(空)').replace(/</g,'&lt;')}</pre>
       <div style="margin-top:12px;display:flex;gap:8px;justify-content:flex-end">
         <button class="btn" style="background:#eee" onclick="showPlaybackLog()">🔄 刷新</button>
+        <button class="btn" style="background:#eee" onclick="closeGameModal()">关闭</button>
         <button class="btn btn-primary" onclick="showPlaybackDialog('${_playbackActivityId}')">← 返回</button>
       </div>
     </div>`;
+  m.classList.add('open');
 }
 
 function _stopPlaybackPoll(){
@@ -2995,39 +2887,85 @@ function _stopPlaybackPoll(){
 // ── Playback (手动刷播) ──
 let _manualPlayback = {running:false, bvs:[], target:30, device:'192.168.31.123:5555', last_started:null};
 let _manualPlaybackPollTimer = null;
+let _manualActivities = [];   // 投稿活动列表（用于按活动填入 BV）
+let _manualPublished = [];    // 已发布视频列表
 
 async function renderPlayback(){
-  const st = await api('GET','/api/manual-playback/status');
+  const [st, postings, published] = await Promise.all([
+    api('GET','/api/manual-playback/status'),
+    api('GET','/api/side-postings'),
+    api('GET','/api/published')
+  ]);
   _manualPlayback = st;
+  _manualActivities = postings.activities || [];
+  _manualPublished = published;
   const bvsText = (st.bvs||[]).join('\n');
+  const onlineCls = st.device_online ? 'badge-done' : 'badge-failed';
+  const onlineTxt = st.device_online ? '✅ 在线' : '❌ 离线';
+  const batteryTxt = st.battery_level!=null ? `${st.battery_level}%${st.battery_charging?' ⚡充电中':''}` : '—';
   render(`
     <div class="page-title">▶️ 刷播
-      <button class="btn btn-primary" onclick="startManualPlayback()" id="mpStartBtn" style="vertical-align:middle;margin-left:12px">▶️ 开始刷播</button>
-      <button class="btn btn-danger" onclick="stopManualPlayback()" id="mpStopBtn" style="vertical-align:middle;margin-left:8px;display:none">⏹ 停止刷播</button>
-      <button class="btn" style="background:#eee;vertical-align:middle;margin-left:8px" onclick="showManualPlaybackLog()">📋 日志</button>
+      <button class="btn" style="background:#eee;vertical-align:middle;margin-left:12px" onclick="showManualPlaybackLog()">📋 日志</button>
     </div>
-    <div class="msg msg-info" style="font-size:13px" id="mpStatus">${st.running?'⏳ 刷播运行中（启动于 '+(st.last_started||'')+'）':'未在运行'}</div>
+    <div class="msg msg-info" style="font-size:13px" id="mpStatus">${st.running?'⏳ 刷播运行中'+(st.is_manual===false?'（活动刷播）':'')+'（启动于 '+(st.last_started||'')+'）':'未在运行'}</div>
+    <div class="card">
+      <h2>🔌 设备连接</h2>
+      <div class="row">
+        <div class="field">
+          <label>设备 IP</label>
+          <input id="pbConnIp" value="${st.device?st.device.split(':')[0]:''}" placeholder="192.168.31.123" style="width:100%">
+        </div>
+        <div class="field">
+          <label>无线调试端口（随机端口，自动转 5555）</label>
+          <input id="pbConnPort" placeholder="如 37417" style="width:100%">
+        </div>
+        <div class="field" style="flex:0 0 auto;min-width:180px">
+          <label>&nbsp;</label>
+          <button class="btn btn-primary" onclick="connectPlaybackDevice()" id="pbConnBtn" style="width:100%">🔌 连接并转 5555</button>
+        </div>
+      </div>
+      <div class="msg msg-info" style="font-size:13px;margin-bottom:8px">
+        设备状态：<span class="badge ${onlineCls}">${onlineTxt}</span>
+        ${st.device?` 当前设备：<code>${st.device}</code>`:''}
+        <span style="margin-left:12px">电量：<b>${batteryTxt}</b></span>
+      </div>
+      <div id="pbConnMsg" class="msg" style="display:none"></div>
+      <div class="text-muted">每 30 分钟自动检测连接，断连会自动重连并飞书提醒；每 30 分钟检测电量（<30% 未充电 / >80% 仍在充电时飞书提醒）。</div>
+    </div>
     <div class="card">
       <h2>🎯 视频列表</h2>
+      <div class="field">
+        <label>从活动批量填入 BV（可多选，填入已发布视频的 BV）</label>
+        <div id="mpActList" style="max-height:150px;overflow:auto;border:1px solid #d0d5dd;border-radius:6px;padding:6px;margin-bottom:6px">
+          ${(_manualActivities||[])
+            .map(a=>({a, cnt:_manualPublished.filter(v=>_isVideoInActivity(v,a) && v.upload_result?.bvid).length}))
+            .filter(x=>x.cnt>0)
+            .filter(x=>!x.a.deadline || x.a.deadline >= _todayStr)
+            .sort((x,y)=>(x.a.deadline||'9999').localeCompare(y.a.deadline||'9999'))
+            .map(({a,cnt})=>`<label style="display:flex;align-items:center;gap:6px;padding:3px 6px;font-size:12px;cursor:pointer;border-bottom:1px solid #f2f2f2">
+              <input type="checkbox" class="mp-act-cb" value="${a.id}" style="width:14px;height:14px;accent-color:#00a1d6;flex-shrink:0">
+              <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${a.name}">${a.name}</span>
+              <span style="color:#999;flex-shrink:0">${a.deadline||'无期限'} · ${cnt} BV</span>
+            </label>`).join('')}
+        </div>
+        <div class="flex" style="gap:6px">
+          <button class="btn btn-sm" style="background:#e8f4fd;color:#005c8a" onclick="fillActivityBvs()">📥 填入所选活动的 BV</button>
+          <button class="btn btn-sm" style="background:#eee" onclick="toggleAllActivityCb(this)">全选</button>
+        </div>
+      </div>
       <div class="field">
         <label>BV 码（每行一个，或逗号分隔，支持多个）</label>
         <textarea id="mpBVs" rows="6" placeholder="BV1xx411c7mD&#10;BV1yy441w7eN, BV1zz441w7eN">${bvsText}</textarea>
       </div>
-      <div class="row">
-        <div class="field">
-          <label>每个视频刷播次数</label>
-          <input id="mpTarget" type="number" min="1" value="${st.target||30}" style="width:160px">
-        </div>
-        <div class="field">
-          <label>设备（IP:端口 或 USB串号）</label>
-          <input id="mpDevice" value="${st.device||'192.168.31.123:5555'}" placeholder="192.168.31.123:5555" style="width:100%">
-        </div>
-        <div class="field">
-          <label>无线调试端口（可选，填写后自动转为 5555）</label>
-          <input id="mpWirePort" placeholder="如 37417" style="width:160px">
-        </div>
+      <div class="field" style="margin-top:8px">
+        <label>每个视频刷播次数</label>
+        <input id="mpTarget" type="number" min="1" value="${st.target||30}" style="width:160px">
       </div>
-      <div class="text-muted" style="margin-top:4px">设备可直接填 IP:5555；若手机无线调试使用随机端口，可在此填写该随机端口，系统会自动执行 adb connect → tcpip 5555 → 转为固定 5555。</div>
+      <div class="text-muted" style="margin-top:4px">直接使用上方「设备连接」中保存的设备（当前：<code>${st.device||'192.168.31.123:5555'}</code>），无需再填设备。</div>
+      <div style="margin-top:12px;display:flex;gap:8px">
+        <button class="btn btn-primary" onclick="startManualPlayback()" id="mpStartBtn">▶️ 开始刷播</button>
+        <button class="btn btn-danger" onclick="stopManualPlayback()" id="mpStopBtn" style="display:none">⏹ 停止刷播</button>
+      </div>
     </div>
     <div class="card">
       <h2>📊 任务进度</h2>
@@ -3037,7 +2975,62 @@ async function renderPlayback(){
   if(st.running){
     document.getElementById('mpStartBtn').style.display = 'none';
     document.getElementById('mpStopBtn').style.display = '';
+    // 初始化初始播放次数
+    _initialViews = st.initial_views || {};
     startManualPlaybackPoll();
+  }
+}
+
+function toggleAllActivityCb(btn){
+  const cbs = document.querySelectorAll('.mp-act-cb');
+  const allOn = Array.from(cbs).every(cb=>cb.checked);
+  cbs.forEach(cb=>cb.checked=!allOn);
+  btn.textContent = allOn ? '全选' : '全不选';
+}
+
+function fillActivityBvs(){
+  const selIds = Array.from(document.querySelectorAll('.mp-act-cb:checked')).map(cb=>cb.value);
+  if(selIds.length===0){ alert('请先勾选活动'); return; }
+  const bvs = new Set();
+  for(const a of _manualActivities||[]){
+    if(!selIds.includes(a.id)) continue;
+    _manualPublished.filter(v=>_isVideoInActivity(v,a)).forEach(v=>{
+      if(v.upload_result?.bvid) bvs.add(v.upload_result.bvid);
+    });
+  }
+  if(bvs.size===0){ alert('所选活动没有匹配到已发布视频的 BV'); return; }
+  const ta = document.getElementById('mpBVs');
+  const existing = ta.value.split(/[\n,，;；]+/).map(s=>s.trim()).filter(Boolean);
+  const merged = Array.from(new Set([...existing, ...bvs]));
+  ta.value = merged.join('\n');
+}
+
+async function connectPlaybackDevice(){
+  const ip = document.getElementById('pbConnIp').value.trim();
+  const port = document.getElementById('pbConnPort').value.trim();
+  if(!ip){ alert('请填写设备 IP'); return; }
+  if(!port){ alert('请填写无线调试端口'); return; }
+  const btn = document.getElementById('pbConnBtn');
+  const msg = document.getElementById('pbConnMsg');
+  btn.disabled = true;
+  msg.style.display = '';
+  msg.className = 'msg msg-info';
+  msg.textContent = '⏳ 正在连接 '+ip+':'+port+' 并转为 5555...';
+  try{
+    const r = await api('POST','/api/manual-playback/connect',{device: ip, wire_port: port});
+    if(r.ok){
+      msg.className = 'msg msg-success';
+      msg.textContent = '✅ 连接成功，已保存设备：'+r.device;
+      setTimeout(()=>renderPlayback(), 800);
+    }else{
+      msg.className = 'msg msg-error';
+      msg.textContent = '❌ '+r.error;
+    }
+  }catch(e){
+    msg.className = 'msg msg-error';
+    msg.textContent = '❌ 请求失败：'+e.message;
+  }finally{
+    btn.disabled = false;
   }
 }
 
@@ -3046,9 +3039,8 @@ async function startManualPlayback(){
   const bvs = bvsRaw.split(/[\n,，;；]+/).map(s=>s.trim()).filter(Boolean);
   if(bvs.length===0){ alert('请填写至少一个 BV 码'); return; }
   const target = parseInt(document.getElementById('mpTarget').value) || 30;
-  const device = document.getElementById('mpDevice').value.trim() || '192.168.31.123:5555';
-  const wirePort = document.getElementById('mpWirePort').value.trim();
-  const startR = await api('POST','/api/manual-playback/start',{bvs, target, device, wire_port: wirePort});
+  const device = _manualPlayback.device || '192.168.31.123:5555';
+  const startR = await api('POST','/api/manual-playback/start',{bvs, target, device});
   if(!startR.ok){ alert('启动失败：'+startR.error); return; }
   document.getElementById('mpStartBtn').style.display = 'none';
   document.getElementById('mpStopBtn').style.display = '';
@@ -3080,18 +3072,21 @@ function startManualPlaybackPoll(){
       document.getElementById('mpStatus').textContent = '⏹ 刷播已结束';
       return;
     }
-    document.getElementById('mpStatus').textContent = '⏳ 刷播运行中（启动于 '+(st.last_started||'')+'）';
-    if(st.tasks && st.tasks.length) renderManualPlaybackTaskTable(st.tasks);
-  }, 4000);
+    document.getElementById('mpStatus').textContent = '⏳ 刷播运行中'+(st.is_manual===false?'（活动刷播）':'')+'（启动于 '+(st.last_started||'')+'）';
+    if(st.tasks && st.tasks.length) renderManualPlaybackTaskTable(st.tasks, st.initial_views);
+  }, 10000);  // 10秒轮询一次，减少请求频率
 }
 
 function renderManualPlaybackTasks(){
   document.getElementById('mpTaskTable').innerHTML = '<span class="loading"></span> <span class="text-muted">查询中...</span>';
 }
 
-function renderManualPlaybackTaskTable(tasks){
+let _initialViews = {};  // 刷播前的播放次数
+
+function renderManualPlaybackTaskTable(tasks, initialViews){
   const el = document.getElementById('mpTaskTable');
   if(!el) return;
+  if(initialViews) _initialViews = initialViews;
   const total = tasks.reduce((s,t)=>s+t.target,0);
   const done = tasks.reduce((s,t)=>s+t.completed,0);
   el.innerHTML = `
@@ -3101,15 +3096,36 @@ function renderManualPlaybackTaskTable(tasks){
       <div class="stat-card"><div class="num">${done}</div><div class="label">已完成</div></div>
       <div class="stat-card"><div class="num">${total-done}</div><div class="label">剩余</div></div>
     </div>
+    <div style="margin-bottom:8px">
+      <button class="btn btn-sm" style="background:#e8f4fd;color:#005c8a" onclick="refreshPlaybackViews()">🔄 刷新B站播放量</button>
+      <span class="text-muted" style="font-size:12px;margin-left:8px">（手动刷新，避免频繁调用限流）</span>
+    </div>
     <div class="table-wrap"><table>
-      <thead><tr><th>BV号</th><th>目标</th><th>已完成</th><th>状态</th></tr></thead>
-      <tbody>${tasks.map(t=>`<tr>
-        <td><a href="https://www.bilibili.com/video/${t.bv}" target="_blank" style="color:#00a1d6">${t.bv}</a></td>
-        <td>${t.target}</td>
-        <td>${t.completed}</td>
-        <td>${t.status==='running'?'<span class="badge badge-processing">运行中</span>':t.status==='done'?'<span class="badge badge-done">已完成</span>':'<span class="badge badge-pending">等待中</span>'}</td>
-      </tr>`).join('')}</tbody>
+      <thead><tr><th>BV号</th><th>目标</th><th>已完成</th><th>B站播放量</th><th>增量</th><th>状态</th></tr></thead>
+      <tbody>${tasks.map(t=>{
+        const initV = _initialViews[t.bv];
+        const curV = window._currentViews && window._currentViews[t.bv];
+        const delta = (initV!=null && curV!=null) ? curV - initV : '-';
+        return `<tr>
+          <td><a href="https://www.bilibili.com/video/${t.bv}" target="_blank" style="color:#00a1d6">${t.bv}</a></td>
+          <td>${t.target}</td>
+          <td>${t.completed}</td>
+          <td>${initV!=null ? (curV!=null ? curV : initV+'+') : '—'}</td>
+          <td>${delta}</td>
+          <td>${t.status==='running'?'<span class="badge badge-processing">运行中</span>':t.status==='done'?'<span class="badge badge-done">已完成</span>':'<span class="badge badge-pending">等待中</span>'}</td>
+        </tr>`;
+      }).join('')}</tbody>
     </table></div>`;
+}
+
+async function refreshPlaybackViews(){
+  const r = await api('GET','/api/manual-playback/views');
+  if(r.views){
+    window._currentViews = r.views;
+    // 重新渲染表格
+    const st = await api('GET','/api/manual-playback/status');
+    if(st.tasks && st.tasks.length) renderManualPlaybackTaskTable(st.tasks, st.initial_views);
+  }
 }
 
 async function showManualPlaybackLog(){
@@ -3121,85 +3137,11 @@ async function showManualPlaybackLog(){
       <pre style="background:#1e1e1e;color:#d4d4d4;padding:12px;border-radius:4px;font-size:12px;line-height:1.5;max-height:60vh;overflow:auto;white-space:pre-wrap;word-break:break-all;margin:0">${(r.lines?r.lines.join(''):'(空)').replace(/</g,'&lt;')}</pre>
       <div style="margin-top:12px;display:flex;gap:8px;justify-content:flex-end">
         <button class="btn" style="background:#eee" onclick="showManualPlaybackLog()">🔄 刷新</button>
+        <button class="btn" style="background:#eee" onclick="closeGameModal()">关闭</button>
         <button class="btn btn-primary" onclick="renderPlayback()">← 返回</button>
       </div>
     </div>`;
-}
-
-// ── Side: Live (直播活动) ──
-let _sideLiveActivities = [];
-
-async function renderSideLive(){
-  const d=await api('GET','/api/side-live');
-  let acts = d.activities;
-  _sideLiveActivities = acts;
-  // Sort by deadline (period_end) ascending
-  acts.sort((a,b)=>new Date(a.period_end)-new Date(b.period_end));
-  render(`
-    <div class="page-title">🎙️ 直播活动
-      <button class="btn btn-primary" id="syncLiveDataBtn" onclick="syncLiveData()" style="vertical-align:middle;margin-left:12px">🔄 同步最新活动</button>
-    </div>
-    <div class="card">
-      <div class="table-wrap"><table>
-        <thead><tr><th>活动名称</th><th>档位</th><th>要求</th><th>💰 瓜分金额</th><th>💰 性价比</th><th>到期时间</th><th>规划</th></tr></thead>
-        <tbody>
-          ${acts.map(a=>{
-            const diff = a.period_end > _todayStr
-              ? Math.ceil((new Date(a.period_end+'T23:59:59') - new Date()) / (1000*60*60*24))
-              : a.period_end === _todayStr ? 0 : -1;
-            let ddlStyle = '';
-            if(diff >= 0 && diff < 3) ddlStyle = 'color:#dc3545;font-weight:600';
-            else if(diff >= 0 && diff < 7) ddlStyle = 'color:#e67e22;font-weight:600';
-            const tierRows = a.tiers.map((t,ti)=>{
-              const rowspan = ti===0 ? a.tiers.length : 0;
-              const nameCell = ti===0 ? `<td rowspan="${a.tiers.length}"><a href="${a.url}" target="_blank" style="color:#00a1d6;text-decoration:none">${a.name}</a></td>` : '';
-              const ddlCell = ti===0 ? `<td rowspan="${a.tiers.length}" style="${ddlStyle}">${a.period_end}${diff>=0?` (${diff}天后)`:' (已过期)'}</td>` : '';
-              const planCell = ti===0 ? `<td rowspan="${a.tiers.length}" style="vertical-align:top">
-                ${a.plan && a.plan.length>0?renderLivePlanSummary(a.plan, a):''}
-                ${renderLiveProgress(a)}
-                <button class="btn btn-primary btn-sm" onclick="showSideLivePlan('${a.name.replace(/'/g,"\\'")}')" style="margin-top:${renderLiveProgress(a)?'4':'0'}px">📋 规划</button>
-              </td>` : '';
-              return `<tr>
-                ${nameCell}
-                <td>${t.name}</td>
-                <td>${t.days_required}天 / ${t.hours_required}小时</td>
-                <td style="font-weight:600">¥${t.reward.toLocaleString()}</td>
-                <td style="font-weight:600">¥${t.value.toLocaleString()}</td>
-                ${ddlCell}
-                ${planCell}
-              </tr>`;
-            }).join('');
-            return tierRows;
-          }).join('')}
-        </tbody>
-      </table></div>
-    </div>
-    ${acts.length===0?'<div class="card"><div class="text-muted">暂无直播活动</div></div>':''}
-  `);
-}
-
-async function syncLiveData(){
-  const btn = document.getElementById('syncLiveDataBtn');
-  if(!btn) return;
-  btn.disabled = true;
-  btn.innerHTML = '<span class="loading"></span> 同步中...';
-  try {
-    const r = await api('POST','/api/side-live/sync');
-    if(r.ok){
-      let msg = '✅ 同步成功！';
-      if(r.summary) msg += '\n' + r.summary;
-      alert(msg);
-      location.reload();
-    } else {
-      alert('❌ 同步失败：' + (r.error || '未知错误'));
-      btn.disabled = false;
-      btn.innerHTML = '🔄 同步最新活动';
-    }
-  } catch(e) {
-    alert('❌ 请求失败：' + e.message);
-    btn.disabled = false;
-    btn.innerHTML = '🔄 同步最新活动';
-  }
+  m.classList.add('open');
 }
 
 // ── Import Edited ──
@@ -3396,7 +3338,6 @@ def index():
 @app.route("/game-types")
 @app.route("/settings")
 @app.route("/side-postings")
-@app.route("/side-live")
 @app.route("/playback")
 @app.route("/import-edited")
 @app.route("/earnings")
@@ -3443,6 +3384,48 @@ def api_stats_pending_upload():
     })
 
 
+@app.route("/api/stats/posting-activities")
+def api_stats_posting_activities():
+    from .side_data import POSTINGS_DATA
+    saved_status = _load_side_postings_status()
+    today = datetime.now().strftime("%Y-%m-%d")
+
+    pending = 0      # 待参加
+    posted = 0       # 已投稿
+    expired = 0      # 已过期
+    no_plan = 0      # 待规划（待参加但无规划）
+
+    for act in POSTINGS_DATA:
+        act_id = act["id"]
+        status_info = saved_status.get(act_id, {})
+        if isinstance(status_info, str):
+            status = status_info
+            has_plan = False
+        else:
+            status = status_info.get("status", "待参加")
+            plan = status_info.get("plan", [])
+            has_plan = len(plan) > 0
+
+        deadline = act.get("deadline", "")
+        is_expired = deadline and deadline < today
+
+        if is_expired:
+            expired += 1
+        elif status == "待参加":
+            pending += 1
+            if not has_plan:
+                no_plan += 1
+        elif status == "已投稿":
+            posted += 1
+
+    return jsonify({
+        "pending": pending,
+        "posted": posted,
+        "expired": expired,
+        "no_plan": no_plan,
+    })
+
+
 # ── API: Scan ───────────────────────────────────────────────────────
 
 @app.route("/api/scan", methods=["POST"])
@@ -3458,7 +3441,9 @@ def api_scan():
 
 @app.route("/api/raw-videos")
 def api_raw_videos():
-    return jsonify(load_raw_videos())
+    videos = load_raw_videos()
+    videos.sort(key=lambda v: v.get("discovered_at", ""), reverse=True)
+    return jsonify(videos)
 
 
 @app.route("/api/raw-video/<video_id>")
@@ -3504,13 +3489,10 @@ def api_raw_video_bind(video_id):
 
 @app.route("/api/raw-video/<video_id>/reset", methods=["POST"])
 def api_raw_video_reset(video_id):
-    """Reset a done video back to pending for re-clipping."""
+    """Reset a video back to pending for re-clipping."""
     data = request.get_json(force=True) or {}
     segment_duration = data.get("segment_duration")
     video_number = data.get("video_number")
-
-    if not video_number:
-        return jsonify({"ok": False, "error": "视频序号不能为空"})
 
     # 1. Update raw_videos.json
     raws = load_raw_videos()
@@ -3521,34 +3503,44 @@ def api_raw_video_reset(video_id):
             break
     if not raw:
         return jsonify({"ok": False, "error": "视频不存在"}), 404
-    if raw["status"] != "done":
+
+    # Allow resetting from done, processing, or failed status
+    allowed_statuses = {"done", "processing", "failed"}
+    if raw["status"] not in allowed_statuses:
         return jsonify({"ok": False, "error": f"当前状态无法重置: {raw['status']}"})
 
     video_name = os.path.splitext(raw["file_name"])[0]
+    raw_status = raw["status"]  # save original status before modifying
+
+    # For done status (full reset), require video_number and clear game info
+    if raw["status"] == "done":
+        if not video_number:
+            return jsonify({"ok": False, "error": "视频序号不能为空"})
+        raw["game_type"] = ""
+        raw["game_title"] = ""
+        if segment_duration is not None:
+            raw["segment_duration"] = int(segment_duration)
 
     raw["status"] = "pending"
     raw["processed_at"] = None
-    raw["game_type"] = ""
-    raw["game_title"] = ""
-    if segment_duration is not None:
-        raw["segment_duration"] = int(segment_duration)
     save_raw_videos(raws)
 
-    # 2. Remove all segments for this raw_video_id
-    segs = load_segments()
-    remaining_segs = []
-    for s in segs:
-        if s.get("raw_video_id") == video_id:
-            file_path = s.get("file_path", "")
-            if file_path and os.path.isfile(file_path):
-                try:
-                    os.remove(file_path)
-                    logger.info(f"删除 segment 文件: {file_path}")
-                except Exception as e:
-                    logger.warning(f"删除 segment 文件失败: {file_path}: {e}")
-        else:
-            remaining_segs.append(s)
-    save_segments(remaining_segs)
+    # 2. Remove all segments for this raw_video_id (only if was done - segments exist)
+    if raw_status == "done":
+        segs = load_segments()
+        remaining_segs = []
+        for s in segs:
+            if s.get("raw_video_id") == video_id:
+                file_path = s.get("file_path", "")
+                if file_path and os.path.isfile(file_path):
+                    try:
+                        os.remove(file_path)
+                        logger.info(f"删除 segment 文件: {file_path}")
+                    except Exception as e:
+                        logger.warning(f"删除 segment 文件失败: {file_path}: {e}")
+            else:
+                remaining_segs.append(s)
+        save_segments(remaining_segs)
 
     # 3. Delete log file
     log_path = os.path.join(DATA_DIR, "logs", f"{video_id}.log")
@@ -3570,8 +3562,8 @@ def api_raw_video_reset(video_id):
         except Exception as e:
             logger.warning(f"删除本地缓存目录失败: {local_cache}: {e}")
 
-    # 5. Update game_types.json last_number if game_type was set
-    if raw.get("game_type"):
+    # 5. Update game_types.json last_number if game_type was set (only for done)
+    if raw_status == "done" and raw.get("game_type"):
         game_types = load_game_types()
         gt_name = raw["game_type"]
         if gt_name in game_types:
@@ -4665,61 +4657,8 @@ def api_side_postings_plan():
 @app.route("/api/side-postings/sync", methods=["POST"])
 def api_side_postings_sync():
     """
-    Execute scripts/sync_side_data.py to sync activity data from knowledge base.
-    Returns summary of changes.
-    """
-    script_path = "/Users/springmac/code/videoflow/scripts/sync_side_data.py"
-    python_path = "/Users/springmac/code/videoflow/.venv/bin/python3"
-
-    if not os.path.isfile(script_path):
-        return jsonify({"ok": False, "error": f"同步脚本不存在: {script_path}"}), 500
-    if not os.path.isfile(python_path):
-        return jsonify({"ok": False, "error": f"Python 解释器不存在: {python_path}"}), 500
-
-    try:
-        result = subprocess.run(
-            [python_path, script_path],
-            capture_output=True,
-            text=True,
-            timeout=120,
-            cwd=os.path.dirname(script_path),
-        )
-        if result.returncode != 0:
-            error_msg = result.stderr.strip() or result.stdout.strip() or f"脚本退出码: {result.returncode}"
-            return jsonify({"ok": False, "error": error_msg}), 500
-
-        # Extract summary from stdout
-        output = result.stdout.strip()
-        # 找到变更摘要部分
-        summary_lines = []
-        capture = False
-        for line in output.split("\n"):
-            stripped = line.strip()
-            if stripped == "变更摘要":
-                capture = True
-                continue
-            if capture and stripped.startswith("="):
-                continue
-            if capture and stripped:
-                summary_lines.append(line)
-
-        summary = "\n".join(summary_lines) if summary_lines else output
-
-        return jsonify({"ok": True, "summary": summary, "output": output})
-
-    except subprocess.TimeoutExpired:
-        return jsonify({"ok": False, "error": "脚本执行超时（120秒）"}), 500
-    except Exception as e:
-        return jsonify({"ok": False, "error": str(e)}), 500
-
-
-# ── API: Sync Live Data ────────────────────────────────────────────
-
-
-@app.route("/api/side-live/sync", methods=["POST"])
-def api_side_live_sync():
-    """
-    Execute scripts/sync_live_data.py to sync live activity data from knowledge base.
+    Execute scripts/sync_live_data.py --source json to sync activity data from
+    bilibili_activity_agent's side_data_sync.json.
     Returns summary of changes.
     """
     script_path = "/Users/springmac/code/videoflow/scripts/sync_live_data.py"
@@ -4732,7 +4671,7 @@ def api_side_live_sync():
 
     try:
         result = subprocess.run(
-            [python_path, script_path],
+            [python_path, script_path, "--source", "json"],
             capture_output=True,
             text=True,
             timeout=120,
@@ -4744,6 +4683,7 @@ def api_side_live_sync():
 
         # Extract summary from stdout
         output = result.stdout.strip()
+        # 找到变更摘要部分
         summary_lines = []
         capture = False
         for line in output.split("\n"):
@@ -4806,10 +4746,134 @@ def api_published_stats():
     return jsonify({"stats": stats})
 
 
+def _get_bilibili_view_counts(bvids: list[str]) -> dict[str, int]:
+    """查询B站视频播放次数，返回 {bvid: view_count}。失败返回空dict。"""
+    import requests
+    result = {}
+    for bvid in bvids:
+        try:
+            resp = requests.get(
+                f"https://api.bilibili.com/x/web-interface/view?bvid={bvid}",
+                headers={"User-Agent": "Mozilla/5.0"},
+                timeout=5
+            )
+            data = resp.json()
+            if data.get("code") == 0 and data.get("data"):
+                result[bvid] = data["data"].get("stat", {}).get("view", 0)
+        except Exception:
+            pass
+    return result
+
+
 # ── Playback tasks ──────────────────────────────────────────────────
 
 _PLAYBACK_TASKS_PATH = os.path.join(DATA_DIR, "playback_tasks.json")
 _playback_processes: dict[str, subprocess.Popen] = {}
+
+
+def _pid_alive(pid) -> bool:
+    """检查 PID 对应的进程是否存活（服务重启后用来感知仍在运行的刷播）。"""
+    if not pid:
+        return False
+    try:
+        r = subprocess.run(["ps", "-p", str(pid), "-o", "comm="], capture_output=True, text=True, timeout=5)
+        return bool(r.stdout.strip())
+    except Exception:
+        return False
+
+
+def _find_orphan_playback_pid() -> int | None:
+    """扫描孤儿刷播进程（bilibili_play_v6），返回 PID 或 None。"""
+    try:
+        r = subprocess.run(
+            ["pgrep", "-f", "bilibili_play_v6"],
+            capture_output=True, text=True, timeout=5
+        )
+        for line in r.stdout.strip().splitlines():
+            pid = int(line.strip())
+            if _pid_alive(pid):
+                return pid
+    except Exception:
+        pass
+    return None
+
+
+def _any_running_playback() -> tuple[str, dict] | None:
+    """返回当前正在运行的刷播任务 (key, tasks)，手动或活动刷播都算。
+
+    优先看内存中的进程对象；服务重启后内存丢失，则回退到持久化的 pid 判断；
+    若持久化 pid 也丢失，则扫描孤儿 bilibili_play_v6 进程来感知。
+    """
+    # 1) 内存中正在运行的进程
+    for key, proc in list(_playback_processes.items()):
+        if proc is not None and proc.poll() is None:
+            if key == _MANUAL_PLAYBACK_ID:
+                state = _load_manual_playback()
+                return key, state.get("tasks", [])
+            tasks = _load_playback_tasks()
+            entry = tasks.get(key, {})
+            return key, entry.get("tasks", [])
+
+    # 2) 服务重启后回退：检查持久化的 pid
+    state = _load_manual_playback()
+    if state.get("running") and _pid_alive(state.get("pid")):
+        return _MANUAL_PLAYBACK_ID, state.get("tasks", [])
+    saved_tasks = _load_playback_tasks()
+    for key, entry in saved_tasks.items():
+        if entry.get("running") and _pid_alive(entry.get("pid")):
+            return key, entry.get("tasks", [])
+
+    # 3) 最终回退：pid 也丢了（状态文件被覆盖），扫描孤儿进程
+    orphan_pid = _find_orphan_playback_pid()
+    if orphan_pid:
+        # 修复状态：把 pid 写回去，避免下次再走这条路径
+        if state.get("bvs"):
+            state["running"] = True
+            state["pid"] = orphan_pid
+            _save_manual_playback(state)
+            return _MANUAL_PLAYBACK_ID, state.get("tasks", [])
+
+    return None
+
+
+def _playback_log_path(key: str) -> str:
+    if key == _MANUAL_PLAYBACK_ID:
+        return os.path.join(DATA_DIR, "logs", "playback_manual.log")
+    return os.path.join(DATA_DIR, "logs", f"playback_{key}.log")
+
+
+def _update_progress_from_log(tasks: list[dict], key: str) -> list[dict]:
+    """从刷播日志解析每个 BV 的已完成次数，更新 tasks 的 completed。只解析最近一次启动之后的日志。"""
+    log_path = _playback_log_path(key)
+    if not os.path.isfile(log_path) or not tasks:
+        return tasks
+    try:
+        progress = {}
+        with open(log_path, encoding="utf-8", errors="ignore") as f:
+            content = f.read()
+        # 只保留最近一次 "=== 启动" 之后的日志，避免把上次刷播的进度算进来
+        marker = "=== 启动 "
+        idx = content.rfind(marker)
+        if idx != -1:
+            content = content[idx:]
+        for line in content.splitlines():
+            m = re.search(r"视频:\s*(BV\w+)\s+\((\d+)/(\d+)\)", line)
+            if m:
+                bv = m.group(1)
+                done = int(m.group(2))
+                if done > progress.get(bv, 0):
+                    progress[bv] = done
+        for t in tasks:
+            bv = t.get("bv", "")
+            if bv in progress:
+                t["completed"] = progress[bv]
+                if t["completed"] >= t.get("target", 0):
+                    t["status"] = "done"
+                elif t.get("status") != "done":
+                    t["status"] = "running"
+    except Exception:
+        pass
+    return tasks
 
 
 def _load_playback_tasks() -> dict:
@@ -4894,6 +4958,8 @@ def api_playback_start(activity_id):
     try:
         proc = subprocess.Popen(cmd, stdout=log_file, stderr=subprocess.STDOUT, text=True)
         _playback_processes[activity_id] = proc
+        entry["pid"] = proc.pid
+        _save_playback_tasks(tasks)
         logger.info(f"刷播启动 activity={activity_id} pid={proc.pid} cmd={' '.join(cmd)}")
     except Exception as e:
         log_file.close()
@@ -4916,10 +4982,19 @@ def api_playback_stop(activity_id):
             proc.wait(timeout=5)
         except Exception:
             proc.kill()
+    # 如果内存中没找到进程，尝试杀孤儿进程
+    if not proc or proc.poll() is not None:
+        orphan_pid = _find_orphan_playback_pid()
+        if orphan_pid:
+            try:
+                os.kill(orphan_pid, 15)
+            except ProcessLookupError:
+                pass
     tasks = _load_playback_tasks()
     entry = tasks.get(activity_id)
     if entry:
         entry["running"] = False
+        entry["pid"] = None
         for t in entry.get("tasks", []):
             if t.get("status") == "running":
                 t["status"] = "stopped"
@@ -4931,10 +5006,16 @@ def api_playback_stop(activity_id):
 def api_playback_status(activity_id):
     proc = _playback_processes.get(activity_id)
     running = proc is not None and proc.poll() is None
+    if not running:
+        saved = _load_playback_tasks()
+        entry = saved.get(activity_id, {})
+        running = entry.get("running") and _pid_alive(entry.get("pid"))
     tasks = _load_playback_tasks()
     entry = tasks.get(activity_id, {"tasks": []})
     if entry.get("running") != running:
         entry["running"] = running
+        if not running:
+            entry["pid"] = None
         _save_playback_tasks(tasks)
     task_list = []
     for t in entry.get("tasks", []):
@@ -4943,6 +5024,7 @@ def api_playback_status(activity_id):
         completed = t.get("completed", 0)
         status = t.get("status", "pending")
         task_list.append({"bv": bv, "target": target, "completed": completed, "status": status})
+    task_list = _update_progress_from_log(task_list, activity_id)
     return jsonify({"running": running, "tasks": task_list, "last_started": entry.get("last_started")})
 
 
@@ -5024,24 +5106,72 @@ def _save_manual_playback(state: dict):
 
 @app.route("/api/manual-playback/status")
 def api_manual_playback_status():
-    proc = _playback_processes.get(_MANUAL_PLAYBACK_ID)
-    running = proc is not None and proc.poll() is None
+    running_info = _any_running_playback()
+    running = running_info is not None
     state = _load_manual_playback()
+    device = state.get("device", "")
+    online = False
+    level = None
+    charging = False
+    if device:
+        online = _adb_device_online(device)
+        level = _pb_device_status.get("level")
+        charging = _pb_device_status.get("charging", False)
+
+    if running_info:
+        key, tasks = running_info
+        tasks = _update_progress_from_log(list(tasks), key)
+        last_started = state.get("last_started")
+        if key != _MANUAL_PLAYBACK_ID:
+            saved = _load_playback_tasks()
+            entry = saved.get(key, {})
+            last_started = entry.get("last_started")
+        return jsonify({
+            "running": True,
+            "source_key": key,
+            "is_manual": key == _MANUAL_PLAYBACK_ID,
+            "bvs": state.get("bvs", []),
+            "target": state.get("target", 30),
+            "device": device,
+            "device_online": online,
+            "battery_level": level,
+            "battery_charging": charging,
+            "tasks": tasks,
+            "last_started": last_started,
+            "initial_views": state.get("initial_views", {}),
+        })
+
     return jsonify({
-        "running": running,
+        "running": False,
+        "source_key": None,
+        "is_manual": True,
         "bvs": state.get("bvs", []),
         "target": state.get("target", 30),
-        "device": state.get("device", ""),
+        "device": device,
+        "device_online": online,
+        "battery_level": level,
+        "battery_charging": charging,
         "tasks": state.get("tasks", []),
         "last_started": state.get("last_started"),
+        "initial_views": state.get("initial_views", {}),
     })
+
+
+@app.route("/api/manual-playback/views")
+def api_manual_playback_views():
+    """查询当前播放次数（手动触发，避免频繁调用限流）"""
+    state = _load_manual_playback()
+    bvs = state.get("bvs", [])
+    if not bvs:
+        return jsonify({"views": {}})
+    views = _get_bilibili_view_counts(bvs)
+    return jsonify({"views": views})
 
 
 @app.route("/api/manual-playback/start", methods=["POST"])
 def api_manual_playback_start():
-    proc = _playback_processes.get(_MANUAL_PLAYBACK_ID)
-    if proc is not None and proc.poll() is None:
-        return jsonify({"ok": False, "error": "刷播任务已在运行"}), 400
+    if _any_running_playback():
+        return jsonify({"ok": False, "error": "已有刷播任务在运行，请先停止"}), 400
 
     data = request.get_json(force=True) or {}
     bvs = data.get("bvs", [])
@@ -5103,6 +5233,11 @@ def api_manual_playback_start():
     state["tasks"] = [{"bv": bv, "target": target, "completed": 0, "status": "pending"} for bv in bvs]
     state["running"] = True
     state["last_started"] = datetime.now().isoformat()
+    # 记录刷播前的播放次数
+    try:
+        state["initial_views"] = _get_bilibili_view_counts(bvs)
+    except Exception:
+        state["initial_views"] = {}
     _save_manual_playback(state)
 
     log_dir = os.path.join(DATA_DIR, "logs")
@@ -5113,6 +5248,8 @@ def api_manual_playback_start():
     try:
         proc = subprocess.Popen(cmd, stdout=log_file, stderr=subprocess.STDOUT, text=True)
         _playback_processes[_MANUAL_PLAYBACK_ID] = proc
+        state["pid"] = proc.pid
+        _save_manual_playback(state)
         logger.info(f"手动刷播启动 device={final_device} pid={proc.pid} cmd={' '.join(cmd)}")
     except Exception as e:
         log_file.close()
@@ -5125,20 +5262,34 @@ def api_manual_playback_start():
 
 @app.route("/api/manual-playback/stop", methods=["POST"])
 def api_manual_playback_stop():
-    proc = _playback_processes.pop(_MANUAL_PLAYBACK_ID, None)
-    if proc and proc.poll() is None:
-        proc.terminate()
-        try:
-            proc.wait(timeout=5)
-        except Exception:
-            proc.kill()
+    stopped = []
+    for key, proc in list(_playback_processes.items()):
+        if proc and proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except Exception:
+                proc.kill()
+            stopped.append(key)
+
+    # 如果内存中没找到进程，尝试杀孤儿进程
+    if not stopped:
+        orphan_pid = _find_orphan_playback_pid()
+        if orphan_pid:
+            try:
+                os.kill(orphan_pid, 15)  # SIGTERM
+                stopped.append(_MANUAL_PLAYBACK_ID)
+            except ProcessLookupError:
+                pass
+
     state = _load_manual_playback()
     state["running"] = False
+    state["pid"] = None
     for t in state.get("tasks", []):
         if t.get("status") == "running":
             t["status"] = "stopped"
     _save_manual_playback(state)
-    return jsonify({"ok": True})
+    return jsonify({"ok": True, "stopped": stopped})
 
 
 @app.route("/api/manual-playback/log")
@@ -5154,54 +5305,174 @@ def api_manual_playback_log():
         return jsonify({"error": str(e)}), 500
 
 
-# ── API: Side Live (直播活动) ────────────────────────────────────────
+@app.route("/api/manual-playback/connect", methods=["POST"])
+def api_manual_playback_connect():
+    """独立设备连接：填写无线调试随机端口，自动转为固定 5555 并建立 adb 连接。
 
-_SIDE_LIVE_STATUS_PATH = os.path.join(DATA_DIR, "side_live_status.json")
-
-
-def _load_side_live_status() -> dict:
-    if not os.path.isfile(_SIDE_LIVE_STATUS_PATH):
-        return {}
-    try:
-        with open(_SIDE_LIVE_STATUS_PATH, encoding="utf-8") as f:
-            return json.load(f)
-    except Exception:
-        return {}
-
-
-def _save_side_live_status(status: dict):
-    os.makedirs(os.path.dirname(_SIDE_LIVE_STATUS_PATH), exist_ok=True)
-    with open(_SIDE_LIVE_STATUS_PATH, "w", encoding="utf-8") as f:
-        json.dump(status, f, indent=2, ensure_ascii=False)
-
-
-@app.route("/api/side-live")
-def api_side_live():
-    saved_plans = _load_side_live_status()
-    activities = []
-    for entry in LIVE_DATA:
-        activity = {
-            "game": entry["game"],
-            "name": entry["name"],
-            "url": entry["url"],
-            "period_start": entry["period_start"][:10],
-            "period_end": entry["period_end"][:10],
-            "tiers": entry["tiers"],
-            "plan": saved_plans.get(entry["name"], []),
-        }
-        activities.append(activity)
-    return jsonify({"activities": activities})
-
-
-@app.route("/api/side-live/plan", methods=["POST"])
-def api_side_live_plan():
+    流程：adb connect IP:随机端口 → adb tcpip 5555 → adb connect IP:5555
+    """
     data = request.get_json(force=True) or {}
-    activity_name = data.get("activity_name", "")
-    tiers = data.get("tiers", [])
-    saved = _load_side_live_status()
-    saved[activity_name] = tiers
-    _save_side_live_status(saved)
-    return jsonify({"ok": True})
+    device = (data.get("device") or "").strip()
+    wire_port = (data.get("wire_port") or "").strip()
+    if not device:
+        return jsonify({"ok": False, "error": "请填写设备地址"}), 400
+    if not wire_port:
+        return jsonify({"ok": False, "error": "请填写无线调试端口"}), 400
+
+    final_device, err = _convert_wire_port_to_5555(device, wire_port)
+    if err:
+        return jsonify({"ok": False, "error": err}), 400
+
+    # 保存设备，供断连监控与电量检测使用
+    state = _load_manual_playback()
+    state["device"] = final_device
+    _save_manual_playback(state)
+    logger.info(f"[刷播监控] 设备连接成功并保存: {final_device}")
+    return jsonify({"ok": True, "device": final_device})
+
+
+@app.route("/api/manual-playback/device-status")
+def api_manual_playback_device_status():
+    """返回当前刷播设备的连接与电量状态（由后台监控线程缓存）。"""
+    return jsonify(dict(_pb_device_status))
+
+
+# ── 刷播设备监控：断连检测 + 电量检测 + 飞书提醒 ─────────────────────
+
+_GOLIVE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", "..", "golive"))
+
+_pb_device_status: dict = {"online": False, "level": None, "charging": False, "last_check": None}
+_pb_monitor_state: dict = {"offline_notified": False}
+_pb_battery_state: dict = {"low_notified": False, "high_notified": False}
+_pb_monitor_started = False
+
+_PLAYBACK_MONITOR_INTERVAL = 1800   # 连接检查间隔（秒，30 分钟一次）
+_PLAYBACK_BATTERY_INTERVAL = 1800   # 电量检测间隔（30 分钟）
+
+
+def _send_feishu(content: str) -> bool:
+    """复用 golive 的 feishu_utils 发送飞书通知。失败仅记录日志，不抛异常。"""
+    try:
+        sys.path.insert(0, _GOLIVE_DIR)
+        from feishu_utils import send_feishu_notification as _send
+        return _send(content)
+    except Exception as e:
+        logger.warning(f"[刷播监控] 飞书通知发送失败: {e}")
+        return False
+
+
+def _get_playback_device() -> str:
+    """返回当前保存的刷播设备地址（IP:端口）。"""
+    try:
+        state = _load_manual_playback()
+        return (state.get("device") or "").strip()
+    except Exception:
+        return ""
+
+
+def _adb_device_online(device: str) -> bool:
+    """检查设备是否处于 adb device 状态。"""
+    try:
+        r = subprocess.run(["adb", "devices"], capture_output=True, text=True, timeout=15)
+        for line in (r.stdout or "").splitlines():
+            parts = line.split()
+            if len(parts) >= 2 and parts[0] == device and parts[1] == "device":
+                return True
+    except Exception:
+        pass
+    return False
+
+
+def _get_battery_info(device: str):
+    """读取设备电量。返回 (level, charging)。失败返回 (None, False)。"""
+    try:
+        r = subprocess.run(
+            ["adb", "-s", device, "shell", "dumpsys", "battery"],
+            capture_output=True, text=True, timeout=15,
+        )
+        out = r.stdout or ""
+        level = None
+        status = None
+        for line in out.splitlines():
+            line = line.strip()
+            if line.startswith("level:"):
+                level = int(line.split(":")[1].strip())
+            elif line.startswith("status:"):
+                status = int(line.split(":")[1].strip())
+        # status: 1=unknown, 2=charging, 3=discharging, 4=not charging, 5=full
+        charging = status in (2, 5)
+        return level, charging
+    except Exception:
+        return None, False
+
+
+def _playback_device_monitor_loop():
+    """后台线程：每 30 秒检查刷播设备连接。断连时自动重连并飞书提醒。"""
+    logger.info("[刷播监控] 设备连接监控线程已启动（每 30 分钟检查）")
+    while True:
+        try:
+            device = _get_playback_device()
+            if device:
+                online = _adb_device_online(device)
+                if online:
+                    # 恢复连接，重置提醒状态
+                    if _pb_monitor_state.get("offline_notified"):
+                        logger.info(f"[刷播监控] 设备 {device} 已恢复连接")
+                    _pb_monitor_state["offline_notified"] = False
+                    _pb_device_status.update({"online": True, "last_check": datetime.now().isoformat()})
+                else:
+                    # 尝试自动重连（仅对 IP:端口 设备）
+                    if ":" in device:
+                        _adb_exec(["connect", device])
+                        time.sleep(3)
+                        online = _adb_device_online(device)
+                    _pb_device_status.update({"online": online, "last_check": datetime.now().isoformat()})
+                    if not online and not _pb_monitor_state.get("offline_notified"):
+                        _send_feishu(f"【刷播监控】设备 {device} 连接断开且重连失败！请检查手机网络/无线调试设置。")
+                        logger.warning(f"[刷播监控] 设备 {device} 断连，已发送飞书提醒")
+                        _pb_monitor_state["offline_notified"] = True
+        except Exception as e:
+            logger.warning(f"[刷播监控] 连接检查异常（已捕获）: {e}")
+        time.sleep(_PLAYBACK_MONITOR_INTERVAL)
+
+
+def _playback_battery_loop():
+    """后台线程：每 30 分钟检测刷播设备电量，按阈值飞书提醒。"""
+    logger.info("[刷播监控] 电量检测线程已启动（每 30 分钟）")
+    time.sleep(60)  # 首次延迟，避开服务启动
+    while True:
+        try:
+            device = _get_playback_device()
+            if device and _adb_device_online(device):
+                level, charging = _get_battery_info(device)
+                _pb_device_status.update({"level": level, "charging": charging, "last_check": datetime.now().isoformat()})
+                if level is None:
+                    continue
+                if level < 30 and not charging and not _pb_battery_state.get("low_notified"):
+                    _send_feishu(f"【刷播监控】设备 {device} 电量过低：{level}%，当前未充电！请尽快充电。")
+                    logger.info(f"[刷播监控] 电量过低提醒: {level}%")
+                    _pb_battery_state["low_notified"] = True
+                elif level >= 30 or charging:
+                    _pb_battery_state["low_notified"] = False
+                if level > 80 and charging and not _pb_battery_state.get("high_notified"):
+                    _send_feishu(f"【刷播监控】设备 {device} 电量已达 {level}%，仍处于充电状态，可拔掉充电器。")
+                    logger.info(f"[刷播监控] 电量充足提醒: {level}%")
+                    _pb_battery_state["high_notified"] = True
+                elif level <= 80 or not charging:
+                    _pb_battery_state["high_notified"] = False
+        except Exception as e:
+            logger.warning(f"[刷播监控] 电量检查异常（已捕获）: {e}")
+        time.sleep(_PLAYBACK_BATTERY_INTERVAL)
+
+
+def _start_playback_monitor_thread():
+    """启动刷播设备监控后台线程（幂等，只启动一次）。"""
+    global _pb_monitor_started
+    if _pb_monitor_started:
+        return
+    _pb_monitor_started = True
+    threading.Thread(target=_playback_device_monitor_loop, daemon=True).start()
+    threading.Thread(target=_playback_battery_loop, daemon=True).start()
 
 
 # ── API: B站活动收益 ──────────────────────────────────────────────
@@ -5865,5 +6136,7 @@ def run(host: str = "127.0.0.1", port: int = 5001, debug: bool = True):
             t.start()
     # 贝壳收益到账定时检查：每 30 分钟一次（daemon 后台线程）
     _start_shell_income_thread()
+    # 刷播设备监控：断连检测 + 电量检测 + 飞书提醒（daemon 后台线程）
+    _start_playback_monitor_thread()
     print(f"VideoFlow 管理系统: http://{host}:{port}")
     app.run(host=host, port=port, debug=debug)

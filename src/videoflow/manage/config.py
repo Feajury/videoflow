@@ -87,6 +87,7 @@ class Config:
     output_dir: str = field(default_factory=_default_output_dir)
     local_work_dir: str = field(default_factory=_default_local_work)
     download_dir: str = field(default_factory=lambda: os.path.expanduser("~/Downloads/Bilibili"))
+    schedule_interval_hours: int = 3
     trim_defaults: TrimDefaults = field(default_factory=TrimDefaults)
 
 
@@ -114,6 +115,7 @@ def load_config() -> Config:
         output_dir=data.get("output_dir", defaults.output_dir),
         local_work_dir=data.get("local_work_dir", defaults.local_work_dir),
         download_dir=data.get("download_dir", defaults.download_dir),
+        schedule_interval_hours=data.get("schedule_interval_hours", defaults.schedule_interval_hours),
         trim_defaults=TrimDefaults(
             segment_duration=td.get("segment_duration", 180.0),
             freeze_duration=td.get("freeze_duration", 5.0),
@@ -134,6 +136,7 @@ def save_config(cfg: Config):
             "output_dir": cfg.output_dir,
             "local_work_dir": cfg.local_work_dir,
             "download_dir": cfg.download_dir,
+            "schedule_interval_hours": cfg.schedule_interval_hours,
             "trim_defaults": asdict(cfg.trim_defaults),
         }
         # auto-detect ffmpeg before saving
