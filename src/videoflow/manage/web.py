@@ -4790,6 +4790,14 @@ def _log_view_count(level: str, msg: str):
     getattr(_view_count_logger, level, _view_count_logger.info)(msg)
 
 
+def _truncate_text(text: str, limit: int = 500) -> str:
+    """截断文本到 limit 字符，超长时标注已截断，避免日志被超长响应撑爆。"""
+    text = str(text or "").strip()
+    if len(text) <= limit:
+        return text
+    return f"{text[:limit]}...(已截断, 原文{len(text)}字符)"
+
+
 def _get_bilibili_view_counts(bvids: list[str]) -> dict[str, int]:
     """查询B站视频播放次数，返回 {bvid: view_count}。失败返回空dict。
 
@@ -4819,10 +4827,26 @@ def _get_bilibili_view_counts(bvids: list[str]) -> dict[str, int]:
                 code = data.get("code")
                 message = data.get("message") or data.get("msg") or ""
                 fail += 1
-                _log_view_count("warning", f"[B站播放量] 业务错误 bvid={bvid} code={code} message={message}")
+                _log_view_count(
+                    "warning",
+                    f"[B站播放量] 业务错误 bvid={bvid} code={code} message={message} "
+                    f"resp={_truncate_text(resp.text)}",
+                )
         except Exception as e:
             fail += 1
-            _log_view_count("error", f"[B站播放量] 网络异常 bvid={bvid} type={type(e).__name__} error={e}")
+            # 网络异常最常见为 resp.json() 解析失败（非 JSON 响应），此时 resp 可能已定义。
+            # 安全获取 resp 的状态码与原始文本，防止 resp 未定义引发二次异常。
+            resp_status = resp_info = ""
+            try:
+                resp_status = f"status={resp.status_code}"
+                resp_info = f"resp={_truncate_text(resp.text)}"
+            except Exception:
+                resp_status = resp_info = ""
+            _log_view_count(
+                "error",
+                f"[B站播放量] 网络异常 bvid={bvid} type={type(e).__name__} error={e} "
+                f"{resp_status} {resp_info}".rstrip(),
+            )
     _log_view_count("info", f"[B站播放量] 查询完成 共{len(bvids)}条 成功{ok}条 失败{fail}条")
     return result
 
