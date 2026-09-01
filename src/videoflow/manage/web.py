@@ -4773,8 +4773,15 @@ def api_published_stats():
 _view_count_logger = logging.getLogger("videoflow.view-count")
 _view_count_logger.setLevel(logging.DEBUG)
 if not _view_count_logger.handlers:
-    _view_count_handler = logging.StreamHandler()
-    _view_count_handler.setFormatter(logging.Formatter("[%(asctime)s] [%(levelname)s] %(message)s"))
+    _view_count_handler = logging.handlers.RotatingFileHandler(
+        os.path.join(DATA_DIR, "logs", "view_count.log"),
+        maxBytes=10 * 1024 * 1024,  # 10 MB
+        backupCount=5,
+        encoding="utf-8",
+    )
+    _view_count_handler.setFormatter(
+        logging.Formatter("[%(asctime)s] %(levelname)s  %(message)s", datefmt="%Y-%m-%d %H:%M:%S")
+    )
     _view_count_logger.addHandler(_view_count_handler)
     _view_count_logger.propagate = False
 
