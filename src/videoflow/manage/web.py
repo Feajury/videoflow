@@ -2814,6 +2814,16 @@ async function showPlaybackDialog(activityId){
         <label>设备</label>
         <input id="pbDevice" value="192.168.31.123:5555" style="width:200px;padding:6px 10px;border:1px solid #d0d5dd;border-radius:6px;font-size:13px" placeholder="设备ID 或 IP:端口">
       </div>
+      <div style="margin-top:8px;display:flex;gap:12px;flex-wrap:wrap">
+        <div class="field" style="flex:0 0 auto">
+          <label>最小播放时间(秒)</label>
+          <input id="pbPlayMin" type="number" min="1" placeholder="留空=默认15" style="width:150px;padding:6px 10px;border:1px solid #d0d5dd;border-radius:6px;font-size:13px">
+        </div>
+        <div class="field" style="flex:0 0 auto">
+          <label>base等待时间(秒)</label>
+          <input id="pbBaseRest" type="number" min="1" placeholder="留空=自动" style="width:150px;padding:6px 10px;border:1px solid #d0d5dd;border-radius:6px;font-size:13px">
+        </div>
+      </div>
       <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">
         <button class="btn btn-primary" onclick="saveAndStartPlayback()" id="pbStartBtn">▶️ 开始刷播</button>
         <button class="btn btn-danger" onclick="stopPlayback()" id="pbStopBtn" style="display:none">⏹ 停止刷播</button>
@@ -2849,7 +2859,9 @@ async function saveAndStartPlayback(){
   const r = await savePlaybackTasks();
   if(!r.ok){ alert('保存失败'); return; }
   const device = document.getElementById('pbDevice').value.trim() || '192.168.31.123:5555';
-  const startR = await api('POST','/api/side-postings/playback/'+_playbackActivityId+'/start', {device});
+  const playMin = parseInt(document.getElementById('pbPlayMin').value) || 0;
+  const baseRest = parseInt(document.getElementById('pbBaseRest').value) || 0;
+  const startR = await api('POST','/api/side-postings/playback/'+_playbackActivityId+'/start', {device, play_min: playMin, base_rest: baseRest});
   if(startR.ok){
     document.getElementById('pbStartBtn').style.display = 'none';
     document.getElementById('pbStopBtn').style.display = '';
@@ -2957,11 +2969,21 @@ async function renderPlayback(){
         <label>BV 码（每行一个，或逗号分隔，支持多个）</label>
         <textarea id="mpBVs" rows="6" placeholder="BV1xx411c7mD&#10;BV1yy441w7eN, BV1zz441w7eN">${bvsText}</textarea>
       </div>
-      <div class="field" style="margin-top:8px">
-        <label>每个视频刷播次数</label>
-        <input id="mpTarget" type="number" min="1" value="${st.target||30}" style="width:160px">
+      <div style="margin-top:8px;display:flex;gap:16px;flex-wrap:wrap">
+        <div class="field" style="flex:0 0 auto">
+          <label>每个视频刷播次数</label>
+          <input id="mpTarget" type="number" min="1" value="${st.target||30}" style="width:160px">
+        </div>
+        <div class="field" style="flex:0 0 auto">
+          <label>最小播放时间(秒)</label>
+          <input id="mpPlayMin" type="number" min="1" placeholder="留空=默认15" style="width:160px">
+        </div>
+        <div class="field" style="flex:0 0 auto">
+          <label>base等待时间(秒)</label>
+          <input id="mpBaseRest" type="number" min="1" placeholder="留空=自动" style="width:160px">
+        </div>
       </div>
-      <div class="text-muted" style="margin-top:4px">直接使用上方「设备连接」中保存的设备（当前：<code>${st.device||'192.168.31.123:5555'}</code>），无需再填设备。</div>
+      <div class="text-muted" style="margin-top:4px">最小播放时间默认 15s；base等待时间留空则自动计算（兜底 20s）。直接使用上方「设备连接」中保存的设备（当前：<code>${st.device||'192.168.31.123:5555'}</code>），无需再填设备。</div>
       <div style="margin-top:12px;display:flex;gap:8px">
         <button class="btn btn-primary" onclick="startManualPlayback()" id="mpStartBtn">▶️ 开始刷播</button>
         <button class="btn btn-danger" onclick="stopManualPlayback()" id="mpStopBtn" style="display:none">⏹ 停止刷播</button>
@@ -3039,8 +3061,10 @@ async function startManualPlayback(){
   const bvs = bvsRaw.split(/[\n,，;；]+/).map(s=>s.trim()).filter(Boolean);
   if(bvs.length===0){ alert('请填写至少一个 BV 码'); return; }
   const target = parseInt(document.getElementById('mpTarget').value) || 30;
+  const playMin = parseInt(document.getElementById('mpPlayMin').value) || 0;
+  const baseRest = parseInt(document.getElementById('mpBaseRest').value) || 0;
   const device = _manualPlayback.device || '192.168.31.123:5555';
-  const startR = await api('POST','/api/manual-playback/start',{bvs, target, device});
+  const startR = await api('POST','/api/manual-playback/start',{bvs, target, device, play_min: playMin, base_rest: baseRest});
   if(!startR.ok){ alert('启动失败：'+startR.error); return; }
   document.getElementById('mpStartBtn').style.display = 'none';
   document.getElementById('mpStopBtn').style.display = '';
@@ -4942,6 +4966,21 @@ def api_playback_start(activity_id):
         "--device", device,
     ]
 
+    play_min = data.get("play_min") or 0
+    base_rest = data.get("base_rest") or 0
+    try:
+        play_min = int(play_min)
+    except (TypeError, ValueError):
+        play_min = 0
+    try:
+        base_rest = int(base_rest)
+    except (TypeError, ValueError):
+        base_rest = 0
+    if play_min > 0:
+        cmd += ["--play-min", str(play_min)]
+    if base_rest > 0:
+        cmd += ["--base-rest", str(base_rest)]
+
     for t in entry["tasks"]:
         if t["bv"] in [p["bv"] for p in pending]:
             t["status"] = "running"
@@ -5225,6 +5264,21 @@ def api_manual_playback_start():
         "--no-switch",
         "--device", final_device,
     ]
+
+    play_min = data.get("play_min") or 0
+    base_rest = data.get("base_rest") or 0
+    try:
+        play_min = int(play_min)
+    except (TypeError, ValueError):
+        play_min = 0
+    try:
+        base_rest = int(base_rest)
+    except (TypeError, ValueError):
+        base_rest = 0
+    if play_min > 0:
+        cmd += ["--play-min", str(play_min)]
+    if base_rest > 0:
+        cmd += ["--base-rest", str(base_rest)]
 
     state = _load_manual_playback()
     state["bvs"] = bvs
