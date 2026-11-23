@@ -65,3 +65,5 @@ outputs/
 
 *.ses
 *.tmp
+
+cookies*.json
