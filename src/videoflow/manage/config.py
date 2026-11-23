@@ -58,6 +58,13 @@ def _default_output_dir() -> str:
     return str(_project_root() / "data" / "已剪辑")
 
 
+def _default_archive_dir() -> str:
+    """Root directory for published-video archives."""
+    if _is_windows():
+        return r"\\192.168.31.158\video\游戏记录"
+    return "/Volumes/video/游戏记录"
+
+
 _DEFAULT_SHARE = _default_data_root()
 DATA_DIR = os.path.expanduser("~/.videoflow")  # data root no longer depends on external drive
 
@@ -87,6 +94,7 @@ class Config:
     output_dir: str = field(default_factory=_default_output_dir)
     local_work_dir: str = field(default_factory=_default_local_work)
     download_dir: str = field(default_factory=lambda: os.path.expanduser("~/Downloads/Bilibili"))
+    archive_dir: str = field(default_factory=_default_archive_dir)
     schedule_interval_hours: int = 3
     trim_defaults: TrimDefaults = field(default_factory=TrimDefaults)
 
@@ -115,6 +123,7 @@ def load_config() -> Config:
         output_dir=data.get("output_dir", defaults.output_dir),
         local_work_dir=data.get("local_work_dir", defaults.local_work_dir),
         download_dir=data.get("download_dir", defaults.download_dir),
+        archive_dir=data.get("archive_dir", defaults.archive_dir),
         schedule_interval_hours=data.get("schedule_interval_hours", defaults.schedule_interval_hours),
         trim_defaults=TrimDefaults(
             segment_duration=td.get("segment_duration", 180.0),
@@ -136,6 +145,7 @@ def save_config(cfg: Config):
             "output_dir": cfg.output_dir,
             "local_work_dir": cfg.local_work_dir,
             "download_dir": cfg.download_dir,
+            "archive_dir": cfg.archive_dir,
             "schedule_interval_hours": cfg.schedule_interval_hours,
             "trim_defaults": asdict(cfg.trim_defaults),
         }

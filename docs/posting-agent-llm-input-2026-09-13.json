@@ -1,0 +1,2450 @@
+{
+  "today": "2026-09-13",
+  "rules": {
+    "daily_playback_capacity": 1200,
+    "high_workload_threshold": 10,
+    "natural_day": "00:00-23:59",
+    "one_video_one_topic": true,
+    "period_ends_must_be_inside_activity": true,
+    "periods_are_independently_selectable": true,
+    "posts_same_day_evenly_spaced": true,
+    "random_minute_is_allowed": true,
+    "view_data_is_currently_cached": true
+  },
+  "mandatory_requirements": [
+    {
+      "requirement_id": "174:1347001:normal",
+      "activity_id": "174",
+      "topic_id": 1347001,
+      "start_date": "2026-09-01",
+      "end_date": "2026-09-30",
+      "kind": "normal",
+      "posts_remaining": 10,
+      "views_remaining": 1000,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "208:1347486:normal",
+      "activity_id": "208",
+      "topic_id": 1347486,
+      "start_date": "2026-09-07",
+      "end_date": "2026-11-15",
+      "kind": "normal",
+      "posts_remaining": 1,
+      "views_remaining": 0,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "176:1346446:normal",
+      "activity_id": "176",
+      "topic_id": 1346446,
+      "start_date": "2026-08-24",
+      "end_date": "2026-09-29",
+      "kind": "normal",
+      "posts_remaining": 3,
+      "views_remaining": 1000,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "131:1345861:normal",
+      "activity_id": "131",
+      "topic_id": 1345861,
+      "start_date": "2026-08-12",
+      "end_date": "2026-10-13",
+      "kind": "normal",
+      "posts_remaining": 3,
+      "views_remaining": 500,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "178:1343938:normal",
+      "activity_id": "178",
+      "topic_id": 1343938,
+      "start_date": "2026-08-28",
+      "end_date": "2026-10-12",
+      "kind": "normal",
+      "posts_remaining": 5,
+      "views_remaining": 1500,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "210:1178928:normal",
+      "activity_id": "210",
+      "topic_id": 1178928,
+      "start_date": "2026-09-10",
+      "end_date": "2026-11-30",
+      "kind": "normal",
+      "posts_remaining": 8,
+      "views_remaining": 0,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "138:1345916:normal",
+      "activity_id": "138",
+      "topic_id": 1345916,
+      "start_date": "2026-08-13",
+      "end_date": "2026-09-30",
+      "kind": "normal",
+      "posts_remaining": 3,
+      "views_remaining": 1000,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "149:1345224:normal",
+      "activity_id": "149",
+      "topic_id": 1345224,
+      "start_date": "2026-08-03",
+      "end_date": "2026-09-28",
+      "kind": "normal",
+      "posts_remaining": 3,
+      "views_remaining": 600,
+      "per_post_views": true
+    },
+    {
+      "requirement_id": "128:1050207:normal",
+      "activity_id": "128",
+      "topic_id": 1050207,
+      "start_date": "2026-08-13",
+      "end_date": "2026-09-23",
+      "kind": "normal",
+      "posts_remaining": 6,
+      "views_remaining": 0,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "179:1346861:normal",
+      "activity_id": "179",
+      "topic_id": 1346861,
+      "start_date": "2026-09-02",
+      "end_date": "2026-09-29",
+      "kind": "normal",
+      "posts_remaining": 5,
+      "views_remaining": 5000,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "211:1347479:normal",
+      "activity_id": "211",
+      "topic_id": 1347479,
+      "start_date": "2026-09-10",
+      "end_date": "2026-10-09",
+      "kind": "normal",
+      "posts_remaining": 1,
+      "views_remaining": 500,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "48:1328890:normal",
+      "activity_id": "48",
+      "topic_id": 1328890,
+      "start_date": "2026-07-20",
+      "end_date": "2026-09-29",
+      "kind": "normal",
+      "posts_remaining": 3,
+      "views_remaining": 600,
+      "per_post_views": true
+    },
+    {
+      "requirement_id": "48:1328890:period:1:0",
+      "activity_id": "48",
+      "topic_id": 1328890,
+      "start_date": "2026-09-23",
+      "end_date": "2026-09-29",
+      "kind": "periodic",
+      "posts_remaining": 3,
+      "views_remaining": 0,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "48:1328890:period:1:1",
+      "activity_id": "48",
+      "topic_id": 1328890,
+      "start_date": "2026-09-16",
+      "end_date": "2026-09-22",
+      "kind": "periodic",
+      "posts_remaining": 3,
+      "views_remaining": 0,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "48:1328890:period:1:2",
+      "activity_id": "48",
+      "topic_id": 1328890,
+      "start_date": "2026-09-09",
+      "end_date": "2026-09-15",
+      "kind": "periodic",
+      "posts_remaining": 3,
+      "views_remaining": 0,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "181:65906:normal",
+      "activity_id": "181",
+      "topic_id": 65906,
+      "start_date": "2026-09-03",
+      "end_date": "2026-10-11",
+      "kind": "normal",
+      "posts_remaining": 5,
+      "views_remaining": 1000,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "182:1325166:normal",
+      "activity_id": "182",
+      "topic_id": 1325166,
+      "start_date": "2026-09-02",
+      "end_date": "2026-10-14",
+      "kind": "normal",
+      "posts_remaining": 5,
+      "views_remaining": 500,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "126:1345142:normal",
+      "activity_id": "126",
+      "topic_id": 1345142,
+      "start_date": "2026-08-07",
+      "end_date": "2026-09-30",
+      "kind": "normal",
+      "posts_remaining": 1,
+      "views_remaining": 100,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "36:1342017:period:0:0",
+      "activity_id": "36",
+      "topic_id": 1342017,
+      "start_date": "2026-09-15",
+      "end_date": "2026-09-15",
+      "kind": "periodic",
+      "posts_remaining": 1,
+      "views_remaining": 0,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "36:1342017:period:0:1",
+      "activity_id": "36",
+      "topic_id": 1342017,
+      "start_date": "2026-09-14",
+      "end_date": "2026-09-14",
+      "kind": "periodic",
+      "posts_remaining": 1,
+      "views_remaining": 0,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "36:1342017:period:0:2",
+      "activity_id": "36",
+      "topic_id": 1342017,
+      "start_date": "2026-09-13",
+      "end_date": "2026-09-13",
+      "kind": "periodic",
+      "posts_remaining": 1,
+      "views_remaining": 0,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "154:1346374:normal",
+      "activity_id": "154",
+      "topic_id": 1346374,
+      "start_date": "2026-08-20",
+      "end_date": "2026-09-30",
+      "kind": "normal",
+      "posts_remaining": 5,
+      "views_remaining": 1500,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "154:1347073:normal",
+      "activity_id": "154",
+      "topic_id": 1347073,
+      "start_date": "2026-08-20",
+      "end_date": "2026-09-30",
+      "kind": "normal",
+      "posts_remaining": 3,
+      "views_remaining": 1000,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "139:1345724:normal",
+      "activity_id": "139",
+      "topic_id": 1345724,
+      "start_date": "2026-08-13",
+      "end_date": "2026-09-28",
+      "kind": "normal",
+      "posts_remaining": 1,
+      "views_remaining": 500,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "185:1335757:normal",
+      "activity_id": "185",
+      "topic_id": 1335757,
+      "start_date": "2026-08-26",
+      "end_date": "2026-10-26",
+      "kind": "normal",
+      "posts_remaining": 2,
+      "views_remaining": 600,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "125:1345655:period:0:0",
+      "activity_id": "125",
+      "topic_id": 1345655,
+      "start_date": "2026-09-30",
+      "end_date": "2026-09-30",
+      "kind": "periodic",
+      "posts_remaining": 1,
+      "views_remaining": 0,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "125:1345655:period:0:1",
+      "activity_id": "125",
+      "topic_id": 1345655,
+      "start_date": "2026-09-29",
+      "end_date": "2026-09-29",
+      "kind": "periodic",
+      "posts_remaining": 1,
+      "views_remaining": 0,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "125:1345655:period:0:2",
+      "activity_id": "125",
+      "topic_id": 1345655,
+      "start_date": "2026-09-28",
+      "end_date": "2026-09-28",
+      "kind": "periodic",
+      "posts_remaining": 1,
+      "views_remaining": 0,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "125:1345655:period:0:3",
+      "activity_id": "125",
+      "topic_id": 1345655,
+      "start_date": "2026-09-27",
+      "end_date": "2026-09-27",
+      "kind": "periodic",
+      "posts_remaining": 1,
+      "views_remaining": 0,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "125:1345655:period:0:4",
+      "activity_id": "125",
+      "topic_id": 1345655,
+      "start_date": "2026-09-26",
+      "end_date": "2026-09-26",
+      "kind": "periodic",
+      "posts_remaining": 1,
+      "views_remaining": 0,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "125:1345655:period:0:5",
+      "activity_id": "125",
+      "topic_id": 1345655,
+      "start_date": "2026-09-25",
+      "end_date": "2026-09-25",
+      "kind": "periodic",
+      "posts_remaining": 1,
+      "views_remaining": 0,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "125:1345655:period:0:6",
+      "activity_id": "125",
+      "topic_id": 1345655,
+      "start_date": "2026-09-24",
+      "end_date": "2026-09-24",
+      "kind": "periodic",
+      "posts_remaining": 1,
+      "views_remaining": 0,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "125:1345655:period:0:7",
+      "activity_id": "125",
+      "topic_id": 1345655,
+      "start_date": "2026-09-23",
+      "end_date": "2026-09-23",
+      "kind": "periodic",
+      "posts_remaining": 1,
+      "views_remaining": 0,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "125:1345655:period:0:8",
+      "activity_id": "125",
+      "topic_id": 1345655,
+      "start_date": "2026-09-22",
+      "end_date": "2026-09-22",
+      "kind": "periodic",
+      "posts_remaining": 1,
+      "views_remaining": 0,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "125:1345655:period:0:9",
+      "activity_id": "125",
+      "topic_id": 1345655,
+      "start_date": "2026-09-21",
+      "end_date": "2026-09-21",
+      "kind": "periodic",
+      "posts_remaining": 1,
+      "views_remaining": 0,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "186:1267546:normal",
+      "activity_id": "186",
+      "topic_id": 1267546,
+      "start_date": "2026-08-24",
+      "end_date": "2026-10-18",
+      "kind": "normal",
+      "posts_remaining": 3,
+      "views_remaining": 200,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "215:1347801:normal",
+      "activity_id": "215",
+      "topic_id": 1347801,
+      "start_date": "2026-09-11",
+      "end_date": "2026-10-08",
+      "kind": "normal",
+      "posts_remaining": 10,
+      "views_remaining": 200,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "108:1316775:normal",
+      "activity_id": "108",
+      "topic_id": 1316775,
+      "start_date": "2026-07-30",
+      "end_date": "2026-10-04",
+      "kind": "normal",
+      "posts_remaining": 1,
+      "views_remaining": 100,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "187:1341580:normal",
+      "activity_id": "187",
+      "topic_id": 1341580,
+      "start_date": "2026-09-04",
+      "end_date": "2026-10-31",
+      "kind": "normal",
+      "posts_remaining": 1,
+      "views_remaining": 500,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "188:1339395:normal",
+      "activity_id": "188",
+      "topic_id": 1339395,
+      "start_date": "2026-08-28",
+      "end_date": "2026-09-30",
+      "kind": "normal",
+      "posts_remaining": 1,
+      "views_remaining": 300,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "188:1339395:period:1:0",
+      "activity_id": "188",
+      "topic_id": 1339395,
+      "start_date": "2026-09-30",
+      "end_date": "2026-09-30",
+      "kind": "periodic",
+      "posts_remaining": 1,
+      "views_remaining": 0,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "188:1339395:period:1:1",
+      "activity_id": "188",
+      "topic_id": 1339395,
+      "start_date": "2026-09-29",
+      "end_date": "2026-09-29",
+      "kind": "periodic",
+      "posts_remaining": 1,
+      "views_remaining": 0,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "188:1339395:period:1:2",
+      "activity_id": "188",
+      "topic_id": 1339395,
+      "start_date": "2026-09-28",
+      "end_date": "2026-09-28",
+      "kind": "periodic",
+      "posts_remaining": 1,
+      "views_remaining": 0,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "188:1339395:period:1:3",
+      "activity_id": "188",
+      "topic_id": 1339395,
+      "start_date": "2026-09-27",
+      "end_date": "2026-09-27",
+      "kind": "periodic",
+      "posts_remaining": 1,
+      "views_remaining": 0,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "188:1339395:period:1:4",
+      "activity_id": "188",
+      "topic_id": 1339395,
+      "start_date": "2026-09-26",
+      "end_date": "2026-09-26",
+      "kind": "periodic",
+      "posts_remaining": 1,
+      "views_remaining": 0,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "188:1339395:period:1:5",
+      "activity_id": "188",
+      "topic_id": 1339395,
+      "start_date": "2026-09-25",
+      "end_date": "2026-09-25",
+      "kind": "periodic",
+      "posts_remaining": 1,
+      "views_remaining": 0,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "188:1339395:period:1:6",
+      "activity_id": "188",
+      "topic_id": 1339395,
+      "start_date": "2026-09-24",
+      "end_date": "2026-09-24",
+      "kind": "periodic",
+      "posts_remaining": 1,
+      "views_remaining": 0,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "189:1042117:normal",
+      "activity_id": "189",
+      "topic_id": 1042117,
+      "start_date": "2026-08-27",
+      "end_date": "2026-09-27",
+      "kind": "normal",
+      "posts_remaining": 1,
+      "views_remaining": 100,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "191:1346850:normal",
+      "activity_id": "191",
+      "topic_id": 1346850,
+      "start_date": "2026-08-28",
+      "end_date": "2026-10-10",
+      "kind": "normal",
+      "posts_remaining": 1,
+      "views_remaining": 100,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "191:1346850:period:1:0",
+      "activity_id": "191",
+      "topic_id": 1346850,
+      "start_date": "2026-10-10",
+      "end_date": "2026-10-10",
+      "kind": "periodic",
+      "posts_remaining": 1,
+      "views_remaining": 0,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "191:1346850:period:1:1",
+      "activity_id": "191",
+      "topic_id": 1346850,
+      "start_date": "2026-10-09",
+      "end_date": "2026-10-09",
+      "kind": "periodic",
+      "posts_remaining": 1,
+      "views_remaining": 0,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "191:1346850:period:1:2",
+      "activity_id": "191",
+      "topic_id": 1346850,
+      "start_date": "2026-10-08",
+      "end_date": "2026-10-08",
+      "kind": "periodic",
+      "posts_remaining": 1,
+      "views_remaining": 0,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "191:1346850:period:1:3",
+      "activity_id": "191",
+      "topic_id": 1346850,
+      "start_date": "2026-10-07",
+      "end_date": "2026-10-07",
+      "kind": "periodic",
+      "posts_remaining": 1,
+      "views_remaining": 0,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "191:1346850:period:1:4",
+      "activity_id": "191",
+      "topic_id": 1346850,
+      "start_date": "2026-10-06",
+      "end_date": "2026-10-06",
+      "kind": "periodic",
+      "posts_remaining": 1,
+      "views_remaining": 0,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "191:1346850:period:1:5",
+      "activity_id": "191",
+      "topic_id": 1346850,
+      "start_date": "2026-10-05",
+      "end_date": "2026-10-05",
+      "kind": "periodic",
+      "posts_remaining": 1,
+      "views_remaining": 0,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "191:1346850:period:1:6",
+      "activity_id": "191",
+      "topic_id": 1346850,
+      "start_date": "2026-10-04",
+      "end_date": "2026-10-04",
+      "kind": "periodic",
+      "posts_remaining": 1,
+      "views_remaining": 0,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "218:1347637:normal",
+      "activity_id": "218",
+      "topic_id": 1347637,
+      "start_date": "2026-09-10",
+      "end_date": "2026-10-29",
+      "kind": "normal",
+      "posts_remaining": 5,
+      "views_remaining": 1000,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "194:8314:normal",
+      "activity_id": "194",
+      "topic_id": 8314,
+      "start_date": "2026-09-04",
+      "end_date": "2026-10-08",
+      "kind": "normal",
+      "posts_remaining": 5,
+      "views_remaining": 300,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "195:1346311:normal",
+      "activity_id": "195",
+      "topic_id": 1346311,
+      "start_date": "2026-08-25",
+      "end_date": "2026-09-30",
+      "kind": "normal",
+      "posts_remaining": 1,
+      "views_remaining": 300,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "195:1346311:period:1:0",
+      "activity_id": "195",
+      "topic_id": 1346311,
+      "start_date": "2026-09-30",
+      "end_date": "2026-09-30",
+      "kind": "periodic",
+      "posts_remaining": 1,
+      "views_remaining": 0,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "195:1346311:period:1:1",
+      "activity_id": "195",
+      "topic_id": 1346311,
+      "start_date": "2026-09-29",
+      "end_date": "2026-09-29",
+      "kind": "periodic",
+      "posts_remaining": 1,
+      "views_remaining": 0,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "195:1346311:period:1:2",
+      "activity_id": "195",
+      "topic_id": 1346311,
+      "start_date": "2026-09-28",
+      "end_date": "2026-09-28",
+      "kind": "periodic",
+      "posts_remaining": 1,
+      "views_remaining": 0,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "195:1346311:period:1:3",
+      "activity_id": "195",
+      "topic_id": 1346311,
+      "start_date": "2026-09-27",
+      "end_date": "2026-09-27",
+      "kind": "periodic",
+      "posts_remaining": 1,
+      "views_remaining": 0,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "195:1346311:period:1:4",
+      "activity_id": "195",
+      "topic_id": 1346311,
+      "start_date": "2026-09-26",
+      "end_date": "2026-09-26",
+      "kind": "periodic",
+      "posts_remaining": 1,
+      "views_remaining": 0,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "195:1346311:period:1:5",
+      "activity_id": "195",
+      "topic_id": 1346311,
+      "start_date": "2026-09-25",
+      "end_date": "2026-09-25",
+      "kind": "periodic",
+      "posts_remaining": 1,
+      "views_remaining": 0,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "195:1346311:period:1:6",
+      "activity_id": "195",
+      "topic_id": 1346311,
+      "start_date": "2026-09-24",
+      "end_date": "2026-09-24",
+      "kind": "periodic",
+      "posts_remaining": 1,
+      "views_remaining": 0,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "161:1346085:normal",
+      "activity_id": "161",
+      "topic_id": 1346085,
+      "start_date": "2026-08-18",
+      "end_date": "2026-09-30",
+      "kind": "normal",
+      "posts_remaining": 3,
+      "views_remaining": 500,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "161:1346085:period:1:0",
+      "activity_id": "161",
+      "topic_id": 1346085,
+      "start_date": "2026-09-30",
+      "end_date": "2026-09-30",
+      "kind": "periodic",
+      "posts_remaining": 1,
+      "views_remaining": 0,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "161:1346085:period:1:1",
+      "activity_id": "161",
+      "topic_id": 1346085,
+      "start_date": "2026-09-29",
+      "end_date": "2026-09-29",
+      "kind": "periodic",
+      "posts_remaining": 1,
+      "views_remaining": 0,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "161:1346085:period:1:2",
+      "activity_id": "161",
+      "topic_id": 1346085,
+      "start_date": "2026-09-28",
+      "end_date": "2026-09-28",
+      "kind": "periodic",
+      "posts_remaining": 1,
+      "views_remaining": 0,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "161:1346085:period:1:3",
+      "activity_id": "161",
+      "topic_id": 1346085,
+      "start_date": "2026-09-27",
+      "end_date": "2026-09-27",
+      "kind": "periodic",
+      "posts_remaining": 1,
+      "views_remaining": 0,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "161:1346085:period:1:4",
+      "activity_id": "161",
+      "topic_id": 1346085,
+      "start_date": "2026-09-26",
+      "end_date": "2026-09-26",
+      "kind": "periodic",
+      "posts_remaining": 1,
+      "views_remaining": 0,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "219:1221551:period:0:0",
+      "activity_id": "219",
+      "topic_id": 1221551,
+      "start_date": "2026-10-26",
+      "end_date": "2026-11-01",
+      "kind": "periodic",
+      "posts_remaining": 7,
+      "views_remaining": 0,
+      "per_post_views": true
+    },
+    {
+      "requirement_id": "219:1221551:period:0:1",
+      "activity_id": "219",
+      "topic_id": 1221551,
+      "start_date": "2026-10-19",
+      "end_date": "2026-10-25",
+      "kind": "periodic",
+      "posts_remaining": 7,
+      "views_remaining": 0,
+      "per_post_views": true
+    },
+    {
+      "requirement_id": "219:1221551:period:0:2",
+      "activity_id": "219",
+      "topic_id": 1221551,
+      "start_date": "2026-10-12",
+      "end_date": "2026-10-18",
+      "kind": "periodic",
+      "posts_remaining": 7,
+      "views_remaining": 0,
+      "per_post_views": true
+    },
+    {
+      "requirement_id": "219:1221551:period:0:3",
+      "activity_id": "219",
+      "topic_id": 1221551,
+      "start_date": "2026-10-05",
+      "end_date": "2026-10-11",
+      "kind": "periodic",
+      "posts_remaining": 7,
+      "views_remaining": 0,
+      "per_post_views": true
+    },
+    {
+      "requirement_id": "219:1221551:period:0:4",
+      "activity_id": "219",
+      "topic_id": 1221551,
+      "start_date": "2026-09-28",
+      "end_date": "2026-10-04",
+      "kind": "periodic",
+      "posts_remaining": 7,
+      "views_remaining": 0,
+      "per_post_views": true
+    },
+    {
+      "requirement_id": "219:1221551:period:0:5",
+      "activity_id": "219",
+      "topic_id": 1221551,
+      "start_date": "2026-09-21",
+      "end_date": "2026-09-27",
+      "kind": "periodic",
+      "posts_remaining": 7,
+      "views_remaining": 0,
+      "per_post_views": true
+    },
+    {
+      "requirement_id": "219:1221551:period:0:6",
+      "activity_id": "219",
+      "topic_id": 1221551,
+      "start_date": "2026-09-14",
+      "end_date": "2026-09-20",
+      "kind": "periodic",
+      "posts_remaining": 7,
+      "views_remaining": 0,
+      "per_post_views": true
+    },
+    {
+      "requirement_id": "196:1346154:normal",
+      "activity_id": "196",
+      "topic_id": 1346154,
+      "start_date": "2026-09-02",
+      "end_date": "2026-11-09",
+      "kind": "normal",
+      "posts_remaining": 5,
+      "views_remaining": 2000,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "196:1190804:normal",
+      "activity_id": "196",
+      "topic_id": 1190804,
+      "start_date": "2026-09-02",
+      "end_date": "2026-11-09",
+      "kind": "normal",
+      "posts_remaining": 5,
+      "views_remaining": 2000,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "196:1330336:normal",
+      "activity_id": "196",
+      "topic_id": 1330336,
+      "start_date": "2026-09-02",
+      "end_date": "2026-11-09",
+      "kind": "normal",
+      "posts_remaining": 3,
+      "views_remaining": 1000,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "196:59664:normal",
+      "activity_id": "196",
+      "topic_id": 59664,
+      "start_date": "2026-09-02",
+      "end_date": "2026-11-09",
+      "kind": "normal",
+      "posts_remaining": 3,
+      "views_remaining": 1000,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "197:1340508:normal",
+      "activity_id": "197",
+      "topic_id": 1340508,
+      "start_date": "2026-09-01",
+      "end_date": "2026-09-30",
+      "kind": "normal",
+      "posts_remaining": 1,
+      "views_remaining": 200,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "164:1346118:normal",
+      "activity_id": "164",
+      "topic_id": 1346118,
+      "start_date": "2026-08-21",
+      "end_date": "2026-09-30",
+      "kind": "normal",
+      "posts_remaining": 9,
+      "views_remaining": 494,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "199:1346905:normal",
+      "activity_id": "199",
+      "topic_id": 1346905,
+      "start_date": "2026-09-01",
+      "end_date": "2026-10-10",
+      "kind": "normal",
+      "posts_remaining": 1,
+      "views_remaining": 500,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "165:1346266:normal",
+      "activity_id": "165",
+      "topic_id": 1346266,
+      "start_date": "2026-08-20",
+      "end_date": "2026-10-20",
+      "kind": "normal",
+      "posts_remaining": 4,
+      "views_remaining": 400,
+      "per_post_views": true
+    },
+    {
+      "requirement_id": "167:1029920:normal",
+      "activity_id": "167",
+      "topic_id": 1029920,
+      "start_date": "2026-08-11",
+      "end_date": "2026-09-30",
+      "kind": "normal",
+      "posts_remaining": 5,
+      "views_remaining": 0,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "116:1342741:normal",
+      "activity_id": "116",
+      "topic_id": 1342741,
+      "start_date": "2026-07-28",
+      "end_date": "2026-10-10",
+      "kind": "normal",
+      "posts_remaining": 3,
+      "views_remaining": 1000,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "134:1345934:normal",
+      "activity_id": "134",
+      "topic_id": 1345934,
+      "start_date": "2026-08-12",
+      "end_date": "2026-09-30",
+      "kind": "normal",
+      "posts_remaining": 4,
+      "views_remaining": 999,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "134:1345935:normal",
+      "activity_id": "134",
+      "topic_id": 1345935,
+      "start_date": "2026-08-12",
+      "end_date": "2026-09-30",
+      "kind": "normal",
+      "posts_remaining": 5,
+      "views_remaining": 1000,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "134:1345937:normal",
+      "activity_id": "134",
+      "topic_id": 1345937,
+      "start_date": "2026-08-12",
+      "end_date": "2026-09-30",
+      "kind": "normal",
+      "posts_remaining": 10,
+      "views_remaining": 2000,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "93:1260884:normal",
+      "activity_id": "93",
+      "topic_id": 1260884,
+      "start_date": "2026-08-01",
+      "end_date": "2026-10-15",
+      "kind": "normal",
+      "posts_remaining": 1,
+      "views_remaining": 0,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "201:61506:normal",
+      "activity_id": "201",
+      "topic_id": 61506,
+      "start_date": "2026-08-31",
+      "end_date": "2026-11-01",
+      "kind": "normal",
+      "posts_remaining": 5,
+      "views_remaining": 1000,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "202:1345501:normal",
+      "activity_id": "202",
+      "topic_id": 1345501,
+      "start_date": "2026-08-25",
+      "end_date": "2026-09-25",
+      "kind": "normal",
+      "posts_remaining": 1,
+      "views_remaining": 300,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "204:65209:normal",
+      "activity_id": "204",
+      "topic_id": 65209,
+      "start_date": "2026-08-31",
+      "end_date": "2026-09-29",
+      "kind": "normal",
+      "posts_remaining": 5,
+      "views_remaining": 1500,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "205:1347004:normal",
+      "activity_id": "205",
+      "topic_id": 1347004,
+      "start_date": "2026-09-01",
+      "end_date": "2026-09-30",
+      "kind": "normal",
+      "posts_remaining": 8,
+      "views_remaining": 800,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "205:1335748:normal",
+      "activity_id": "205",
+      "topic_id": 1335748,
+      "start_date": "2026-09-01",
+      "end_date": "2026-09-30",
+      "kind": "normal",
+      "posts_remaining": 3,
+      "views_remaining": 1000,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "124:1105274:period:0:0",
+      "activity_id": "124",
+      "topic_id": 1105274,
+      "start_date": "2026-10-13",
+      "end_date": "2026-10-19",
+      "kind": "periodic",
+      "posts_remaining": 10,
+      "views_remaining": 0,
+      "per_post_views": true
+    },
+    {
+      "requirement_id": "124:1105274:period:0:1",
+      "activity_id": "124",
+      "topic_id": 1105274,
+      "start_date": "2026-10-06",
+      "end_date": "2026-10-12",
+      "kind": "periodic",
+      "posts_remaining": 10,
+      "views_remaining": 0,
+      "per_post_views": true
+    },
+    {
+      "requirement_id": "124:1105274:period:0:2",
+      "activity_id": "124",
+      "topic_id": 1105274,
+      "start_date": "2026-09-29",
+      "end_date": "2026-10-05",
+      "kind": "periodic",
+      "posts_remaining": 10,
+      "views_remaining": 0,
+      "per_post_views": true
+    },
+    {
+      "requirement_id": "124:1105274:period:0:3",
+      "activity_id": "124",
+      "topic_id": 1105274,
+      "start_date": "2026-09-22",
+      "end_date": "2026-09-28",
+      "kind": "periodic",
+      "posts_remaining": 10,
+      "views_remaining": 0,
+      "per_post_views": true
+    },
+    {
+      "requirement_id": "124:1105274:period:0:4",
+      "activity_id": "124",
+      "topic_id": 1105274,
+      "start_date": "2026-09-15",
+      "end_date": "2026-09-21",
+      "kind": "periodic",
+      "posts_remaining": 10,
+      "views_remaining": 0,
+      "per_post_views": true
+    },
+    {
+      "requirement_id": "65:1229088:normal",
+      "activity_id": "65",
+      "topic_id": 1229088,
+      "start_date": "2026-07-16",
+      "end_date": "2026-09-22",
+      "kind": "normal",
+      "posts_remaining": 4,
+      "views_remaining": 800,
+      "per_post_views": false
+    },
+    {
+      "requirement_id": "100:1344546:normal",
+      "activity_id": "100",
+      "topic_id": 1344546,
+      "start_date": "2026-07-25",
+      "end_date": "2026-12-31",
+      "kind": "normal",
+      "posts_remaining": 1,
+      "views_remaining": 100,
+      "per_post_views": false
+    }
+  ],
+  "segments": [
+    {
+      "segment_id": "seg_1782237674_0",
+      "number": 0,
+      "status": "draft",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1782237690_1",
+      "number": 0,
+      "status": "draft",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1782237703_2",
+      "number": 0,
+      "status": "draft",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1782237720_3",
+      "number": 0,
+      "status": "draft",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1782237735_4",
+      "number": 0,
+      "status": "draft",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1782237756_5",
+      "number": 0,
+      "status": "draft",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1782237783_6",
+      "number": 0,
+      "status": "draft",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1782237795_7",
+      "number": 0,
+      "status": "draft",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_ed_1785742613_0",
+      "number": 0,
+      "status": "draft",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_ed_1785742613_1",
+      "number": 0,
+      "status": "draft",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_ed_1785742613_2",
+      "number": 0,
+      "status": "draft",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_ed_1785742614_3",
+      "number": 0,
+      "status": "draft",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_ed_1785742614_4",
+      "number": 0,
+      "status": "draft",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1785828749_180",
+      "number": 1,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1787377558_313",
+      "number": 2,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1789143660_480",
+      "number": 2,
+      "status": "ready",
+      "topic_id": 1229088,
+      "scheduled_at": "2026-09-13T12:55"
+    },
+    {
+      "segment_id": "seg_1782410789_10",
+      "number": 3,
+      "status": "ready",
+      "topic_id": 1338197,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1787377560_314",
+      "number": 3,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1788773857_427",
+      "number": 3,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1789143662_481",
+      "number": 3,
+      "status": "ready",
+      "topic_id": 1229088,
+      "scheduled_at": "2026-09-13T15:55"
+    },
+    {
+      "segment_id": "seg_1787377562_315",
+      "number": 4,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1788773859_428",
+      "number": 4,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1789143665_482",
+      "number": 4,
+      "status": "ready",
+      "topic_id": 1229088,
+      "scheduled_at": "2026-09-13T18:55"
+    },
+    {
+      "segment_id": "seg_1787377564_316",
+      "number": 5,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1788773860_429",
+      "number": 5,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1789143668_483",
+      "number": 5,
+      "status": "ready",
+      "topic_id": 1229088,
+      "scheduled_at": "2026-09-13T21:55"
+    },
+    {
+      "segment_id": "seg_1787321669_308",
+      "number": 6,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1788773862_430",
+      "number": 6,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1789143669_484",
+      "number": 6,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1787321671_309",
+      "number": 7,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1787851462_350",
+      "number": 7,
+      "status": "ready",
+      "topic_id": 1100219,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1789143674_485",
+      "number": 7,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1787321673_310",
+      "number": 8,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1787851463_351",
+      "number": 8,
+      "status": "ready",
+      "topic_id": 1100219,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1788294513_398",
+      "number": 8,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1789143678_486",
+      "number": 8,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1785435397_158",
+      "number": 9,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1787321676_311",
+      "number": 9,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1787851464_352",
+      "number": 9,
+      "status": "ready",
+      "topic_id": 1100219,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1788294514_399",
+      "number": 9,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1789143680_487",
+      "number": 9,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1783626980_45",
+      "number": 10,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1785435399_159",
+      "number": 10,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1787851465_353",
+      "number": 10,
+      "status": "ready",
+      "topic_id": 1100219,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1788294516_400",
+      "number": 10,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1783627021_46",
+      "number": 11,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1786987224_273",
+      "number": 11,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1787757831_340",
+      "number": 11,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1787851467_354",
+      "number": 11,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1788294517_401",
+      "number": 11,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1788771423_424",
+      "number": 11,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1783627059_47",
+      "number": 12,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1786987226_274",
+      "number": 12,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1787757832_341",
+      "number": 12,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1787851468_355",
+      "number": 12,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1788294519_402",
+      "number": 12,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1783627107_48",
+      "number": 13,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1786987227_275",
+      "number": 13,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1787667737_324",
+      "number": 13,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1787757834_342",
+      "number": 13,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1787851469_356",
+      "number": 13,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1788294520_403",
+      "number": 13,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1786987229_276",
+      "number": 14,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1787667739_325",
+      "number": 14,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1787757837_343",
+      "number": 14,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1787851470_357",
+      "number": 14,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1786987231_277",
+      "number": 15,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1787667740_326",
+      "number": 15,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1787851471_358",
+      "number": 15,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1786987233_278",
+      "number": 16,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1787667741_327",
+      "number": 16,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1787851472_359",
+      "number": 16,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1789056660_472",
+      "number": 16,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1786987234_279",
+      "number": 17,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1787667743_328",
+      "number": 17,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1787851473_360",
+      "number": 17,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1789056663_473",
+      "number": 17,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1787667744_329",
+      "number": 18,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1788484559_407",
+      "number": 18,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1789056665_474",
+      "number": 18,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1788484560_408",
+      "number": 19,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1789056667_475",
+      "number": 19,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1788484562_409",
+      "number": 20,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1789056670_476",
+      "number": 20,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1788484564_410",
+      "number": 21,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1789056673_477",
+      "number": 21,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1788177510_382",
+      "number": 22,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1788484566_411",
+      "number": 22,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1789056674_478",
+      "number": 22,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1788177512_383",
+      "number": 23,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1788484567_412",
+      "number": 23,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1788177515_384",
+      "number": 24,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1788484568_413",
+      "number": 24,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1786113220_207",
+      "number": 25,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1788484569_414",
+      "number": 25,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1786113222_208",
+      "number": 26,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1788484569_415",
+      "number": 26,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1788794850_440",
+      "number": 26,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1786113223_209",
+      "number": 27,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1788794854_441",
+      "number": 27,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1786113226_210",
+      "number": 28,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1787246622_301",
+      "number": 28,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1788794857_442",
+      "number": 28,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1787246624_302",
+      "number": 29,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1787927337_364",
+      "number": 35,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1787927339_365",
+      "number": 36,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1787927339_366",
+      "number": 37,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1787927341_367",
+      "number": 38,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1787927343_368",
+      "number": 39,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1784019317_49",
+      "number": 45,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1784019369_50",
+      "number": 46,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1784019637_56",
+      "number": 52,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1784019683_57",
+      "number": 53,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1784019739_58",
+      "number": 54,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1788188162_387",
+      "number": 64,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1788188164_388",
+      "number": 65,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1788188166_389",
+      "number": 66,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1788188167_390",
+      "number": 67,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1788188169_391",
+      "number": 68,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1788801244_444",
+      "number": 94,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1788801246_445",
+      "number": 95,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1788801248_446",
+      "number": 96,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1788801250_447",
+      "number": 97,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1788801252_448",
+      "number": 98,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1788801253_449",
+      "number": 99,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1788801255_450",
+      "number": 100,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    },
+    {
+      "segment_id": "seg_1785114959_128",
+      "number": 239,
+      "status": "ready",
+      "topic_id": null,
+      "scheduled_at": null
+    }
+  ],
+  "published_topic_stats": [
+    {
+      "topic_id": 1338197,
+      "uploaded_count": 3,
+      "current_views": 0
+    },
+    {
+      "topic_id": 1342678,
+      "uploaded_count": 6,
+      "current_views": 0
+    },
+    {
+      "topic_id": 1341510,
+      "uploaded_count": 3,
+      "current_views": 0
+    },
+    {
+      "topic_id": 10789,
+      "uploaded_count": 10,
+      "current_views": 1015
+    },
+    {
+      "topic_id": 1337330,
+      "uploaded_count": 3,
+      "current_views": 0
+    },
+    {
+      "topic_id": 65906,
+      "uploaded_count": 5,
+      "current_views": 0
+    },
+    {
+      "topic_id": 1342605,
+      "uploaded_count": 6,
+      "current_views": 0
+    },
+    {
+      "topic_id": 3397,
+      "uploaded_count": 10,
+      "current_views": 1004
+    },
+    {
+      "topic_id": 1341189,
+      "uploaded_count": 3,
+      "current_views": 0
+    },
+    {
+      "topic_id": 1342679,
+      "uploaded_count": 8,
+      "current_views": 0
+    },
+    {
+      "topic_id": 1342534,
+      "uploaded_count": 8,
+      "current_views": 0
+    },
+    {
+      "topic_id": 1322773,
+      "uploaded_count": 6,
+      "current_views": 0
+    },
+    {
+      "topic_id": 1344169,
+      "uploaded_count": 5,
+      "current_views": 0
+    },
+    {
+      "topic_id": 1339180,
+      "uploaded_count": 1,
+      "current_views": 0
+    },
+    {
+      "topic_id": 1341471,
+      "uploaded_count": 3,
+      "current_views": 0
+    },
+    {
+      "topic_id": 1344428,
+      "uploaded_count": 3,
+      "current_views": 0
+    },
+    {
+      "topic_id": 1344059,
+      "uploaded_count": 10,
+      "current_views": 0
+    },
+    {
+      "topic_id": 1342708,
+      "uploaded_count": 1,
+      "current_views": 0
+    },
+    {
+      "topic_id": 1344663,
+      "uploaded_count": 3,
+      "current_views": 0
+    },
+    {
+      "topic_id": 1346118,
+      "uploaded_count": 1,
+      "current_views": 6
+    },
+    {
+      "topic_id": 1340595,
+      "uploaded_count": 4,
+      "current_views": 0
+    },
+    {
+      "topic_id": 1345170,
+      "uploaded_count": 10,
+      "current_views": 0
+    },
+    {
+      "topic_id": 1344622,
+      "uploaded_count": 5,
+      "current_views": 0
+    },
+    {
+      "topic_id": 1345445,
+      "uploaded_count": 3,
+      "current_views": 0
+    },
+    {
+      "topic_id": 1342310,
+      "uploaded_count": 2,
+      "current_views": 413
+    },
+    {
+      "topic_id": 1344045,
+      "uploaded_count": 15,
+      "current_views": 657
+    },
+    {
+      "topic_id": 1229088,
+      "uploaded_count": 1,
+      "current_views": 0
+    },
+    {
+      "topic_id": 1342040,
+      "uploaded_count": 5,
+      "current_views": 0
+    },
+    {
+      "topic_id": 1344409,
+      "uploaded_count": 1,
+      "current_views": 0
+    },
+    {
+      "topic_id": 1149156,
+      "uploaded_count": 5,
+      "current_views": 0
+    },
+    {
+      "topic_id": 1342757,
+      "uploaded_count": 3,
+      "current_views": 0
+    },
+    {
+      "topic_id": 1314279,
+      "uploaded_count": 1,
+      "current_views": 0
+    },
+    {
+      "topic_id": 1344096,
+      "uploaded_count": 2,
+      "current_views": 0
+    },
+    {
+      "topic_id": 1340609,
+      "uploaded_count": 8,
+      "current_views": 544
+    },
+    {
+      "topic_id": 1105274,
+      "uploaded_count": 10,
+      "current_views": 0
+    },
+    {
+      "topic_id": 1337062,
+      "uploaded_count": 1,
+      "current_views": 0
+    },
+    {
+      "topic_id": 1343731,
+      "uploaded_count": 1,
+      "current_views": 0
+    },
+    {
+      "topic_id": 1340421,
+      "uploaded_count": 2,
+      "current_views": 0
+    },
+    {
+      "topic_id": 1342175,
+      "uploaded_count": 6,
+      "current_views": 0
+    },
+    {
+      "topic_id": 1334398,
+      "uploaded_count": 12,
+      "current_views": 0
+    },
+    {
+      "topic_id": 1335748,
+      "uploaded_count": 6,
+      "current_views": 0
+    },
+    {
+      "topic_id": 1190804,
+      "uploaded_count": 3,
+      "current_views": 0
+    },
+    {
+      "topic_id": 1344269,
+      "uploaded_count": 1,
+      "current_views": 0
+    },
+    {
+      "topic_id": 1342520,
+      "uploaded_count": 7,
+      "current_views": 0
+    },
+    {
+      "topic_id": 1342017,
+      "uploaded_count": 15,
+      "current_views": 344
+    },
+    {
+      "topic_id": 1342405,
+      "uploaded_count": 1,
+      "current_views": 100
+    },
+    {
+      "topic_id": 1340508,
+      "uploaded_count": 1,
+      "current_views": 0
+    },
+    {
+      "topic_id": 1339033,
+      "uploaded_count": 1,
+      "current_views": 0
+    },
+    {
+      "topic_id": 1220377,
+      "uploaded_count": 1,
+      "current_views": 21
+    },
+    {
+      "topic_id": 1315017,
+      "uploaded_count": 1,
+      "current_views": 110
+    },
+    {
+      "topic_id": 1330336,
+      "uploaded_count": 3,
+      "current_views": 0
+    },
+    {
+      "topic_id": 1344362,
+      "uploaded_count": 3,
+      "current_views": 25
+    },
+    {
+      "topic_id": 1339839,
+      "uploaded_count": 5,
+      "current_views": 0
+    },
+    {
+      "topic_id": 1224279,
+      "uploaded_count": 6,
+      "current_views": 0
+    },
+    {
+      "topic_id": 1330131,
+      "uploaded_count": 4,
+      "current_views": 1024
+    },
+    {
+      "topic_id": 1267546,
+      "uploaded_count": 9,
+      "current_views": 0
+    },
+    {
+      "topic_id": 1260884,
+      "uploaded_count": 1,
+      "current_views": 0
+    },
+    {
+      "topic_id": 1342445,
+      "uploaded_count": 3,
+      "current_views": 0
+    },
+    {
+      "topic_id": 1340932,
+      "uploaded_count": 3,
+      "current_views": 0
+    },
+    {
+      "topic_id": 1342611,
+      "uploaded_count": 1,
+      "current_views": 0
+    },
+    {
+      "topic_id": 1338743,
+      "uploaded_count": 5,
+      "current_views": 1001
+    },
+    {
+      "topic_id": 1340314,
+      "uploaded_count": 2,
+      "current_views": 0
+    },
+    {
+      "topic_id": 1342894,
+      "uploaded_count": 1,
+      "current_views": 0
+    },
+    {
+      "topic_id": 1342680,
+      "uploaded_count": 5,
+      "current_views": 0
+    },
+    {
+      "topic_id": 1344696,
+      "uploaded_count": 5,
+      "current_views": 0
+    },
+    {
+      "topic_id": 1345245,
+      "uploaded_count": 8,
+      "current_views": 0
+    },
+    {
+      "topic_id": 1345934,
+      "uploaded_count": 1,
+      "current_views": 1
+    },
+    {
+      "topic_id": 1343005,
+      "uploaded_count": 5,
+      "current_views": 0
+    },
+    {
+      "topic_id": 1342683,
+      "uploaded_count": 5,
+      "current_views": 0
+    },
+    {
+      "topic_id": 1325166,
+      "uploaded_count": 5,
+      "current_views": 0
+    },
+    {
+      "topic_id": 1345656,
+      "uploaded_count": 3,
+      "current_views": 0
+    },
+    {
+      "topic_id": 8314,
+      "uploaded_count": 12,
+      "current_views": 0
+    },
+    {
+      "topic_id": 1042117,
+      "uploaded_count": 1,
+      "current_views": 0
+    },
+    {
+      "topic_id": 1341032,
+      "uploaded_count": 10,
+      "current_views": 0
+    },
+    {
+      "topic_id": 1343214,
+      "uploaded_count": 10,
+      "current_views": 0
+    },
+    {
+      "topic_id": 1345444,
+      "uploaded_count": 10,
+      "current_views": 237
+    },
+    {
+      "topic_id": 1340727,
+      "uploaded_count": 3,
+      "current_views": 0
+    }
+  ]
+}
+

@@ -6,7 +6,7 @@
 ## 服务启动
 - 管理后台: `videoflow manage web`（默认 127.0.0.1:5001）
 - 发布后台: `videoflow publish web`（默认 127.0.0.1:5000）
-- 重启方式:
-  1. `lsof -ti :5001 | xargs kill -9 2>/dev/null` （杀旧进程）
-  2. `.venv/bin/python3 -c "import sys; sys.path.insert(0,'src'); from videoflow.manage.web import run; run(host='0.0.0.0', port=5001, debug=False)" `（nohup 后台启动）
+- 管理后台由 LaunchAgent `com.videoflow.manage` 托管，重启方式:
+  `launchctl kickstart -k gui/$(id -u)/com.videoflow.manage`
+- 不要直接 kill 5001 Web 子进程或再手动 `nohup` 启动，否则会与 LaunchAgent 抢端口并产生重复启动。
 - 路径: 项目根目录 /Users/springmac/code/videoflow

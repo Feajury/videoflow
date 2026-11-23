@@ -1,0 +1,1121 @@
+"""Deterministic activity-posting planner.
+
+This module deliberately knows nothing about the old activity-AI output.  Its
+only rule source is the manually saved ``plan`` tiers, activity dates and the
+actual segment state.  Keeping the solver here (rather than in the Flask view)
+makes each daily run reproducible and easy to audit.
+"""
+
+from __future__ import annotations
+
+from collections import defaultdict
+import copy
+from dataclasses import dataclass, asdict
+from datetime import date, datetime, timedelta
+from typing import Any
+import hashlib
+import os
+import random
+import re
+import json
+
+
+DAILY_PLAYBACK_CAPACITY = 1200
+# Preferred daily fill level.  It intentionally leaves later capacity for
+# newly added activities; this is not a hard limit.
+DAILY_POSTING_TARGET = 8
+HIGH_WORKLOAD_POSTS = 10
+ANY_GAME_TYPE = "__any__"
+
+
+def _normalized_game_type(value: Any) -> str:
+    """Compare manually associated game names without punctuation drift."""
+    return re.sub(r"[\s\W_]+", "", str(value or "").lower(), flags=re.UNICODE)
+
+
+def _same_game_type(left: Any, right: Any) -> bool:
+    normalized_left = _normalized_game_type(left)
+    return bool(normalized_left) and normalized_left == _normalized_game_type(right)
+
+
+def is_manual_scheduled(segment: dict[str, Any]) -> bool:
+    """Whether a future timestamp is an explicit creator commitment.
+
+    ``schedule_source`` distinguishes new records. The fallback preserves the
+    meaning of existing data: prior Agent-written schedules carry
+    ``agent_scheduled_at`` while older hand-saved timestamps do not.
+    """
+    if not segment.get("scheduled_at"):
+        return False
+    source = str(segment.get("schedule_source") or "").strip().lower()
+    if source in {"manual", "manual_confirmed"}:
+        return True
+    if source == "agent":
+        return False
+    return not bool(segment.get("agent_scheduled_at"))
+
+
+def _date(value: Any) -> date | None:
+    text = str(value or "").strip()
+    if not text:
+        return None
+    try:
+        return datetime.fromisoformat(text.replace("Z", "+00:00")).date()
+    except ValueError:
+        try:
+            return date.fromisoformat(text[:10])
+        except ValueError:
+            return None
+
+
+def _number(value: Any) -> int:
+    try:
+        return max(0, int(float(value or 0)))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _policy(saved: dict[str, Any]) -> str:
+    value = str(saved.get("agent_policy", "auto"))
+    return value if value in {"auto", "force_join", "force_skip", "paused"} else "auto"
+
+
+def _per_post_views(tier: dict[str, Any]) -> bool:
+    """Only explicit, manually entered wording changes the default aggregate rule."""
+    remark = str(tier.get("remark") or "")
+    return any(word in remark for word in ("单稿", "每稿", "每条", "单条", "均播"))
+
+
+def _per_post_threshold(tier: dict[str, Any]) -> int:
+    """Extract an explicit per-video target from the human-entered remark."""
+    remark = str(tier.get("remark") or "")
+    match = re.search(r"(?:单稿|每稿|每条|单条|均播)\s*(\d+)", remark)
+    if match:
+        return _number(match.group(1))
+    # Older manually entered plans may have marked the scope but omitted the
+    # number in the remark; in that case keep the stored field as fallback.
+    return _number(tier.get("views"))
+
+
+def _period_days(unit: str) -> int:
+    return {"day": 1, "week": 7, "biweek": 14, "month": 30}.get(str(unit), 1)
+
+
+def _segment_date(segment: dict[str, Any]) -> date | None:
+    return _date((segment.get("upload_result") or {}).get("uploaded_at"))
+
+
+def _segment_bvid(segment: dict[str, Any]) -> str:
+    return str((segment.get("upload_result") or {}).get("bvid") or "")
+
+
+def _view(segment: dict[str, Any], view_counts: dict[str, int]) -> int:
+    return _number(view_counts.get(_segment_bvid(segment)))
+
+
+def resolve_upload_title(segment: dict[str, Any]) -> tuple[str, str]:
+    """Return the timed-upload title and its source, preserving human choices."""
+    source = str(segment.get("title_source") or "").strip()
+    if source in {"manual", "manual_confirmed"}:
+        title = str(segment.get("full_name") or segment.get("title") or "").strip()
+        if title:
+            return title, "人工确认"
+
+    suggestions = segment.get("title_suggestions")
+    if isinstance(suggestions, list):
+        suggestion = next((str(item).strip() for item in suggestions if str(item).strip()), "")
+        if suggestion:
+            game_type = str(segment.get("game_type") or "").strip()
+            number = _number(segment.get("number"))
+            title = f"{game_type}{number:02d}：{suggestion}" if game_type and number else suggestion
+            return title, "大模型推荐"
+
+    file_name = str(segment.get("file_name") or segment.get("file_path") or "untitled")
+    clip_title = str(segment.get("title") or "").strip()
+    clip_title = clip_title or os.path.splitext(os.path.basename(file_name))[0] or "untitled"
+    game_type = str(segment.get("game_type") or "").strip()
+    number = _number(segment.get("number"))
+    title = f"{game_type}{number:02d}：{clip_title}" if game_type and number else clip_title
+    return title, "剪辑文件名"
+
+
+@dataclass
+class Requirement:
+    id: str
+    activity_id: str
+    activity_name: str
+    topic_id: int
+    topic_name: str
+    start: date
+    end: date
+    posts_required: int
+    views_required: int
+    per_post_views: bool
+    reward: float
+    kind: str
+    policy: str
+    game_type: str
+    posts_done: int = 0
+    views_done: int = 0
+
+    @property
+    def posts_remaining(self) -> int:
+        return max(0, self.posts_required - self.posts_done)
+
+    @property
+    def views_remaining(self) -> int:
+        return max(0, self.views_required - self.views_done)
+
+    @property
+    def complete(self) -> bool:
+        return self.posts_remaining == 0 and self.views_remaining == 0
+
+    @property
+    def score(self) -> float:
+        # A no-view requirement is deliberately first; then reward per required view.
+        return float("inf") if self.views_remaining == 0 else self.reward / self.views_remaining
+
+
+def confirmed_requirements(
+    activities: list[dict[str, Any]],
+    saved_status: dict[str, Any],
+    segments: list[dict[str, Any]],
+    view_counts: dict[str, int],
+    today: date,
+) -> tuple[list[Requirement], list[dict[str, str]]]:
+    """Build requirements from human-confirmed plan fields only.
+
+    ``source_evidence``, ``ai_suggestion`` and all raw activity value fields are
+    intentionally not read here.
+    """
+    result: list[Requirement] = []
+    issues: list[dict[str, str]] = []
+    for activity in activities:
+        activity_id = str(activity.get("id") or "")
+        saved = saved_status.get(activity_id, {})
+        if not isinstance(saved, dict):
+            saved = {"status": saved}
+        # A manually selected "不参加" is a hard exclusion.  It takes
+        # precedence over any older Agent policy left on the activity, so the
+        # calendar, playback calculation and model context cannot revive it.
+        manual_status = str(saved.get("status") or activity.get("status") or "").strip()
+        if manual_status == "不参加":
+            continue
+        policy = _policy(saved)
+        # Activity-to-game association is optional.  The confirmed scheduling
+        # rules bind videos by their ordered segment number; an absent mapping
+        # must not silently remove an otherwise manually confirmed activity.
+        game_type = str(saved.get("game_type") or ANY_GAME_TYPE).strip() or ANY_GAME_TYPE
+        if policy in {"force_skip", "paused"}:
+            continue
+        end = _date(activity.get("deadline"))
+        # Check the available deadline first.  Old records often have no
+        # start_time, but an already elapsed deadline is enough to exclude them
+        # silently from the live planner.
+        if end and end < today:
+            continue
+        start = _date(activity.get("start_time"))
+        if not start or not end:
+            issues.append({"activity_id": activity_id, "activity_name": str(activity.get("name") or ""), "code": "missing_dates", "message": "缺少人工可用的活动日期"})
+            continue
+        plan = saved.get("plan")
+        if not isinstance(plan, list) or not plan:
+            continue
+        by_topic: dict[int, list[dict[str, Any]]] = defaultdict(list)
+        for tier in plan:
+            if not isinstance(tier, dict):
+                continue
+            topic_id = _number(tier.get("topic_id"))
+            if not topic_id:
+                issues.append({"activity_id": activity_id, "activity_name": str(activity.get("name") or ""), "code": "missing_topic", "message": "人工规划档位缺少话题 ID，不能自动投稿"})
+                continue
+            by_topic[topic_id].append(tier)
+
+        uploaded = [
+            segment for segment in segments
+            if segment.get("status") == "uploaded" and start <= (_segment_date(segment) or date.min) <= end
+        ]
+        for topic_id, tiers in by_topic.items():
+            topic_name = next((str(t.get("topic_name") or "") for t in tiers if t.get("topic_name")), "")
+            # A ready video which already has a concrete future publish time
+            # is a committed contribution, not an unplanned spare.  Count it
+            # for post thresholds so a preview does not create duplicate slots
+            # for manually timed work.  If a previous agent run explicitly
+            # attached it to another activity, that attachment takes priority
+            # even when two activities happen to share a topic.
+            committed = [
+                segment for segment in segments
+                if segment.get("status") == "ready"
+                and _number(segment.get("topic_id")) == topic_id
+                and is_manual_scheduled(segment)
+                and (when := _date(segment.get("scheduled_at"))) is not None
+                and start <= when <= end
+                and not (segment.get("agent_activity_id") and str(segment.get("agent_activity_id")) != activity_id)
+            ]
+            topic_videos = [s for s in uploaded if _number(s.get("topic_id")) == topic_id] + committed
+            normal = [t for t in tiers if str(t.get("type") or "normal") != "periodic"]
+            if normal:
+                # Same-topic normal tiers accumulate reward, while the highest
+                # post/view thresholds are the actual target.
+                posts = max((_number(t.get("posts")) for t in normal), default=0)
+                per_post_tiers = [t for t in normal if _per_post_views(t)]
+                per_post = bool(per_post_tiers)
+                if per_post:
+                    # Do not multiply a post-only higher tier into a lower
+                    # single-video-view tier.  E.g. 15 posts + (6 posts, each
+                    # 100 views) means 15 posts and only 6×100 views, not
+                    # 15×600 views.
+                    per_post_count = max((_number(t.get("posts")) for t in per_post_tiers), default=0)
+                    per_post_view = max((_per_post_threshold(t) for t in per_post_tiers), default=0)
+                    views_required = per_post_count * per_post_view
+                    views_done = sum(sorted((min(_view(s, view_counts), per_post_view) for s in topic_videos), reverse=True)[:per_post_count])
+                else:
+                    views = max((_number(t.get("views")) for t in normal), default=0)
+                    views_done = sum(_view(s, view_counts) for s in topic_videos)
+                    views_required = views
+                result.append(Requirement(
+                    id=f"{activity_id}:{topic_id}:normal", activity_id=activity_id,
+                    activity_name=str(activity.get("name") or ""), topic_id=topic_id,
+                    topic_name=topic_name, start=start, end=end, posts_required=posts,
+                    views_required=views_required, per_post_views=per_post,
+                    reward=sum(float(_number(t.get("reward"))) for t in normal), kind="normal",
+                    policy=policy, game_type=game_type, posts_done=len(topic_videos), views_done=views_done,
+                ))
+            for tier_index, tier in enumerate(tiers):
+                if str(tier.get("type") or "normal") != "periodic":
+                    continue
+                cycles = _number(tier.get("period_count") or tier.get("days"))
+                posts = _number(tier.get("posts"))
+                if not cycles or not posts:
+                    continue
+                period = _period_days(str(tier.get("period_unit") or "day"))
+                per_cycle_reward = _number(tier.get("reward")) / cycles
+                # A periodic tier asks for N independently selectable cycles,
+                # not necessarily the last N cycles before the deadline.  Build
+                # every activity-local cycle (still anchored backwards from the
+                # deadline), credit already completed cycles anywhere in that
+                # range, then reserve only as many future cycles as remain.
+                # This is what lets a creator complete 15 daily cycles earlier
+                # in a long activity without being forced to repeat the last
+                # 15 days.
+                all_cycles: list[tuple[int, date, date, list[dict[str, Any]], int, int]] = []
+                per_post = _per_post_views(tier)
+                # The human-entered remark is authoritative for an explicit
+                # per-video target.  Older saved plans often leave `views` at
+                # zero even though they say e.g. “单稿100”.
+                views = _per_post_threshold(tier) if per_post else _number(tier.get("views"))
+                for cycle in range(max(0, ((end - start).days // period) + 1)):
+                    cycle_end = end - timedelta(days=period * cycle)
+                    cycle_start = cycle_end - timedelta(days=period - 1)
+                    if cycle_end < start:
+                        break
+                    cycle_start = max(cycle_start, start)
+                    videos = [s for s in topic_videos if cycle_start <= (_segment_date(s) or date.min) <= cycle_end]
+                    views_required = posts * views if per_post else views
+                    views_done = (sum(min(_view(s, view_counts), views) for s in videos) if per_post
+                                  else sum(_view(s, view_counts) for s in videos))
+                    all_cycles.append((cycle, cycle_start, cycle_end, videos, views_required, views_done))
+
+                completed_cycles = sum(
+                    1 for _, _, _, videos, views_required, views_done in all_cycles
+                    if len(videos) >= posts and views_done >= views_required
+                )
+                cycles_remaining = max(0, cycles - completed_cycles)
+                for cycle, cycle_start, cycle_end, videos, views_required, views_done in all_cycles:
+                    if not cycles_remaining:
+                        break
+                    # Past incomplete cycles are independently skippable; they
+                    # cannot be repaired, so choose the remaining future cycles
+                    # nearest the activity end first.
+                    if cycle_end < today:
+                        continue
+                    if len(videos) >= posts and views_done >= views_required:
+                        continue
+                    result.append(Requirement(
+                        id=f"{activity_id}:{topic_id}:period:{tier_index}:{cycle}", activity_id=activity_id,
+                        activity_name=str(activity.get("name") or ""), topic_id=topic_id,
+                        topic_name=topic_name, start=cycle_start, end=cycle_end, posts_required=posts,
+                        views_required=views_required, per_post_views=per_post, reward=per_cycle_reward,
+                        kind="periodic", policy=policy, game_type=game_type, posts_done=len(videos), views_done=views_done,
+                    ))
+                    cycles_remaining -= 1
+    return result, issues
+
+
+def _slot_time(
+    day: date, index: int, count: int, seed: str,
+    *, not_before: datetime | None = None,
+) -> str:
+    """Spread N posts over the usable portion of a natural day.
+
+    On the real current day, ``not_before`` prevents a newly generated plan
+    from producing timestamps that have already passed while the page was
+    open. Future dates still use the whole 00:00–24:00 interval.
+    """
+    day_start = datetime.combine(day, datetime.min.time())
+    day_end = day_start + timedelta(days=1)
+    window_start = max(day_start, not_before) if not_before else day_start
+    window_seconds = max(1, int((day_end - window_start).total_seconds()))
+    second = (index * window_seconds) // max(1, count)
+    rng = random.Random(hashlib.sha256(f"{seed}:{day.isoformat()}:{index}".encode()).hexdigest())
+    # A reproducible random minute/second keeps posts from landing on exact
+    # anchors. Bound the jitter to this slot's own interval, including when a
+    # late-day plan has only a short usable window left.
+    next_second = ((index + 1) * window_seconds) // max(1, count)
+    jitter_limit = max(0, min(3599, next_second - second - 1))
+    # Today's first new post should start at the one-hour lead-time anchor,
+    # rather than adding another arbitrary hour of random-minute jitter.
+    if not_before is not None and index == 0:
+        jitter_limit = min(59, jitter_limit)
+    second += rng.randrange(jitter_limit + 1)
+    moment = window_start + timedelta(seconds=second)
+    return moment.isoformat(timespec="seconds")
+
+
+def plan_posting(
+    activities: list[dict[str, Any]], saved_status: dict[str, Any], segments: list[dict[str, Any]],
+    view_counts: dict[str, int], today: date | None = None,
+) -> dict[str, Any]:
+    """Produce a deterministic, side-effect-free daily posting and playback plan."""
+    today = today or date.today()
+    # A plan is often generated partway through today. New Agent slots need a
+    # one-hour lead time so the creator can review and prepare the next post.
+    planning_now = datetime.now()
+    today_not_before = planning_now + timedelta(hours=1)
+    live_today = today == planning_now.date()
+    requirements, issues = confirmed_requirements(activities, saved_status, segments, view_counts, today)
+    # Preserve actual publishing evidence separately from committed future
+    # schedules.  Only an uploaded video permits playback from today; a ready
+    # video with a future `scheduled_at` must wait until that calendar date.
+    had_uploaded_posts: dict[str, bool] = {}
+    committed_first_day: dict[str, date] = {}
+    for req in requirements:
+        had_uploaded_posts[req.id] = any(
+            segment.get("status") == "uploaded"
+            and _number(segment.get("topic_id")) == req.topic_id
+            and req.start <= (_segment_date(segment) or date.min) <= req.end
+            for segment in segments
+        )
+        committed_days = [
+            when for segment in segments
+            if segment.get("status") == "ready"
+            and _number(segment.get("topic_id")) == req.topic_id
+            and is_manual_scheduled(segment)
+            and (when := _date(segment.get("scheduled_at"))) is not None
+            and req.start <= when <= req.end
+            and not (segment.get("agent_activity_id") and str(segment.get("agent_activity_id")) != req.activity_id)
+        ]
+        if committed_days:
+            committed_first_day[req.id] = min(committed_days)
+    scheduled: list[dict[str, Any]] = []
+    reserved_days: dict[date, list[dict[str, Any]]] = defaultdict(list)
+    committed_calendar_days: list[date] = []
+    # Published videos already consumed a daily posting slot. They must count
+    # toward the soft eight-post target just like a ready scheduled post;
+    # otherwise a late-day regeneration can add another eight slots after
+    # seven videos have already gone live.
+    for segment in segments:
+        published_day = _segment_date(segment)
+        if segment.get("status") != "uploaded" or not published_day or published_day < today:
+            continue
+        reserved_days[published_day].append({
+            "segment_id": segment.get("id"),
+            "topic_id": _number(segment.get("topic_id")),
+            "date": published_day.isoformat(),
+            "scheduled_at": str((segment.get("upload_result") or {}).get("uploaded_at") or ""),
+            "existing": True,
+            "published": True,
+        })
+    # Only timestamps explicitly saved by the creator are commitments. Agent
+    # timestamps are a previous draft and must be movable on the next run.
+    for segment in segments:
+        when = _date(segment.get("scheduled_at"))
+        if (segment.get("status") == "ready" and is_manual_scheduled(segment)
+                and when and when >= today and _number(segment.get("topic_id"))):
+            reserved_days[when].append({
+                "segment_id": segment.get("id"), "topic_id": _number(segment.get("topic_id")),
+                "date": when.isoformat(), "scheduled_at": str(segment.get("scheduled_at")),
+                "existing": True,
+            })
+            committed_calendar_days.append(when)
+
+    # A creator's manually timed posts are the calendar anchor. Generated
+    # reservations may fill remaining capacity around them, but must never
+    # invent earlier publishing days ahead of the first configured position.
+    manual_calendar_anchor = min(committed_calendar_days) if committed_calendar_days else today
+
+    # Posting is scheduled before playback.  The latter must begin no earlier
+    # than the actual first post date, so computing it up front would retain a
+    # stale calendar whenever posting order changes.
+    #
+    # Normal (non-periodic) contributions are deliberately batched by
+    # activity/topic into adjacent chronological publishing slots.  A batch may
+    # cross midnight; it is not a "same calendar day" rule.  Periodic
+    # requirements must retain their own windows and continue to be distributed
+    # inside those windows.
+    # Playback-only requirements will later enter the playback calendar but do not need
+    # another upload reservation.  In particular, a fully committed set of
+    # scheduled posts may still need views after publication.
+    remaining = [r for r in requirements if r.posts_remaining > 0]
+    # Each normal activity/topic receives one contiguous chronological block.
+    # Its day queue deliberately crosses midnight when possible: the first
+    # half takes late slots on day D and the second half takes early slots on
+    # D+1.  That is closer to a production batch than spreading every post
+    # over a full calendar day.
+    normal_day_queues: dict[tuple[str, int], list[tuple[date, bool]]] = {}
+    while remaining:
+        # Posting order is deadline-first.  Reward and playback efficiency are
+        # useful for playback allocation, but must not push a near-expiry
+        # activity behind one that ends later.
+        req = min(
+            remaining,
+            key=lambda r: (r.end, r.start, r.activity_id, r.topic_id, r.id),
+        )
+        earliest_day = max(today, manual_calendar_anchor, req.start)
+        if live_today and earliest_day == today and today_not_before.date() > today:
+            earliest_day += timedelta(days=1)
+        candidate_days = ([] if earliest_day > req.end else [
+            earliest_day + timedelta(days=i)
+            for i in range((req.end - earliest_day).days + 1)
+        ])
+        if not candidate_days:
+            issues.append({"activity_id": req.activity_id, "activity_name": req.activity_name, "code": "expired_requirement", "message": f"{req.id} 已无可投稿自然日"})
+            remaining.remove(req)
+            continue
+        if req.kind == "normal":
+            batch_key = (req.activity_id, req.topic_id)
+            if batch_key not in normal_day_queues:
+                # One upload can fulfil every normal requirement for the same
+                # activity/topic, so use the largest remaining count as the
+                # number of physical posts in this batch.
+                batch_posts = max(
+                    (other.posts_remaining for other in remaining
+                     if other.kind == "normal" and other.activity_id == req.activity_id
+                     and other.topic_id == req.topic_id),
+                    default=req.posts_remaining,
+                )
+                # Keep a normal activity's uploads as one chronological
+                # block.  Prefer the earliest day that can accommodate the
+                # *whole* block below the soft threshold.  Splitting across
+                # midnight is a fallback for a large block or a crowded
+                # window; it must not be the default because another ordinary
+                # activity would otherwise land between the two halves.
+                whole_block_days = [
+                    candidate for candidate in candidate_days
+                    if len(reserved_days[candidate]) + batch_posts <= DAILY_POSTING_TARGET
+                ]
+                late_count = batch_posts // 2
+                early_count = batch_posts - late_count
+                usable_pairs = [
+                    candidate for candidate in candidate_days
+                    if candidate + timedelta(days=1) in candidate_days
+                    and len(reserved_days[candidate]) + late_count <= DAILY_POSTING_TARGET
+                    and len(reserved_days[candidate + timedelta(days=1)]) + early_count <= DAILY_POSTING_TARGET
+                ]
+                # A completely blank day near the deadline must not win over
+                # an earlier two-day block that is equally below capacity.
+                # Compare completion dates, so a same-day full block still
+                # wins when it is genuinely earlier.
+                if whole_block_days and (not usable_pairs or whole_block_days[0] <= usable_pairs[0] + timedelta(days=1)):
+                    normal_day_queues[batch_key] = [(whole_block_days[0], False)] * batch_posts
+                else:
+                    # When a full-day block cannot fit, prefer the earliest
+                    # adjacent pair that keeps *both* halves under the same
+                    # soft threshold.  This is the normal path for a 10-post
+                    # activity beside already committed work: waiting until
+                    # its deadline for a completely empty day is not a
+                    # sensible trade-off.
+                    # There is intentionally no hard daily post cap.  When
+                    # every adjacent pair is already above the soft marker,
+                    # choose the least-loaded pair instead of deferring a
+                    # normal batch to its deadline.  The overload will remain
+                    # visible as a risk, but it is preferable to a needless
+                    # last-day spike.
+                    all_pairs = [
+                        candidate for candidate in candidate_days
+                        if candidate + timedelta(days=1) in candidate_days
+                    ]
+                    pair_candidates = usable_pairs or all_pairs
+                    if pair_candidates and batch_posts > 1:
+                        # Within the normal 8-slot target, fill the earliest
+                        # usable pair.  Only an already-overloaded fallback is
+                        # balanced by load first.
+                        first_day = (usable_pairs[0] if usable_pairs else min(
+                            pair_candidates,
+                            key=lambda candidate: (
+                                max(len(reserved_days[candidate]) + late_count,
+                                    len(reserved_days[candidate + timedelta(days=1)]) + early_count),
+                                len(reserved_days[candidate]) + len(reserved_days[candidate + timedelta(days=1)]),
+                                candidate,
+                            ),
+                        ))
+                        second_day = first_day + timedelta(days=1)
+                        normal_day_queues[batch_key] = (
+                            [(first_day, False)] * late_count
+                            + [(second_day, True)] * early_count
+                        )
+                    else:
+                        # Requirements arrive in earliest-deadline order.
+                        # Fill the earliest day still below the normal target
+                        # before looking farther ahead; only exceed it
+                        # when every available day in this activity window is
+                        # already at it.
+                        under_soft_limit = [
+                            candidate for candidate in candidate_days
+                            if len(reserved_days[candidate]) < DAILY_POSTING_TARGET
+                        ]
+                        placement_candidates = under_soft_limit or candidate_days
+                        first_day = min(
+                            placement_candidates,
+                            key=lambda candidate: (candidate if under_soft_limit else len(reserved_days[candidate]), candidate),
+                        )
+                        second_day = first_day + timedelta(days=1)
+                        if batch_posts > 1 and second_day in candidate_days:
+                            normal_day_queues[batch_key] = (
+                                [(first_day, False)] * late_count
+                                + [(second_day, True)] * early_count
+                            )
+                        else:
+                            normal_day_queues[batch_key] = [(first_day, False)] * batch_posts
+            day, insert_early = normal_day_queues[batch_key].pop(0)
+        else:
+            # Periodic requirements stay spread inside their exact independent
+            # windows, rather than being pulled into a normal-post batch.
+            day = min(candidate_days, key=lambda candidate: (len(reserved_days[candidate]), candidate))
+        entry = {"activity_id": req.activity_id, "activity_name": req.activity_name, "topic_id": req.topic_id,
+                 "topic_name": req.topic_name, "date": day.isoformat(), "segment_id": None, "status": "待制作投稿",
+                 "requirement_ids": [req.id], "game_type": req.game_type}
+        if req.kind == "normal" and insert_early:
+            # This is the after-midnight half of a normal batch, so place it
+            # before other work already assigned on that natural day.
+            reserved_days[day].insert(0, entry)
+        else:
+            reserved_days[day].append(entry)
+        scheduled.append(entry)
+        for other in list(remaining):
+            if other.activity_id == req.activity_id and other.topic_id == req.topic_id and other.start <= day <= other.end:
+                other.posts_done += 1
+                entry["requirement_ids"].append(other.id) if other.id != req.id else None
+                if other.posts_remaining == 0:
+                    remaining.remove(other)
+        # A requirement can still be open only for views.  It needs no more upload slots.
+        if req in remaining and req.posts_remaining == 0:
+            remaining.remove(req)
+
+    # Bind ready segments in numeric order.  No ready segment does not erase a
+    # reservation: it remains a 72-hour production reminder candidate.
+    ready = sorted(
+        [s for s in segments if s.get("status") == "ready"
+         and (not s.get("scheduled_at") or not is_manual_scheduled(s))],
+        key=lambda s: (_number(s.get("number")), str(s.get("id") or "")),
+    )
+    unused_ready = list(ready)
+
+    def attach_segment(item: dict[str, Any], segment: dict[str, Any]) -> None:
+        """Attach display fields for one compatible ready segment to a slot."""
+        item["segment_id"] = segment.get("id")
+        # Calendar consumers need presentation/playback fields without
+        # reloading the whole segment library.  Match the timed uploader's
+        # exact title-selection priority, rather than always showing the
+        # older clip title.
+        item["segment_name"] = str(segment.get("file_name") or segment.get("id") or "")
+        item["segment_title"], item["segment_title_source"] = resolve_upload_title(segment)
+        item["file_path"] = str(segment.get("file_path") or "")
+        item["status"] = "ready"
+
+    def bind(
+        items: list[dict[str, Any]], *, require_game_match: bool,
+        excluded_game_types: set[str] | None = None,
+    ) -> None:
+        for item in items:
+            required_game = str(item.get("game_type") or "")
+            match_index = next(
+                (i for i, segment in enumerate(unused_ready)
+                 if (
+                     (_same_game_type(segment.get("game_type"), required_game) if require_game_match else True)
+                     and (not excluded_game_types or _normalized_game_type(segment.get("game_type")) not in excluded_game_types)
+                 )),
+                None,
+            )
+            if match_index is None:
+                continue
+            segment = unused_ready.pop(match_index)
+            attach_segment(item, segment)
+
+    # A concretely bound game owns first claim to its ready clips.  Generic
+    # activities must not borrow from any game with a bound activity, even if
+    # a generic calendar slot is earlier; otherwise a later numbered episode
+    # can publish before the episode reserved for its own game activity.
+    calendar_order = [
+        item
+        for day in sorted(reserved_days)
+        for item in reserved_days[day]
+        if not item.get("existing")
+    ]
+    constrained_items = [item for item in calendar_order if str(item.get("game_type") or "") != ANY_GAME_TYPE]
+    protected_game_types = {
+        _normalized_game_type(item.get("game_type")) for item in constrained_items
+        if _normalized_game_type(item.get("game_type"))
+    }
+    bind(constrained_items, require_game_match=True)
+    bind(
+        [item for item in calendar_order if str(item.get("game_type") or "") == ANY_GAME_TYPE],
+        require_game_match=False,
+        excluded_game_types=protected_game_types,
+    )
+
+    # Existing posts consume daily capacity, but their timestamps are already
+    # fixed. Only the new posts share the remaining publishing window; using
+    # published/manual entries as indexes would push the first new post back.
+    for day, entries in reserved_days.items():
+        not_before = today_not_before if live_today and day == today else None
+        new_entries = [item for item in entries if not item.get("existing")]
+        for index, item in enumerate(new_entries):
+            item["scheduled_at"] = _slot_time(
+                day, index, len(new_entries),
+                str(item.get("segment_id") or item.get("activity_id")),
+                not_before=not_before,
+            )
+        if len(entries) > HIGH_WORKLOAD_POSTS:
+            issues.append({"activity_id": "", "code": "high_workload", "message": f"{day.isoformat()} 计划 {len(entries)} 稿，超过 10 稿高负荷阈值"})
+
+    # Allocate playback after the posting calendar is final.  Deadline order
+    # is deliberate: a high reward or a historical score must not use today's
+    # 1200 capacity ahead of a nearer deadline.  Partial feasible allocation is
+    # retained even when the remaining amount is reported as a risk.
+    first_post_day: dict[str, date] = {}
+    for item in scheduled:
+        day = _date(item.get("date"))
+        if not day:
+            continue
+        for requirement_id in item.get("requirement_ids") or []:
+            previous = first_post_day.get(str(requirement_id))
+            if previous is None or day < previous:
+                first_post_day[str(requirement_id)] = day
+    playback: list[dict[str, Any]] = []
+    capacity: dict[date, int] = defaultdict(int)
+    for req in sorted(requirements, key=lambda r: (r.end, r.start, r.activity_id, r.topic_id, r.id)):
+        need = req.views_remaining
+        if not need:
+            continue
+        if had_uploaded_posts.get(req.id):
+            first_day = today
+        else:
+            fallback_day = today if req.posts_required == 0 else req.end
+            first_day = min(
+                first_post_day.get(req.id, fallback_day),
+                committed_first_day.get(req.id, fallback_day),
+            )
+        playback_start = max(today, req.start, first_day)
+        for day_offset in range(max(0, (req.end - playback_start).days) + 1):
+            day = playback_start + timedelta(days=day_offset)
+            take = min(need, DAILY_PLAYBACK_CAPACITY - capacity[day])
+            if take:
+                capacity[day] += take
+                need -= take
+                playback.append({"activity_id": req.activity_id, "activity_name": req.activity_name, "topic_id": req.topic_id,
+                                 "requirement_id": req.id, "date": day.isoformat(), "views": take})
+            if not need:
+                break
+        if need:
+            code = "force_join_infeasible" if req.policy == "force_join" else "playback_infeasible"
+            suffix = "强制参加，保留风险" if req.policy == "force_join" else "建议不参加"
+            issues.append({"activity_id": req.activity_id, "activity_name": req.activity_name, "code": code,
+                           "message": f"{req.id} 到期前仍缺 {need} 播放；{suffix}"})
+
+    # `scheduled` is assembled requirement-by-requirement, while a normal
+    # batch may insert its after-midnight half at the front of the next day.
+    # Return chronological slots so the calendar reads in the same order as
+    # the actual timestamps.
+    scheduled.sort(key=lambda item: str(item.get("scheduled_at") or ""))
+
+    return {
+        "generated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "today": today.isoformat(), "posting_slots": scheduled,
+        # Includes protected manually scheduled posts plus the Agent's new
+        # movable assignments. Manual records retain their exact timestamp.
+        "schedule_updates": [entry for entries in reserved_days.values() for entry in entries if entry.get("segment_id")],
+        # JSON has no Infinity value.  ``null`` means the internally highest
+        # priority: this requirement has no remaining view requirement.
+        "playback_calendar": playback, "requirements": [asdict(r) | {"start": r.start.isoformat(), "end": r.end.isoformat(), "posts_remaining": r.posts_remaining, "views_remaining": r.views_remaining, "score": None if r.views_remaining == 0 else r.score} for r in requirements],
+        "issues": issues,
+    }
+
+
+def deterministic_review(plan: dict[str, Any]) -> dict[str, Any]:
+    """The mandatory hard-rule reviewer; an optional LLM can only add advice."""
+    errors = []
+    by_segment: dict[str, int] = defaultdict(int)
+    for slot in plan.get("posting_slots", []):
+        if slot.get("segment_id"):
+            by_segment[str(slot["segment_id"])] += 1
+        if not slot.get("topic_id"):
+            errors.append("投稿槽缺少话题 ID")
+    # Skipped/expired/missing-topic activities are reported as risks, not a
+    # reason to reject the independent feasible schedule.  A forced join that
+    # cannot meet the playback calendar remains a blocking error.
+    errors.extend(issue["message"] for issue in plan.get("issues", []) if issue.get("code") in {"force_join_infeasible"})
+    errors.extend(f"稿件 {segment_id} 被安排多次" for segment_id, count in by_segment.items() if count > 1)
+    return {"verdict": "fail" if errors else "pass", "issues": errors}
+
+
+def build_llm_schedule_context(
+    activities: list[dict[str, Any]],
+    saved_status: dict[str, Any],
+    segments: list[dict[str, Any]],
+    view_counts: dict[str, int],
+    today: date | None = None,
+) -> dict[str, Any]:
+    """Build the only data the LLM is allowed to use for scheduling.
+
+    AI analysis fields, activity value rankings, OCR/source evidence and other
+    unconfirmed metadata are intentionally omitted.  This is also useful for
+    auditing exactly what was sent to a configured model.
+    """
+    today = today or date.today()
+    # This is the program-derived contract for the model.  The model may decide
+    # dates/times and content bindings, but it must cover every unresolved
+    # requirement below; it is not asked to choose which activity to abandon.
+    computed_requirements, requirement_issues = confirmed_requirements(
+        activities, saved_status, segments, view_counts, today
+    )
+    mandatory_requirements = [
+        {
+            "requirement_id": requirement.id,
+            "activity_id": requirement.activity_id,
+            "activity_name": requirement.activity_name,
+            "topic_id": requirement.topic_id,
+            "topic_name": requirement.topic_name,
+            "start_date": requirement.start.isoformat(),
+            "end_date": requirement.end.isoformat(),
+            "kind": requirement.kind,
+            "posts_remaining": requirement.posts_remaining,
+            "views_remaining": requirement.views_remaining,
+            "per_post_views": requirement.per_post_views,
+            "reward": requirement.reward,
+        }
+        for requirement in computed_requirements
+        if not requirement.complete
+    ]
+    clean_activities: list[dict[str, Any]] = []
+    excluded: list[dict[str, str]] = []
+    for activity in activities:
+        activity_id = str(activity.get("id") or "")
+        end = _date(activity.get("deadline"))
+        start = _date(activity.get("start_time"))
+        if end and end < today:
+            continue
+        saved = saved_status.get(activity_id, {})
+        if not isinstance(saved, dict):
+            saved = {"status": saved}
+        if str(saved.get("status") or activity.get("status") or "").strip() == "不参加":
+            continue
+        clean_plan = []
+        for tier in saved.get("plan", []) if isinstance(saved.get("plan"), list) else []:
+            if not isinstance(tier, dict) or not _number(tier.get("topic_id")):
+                continue
+            clean_plan.append({
+                "name": str(tier.get("name") or ""),
+                "type": str(tier.get("type") or "normal"),
+                "topic_id": _number(tier.get("topic_id")),
+                "topic_name": str(tier.get("topic_name") or ""),
+                "posts": _number(tier.get("posts")),
+                "views": _number(tier.get("views")),
+                "period_count": _number(tier.get("period_count") or tier.get("days")),
+                "period_unit": str(tier.get("period_unit") or "day"),
+                "remark": str(tier.get("remark") or ""),
+                "reward": _number(tier.get("reward")),
+            })
+        if not start or not end:
+            excluded.append({"activity_id": activity_id, "activity_name": str(activity.get("name") or ""), "reason": "missing_dates"})
+            continue
+        if not clean_plan:
+            continue
+        clean_activities.append({
+            "activity_id": activity_id,
+            "activity_name": str(activity.get("name") or ""),
+            "start_date": start.isoformat(),
+            "deadline": end.isoformat(),
+            "manual_status": str(saved.get("status") or activity.get("status") or ""),
+            "agent_policy": _policy(saved),
+            "tiers": clean_plan,
+        })
+
+    clean_segments = []
+    published_topic_stats: dict[str, dict[str, Any]] = {}
+    for segment in sorted(segments, key=lambda item: (_number(item.get("number")), str(item.get("id") or ""))):
+        bvid = _segment_bvid(segment)
+        current_views = _number(view_counts.get(bvid)) if bvid else 0
+        clean_segment = {
+            "segment_id": str(segment.get("id") or ""),
+            "number": _number(segment.get("number")),
+            "status": str(segment.get("status") or ""),
+            "title": str(segment.get("full_name") or segment.get("file_name") or ""),
+            "game_type": str(segment.get("game_type") or "游戏"),
+            "topic_id": _number(segment.get("topic_id")) or None,
+            "topic_name": str(segment.get("topic_name") or ""),
+            # Prior Agent drafts are deliberately presented as movable. The
+            # model sees only manually saved timestamps as fixed commitments.
+            "scheduled_at": segment.get("scheduled_at") if is_manual_scheduled(segment) else None,
+            "schedule_source": "manual" if is_manual_scheduled(segment) else (
+                "agent" if segment.get("scheduled_at") else None
+            ),
+        }
+        if segment.get("status") == "uploaded":
+            topic_key = str(_number(segment.get("topic_id")))
+            if topic_key != "0":
+                summary = published_topic_stats.setdefault(topic_key, {"topic_id": _number(segment.get("topic_id")), "topic_name": str(segment.get("topic_name") or ""), "uploaded_count": 0, "current_views": 0})
+                summary["uploaded_count"] += 1
+                summary["current_views"] += current_views
+            # Individual published BV/title data is not needed for a posting
+            # schedule; keeping it would make the model prompt unnecessarily huge.
+            continue
+        clean_segments.append(clean_segment)
+    return {
+        "today": today.isoformat(),
+        "rules": {
+            "daily_playback_capacity": DAILY_PLAYBACK_CAPACITY,
+            "natural_day": "00:00-23:59",
+            "posts_same_day_evenly_spaced": True,
+            "random_minute_is_allowed": True,
+            "one_video_one_topic": True,
+            "period_ends_must_be_inside_activity": True,
+            "periods_are_independently_selectable": True,
+            "daily_posting_target": DAILY_POSTING_TARGET,
+            "high_workload_threshold": HIGH_WORKLOAD_POSTS,
+            "view_data_is_currently_cached": True,
+        },
+        "activities": clean_activities,
+        "mandatory_requirements": mandatory_requirements,
+        "segments": clean_segments,
+        "published_topic_stats": list(published_topic_stats.values()),
+        "excluded": excluded + requirement_issues,
+    }
+
+
+LLM_SCHEDULE_PROMPT = """你是 VideoFlow 投稿排期 Agent。请根据提供的人工确认活动规则、稿件状态和播放量，生成未来投稿与刷播排期。
+
+数据约束：只能使用输入里的 mandatory_requirements、segments、published_topic_stats 和 rules。mandatory_requirements 已由程序从人工确认活动规划计算得出；不要使用或猜测任何 AI 分析、source_evidence、活动价值排序、OCR 或外部活动信息；不要编造 topic_id。一个视频只能绑定一个话题。
+
+规划要求：
+1. 只安排今天及以后、且在活动 start_date 到 deadline（含首尾）的投稿。
+2. 普通档同一 topic_id 的奖励可以累积，但稿数条件取各自档位的最高要求；“单条/单稿/每条/均播 N”表示对应档位是 N 播放/稿，不要把无播放要求的稿数档乘上播放档的播放量。
+3. 周期档从 deadline 倒推，每个周期独立可选；每个周期的稿件必须落在该周期内。周期奖励按总 reward / period_count 计算。
+4. 默认每天按 8 稿装载并尽量优先填满更早日期，为后续新活动保留较晚日期的余量；每天可以超过 10，但要标记 high_workload 风险。你只需返回每天的稿数；系统会按全天均匀分布生成具体时间和随机分钟，并按稿件 number 顺序绑定 ready 稿件。
+5. mandatory_requirements 是程序计算出的必须完成清单。你必须为其中每个未完成 requirement 安排足够投稿和刷播；不得基于奖励、工作量或主观判断跳过活动。
+6. 总刷播不超过每天 1200，必须在活动截止日前完成。没有 ready 稿件时可以输出待制作预留槽。
+7. missing topic_id、缺日期、已过期活动不要安排。只有输入明确标记为 excluded 的活动不需安排。
+
+为控制输出长度，不要展开每一条投稿槽，也不要返回 scheduled_at 或 segment_id。只返回 JSON，不要 Markdown：
+{
+  "summary": "简短说明",
+  "posting_batches": [{"activity_id":"","topic_id":0,"requirement_ids":[""],"daily_post_counts":{"YYYY-MM-DD":1}}],
+  "playback_batches": [{"date":"YYYY-MM-DD","allocations":[{"requirement_id":"","views":0}]}],
+  "risks": [{"severity":"warning|error","activity_id":"","message":""}]
+}
+"""
+
+
+def expand_llm_schedule(result: dict[str, Any], context: dict[str, Any]) -> dict[str, Any]:
+    """Expand compact LLM batches into auditable per-post/per-playback rows.
+
+    Models decide dates and quantities only.  Exact posting times and ready
+    bindings are deterministic system work, keeping an otherwise very large
+    schedule below the model's output-token budget.
+    """
+    if not isinstance(result, dict) or "posting_batches" not in result:
+        return result
+    expanded = copy.deepcopy(result)
+    slots: list[dict[str, Any]] = []
+    for batch in expanded.get("posting_batches", []) or []:
+        if not isinstance(batch, dict):
+            continue
+        requirement_ids = batch.get("requirement_ids") if isinstance(batch.get("requirement_ids"), list) else []
+        for raw_day, raw_count in (batch.get("daily_post_counts") or {}).items():
+            day = _date(raw_day)
+            count = _number(raw_count)
+            if not day or not count:
+                continue
+            for _ in range(count):
+                slots.append({
+                    "date": day.isoformat(), "activity_id": str(batch.get("activity_id") or ""),
+                    "topic_id": _number(batch.get("topic_id")), "segment_id": "",
+                    "status": "待制作投稿", "requirement_ids": requirement_ids,
+                })
+
+    # A ready item is always assigned in its existing numeric order. Only
+    # explicitly manual timestamps are commitments; an Agent draft is movable.
+    ready = sorted(
+        [item for item in context.get("segments", []) if item.get("status") == "ready" and not item.get("scheduled_at")],
+        key=lambda item: (_number(item.get("number")), str(item.get("segment_id") or "")),
+    )
+    slots.sort(key=lambda item: (item["date"], str(item.get("activity_id")), _number(item.get("topic_id"))))
+    for slot, segment in zip(slots, ready):
+        slot["segment_id"] = str(segment.get("segment_id") or "")
+        slot["status"] = "ready"
+
+    by_day: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for slot in slots:
+        by_day[slot["date"]].append(slot)
+    for day_text, entries in by_day.items():
+        day = _date(day_text)
+        for index, slot in enumerate(entries):
+            slot["scheduled_at"] = _slot_time(day, index, len(entries), str(slot.get("segment_id") or slot.get("requirement_ids")))
+
+    requirement_map = {str(item.get("requirement_id")): item for item in context.get("mandatory_requirements", [])}
+    playback: list[dict[str, Any]] = []
+    for batch in expanded.get("playback_batches", []) or []:
+        if not isinstance(batch, dict):
+            continue
+        for allocation in batch.get("allocations", []) or []:
+            if not isinstance(allocation, dict):
+                continue
+            requirement_id = str(allocation.get("requirement_id") or "")
+            requirement = requirement_map.get(requirement_id, {})
+            playback.append({
+                "date": str(batch.get("date") or ""), "requirement_id": requirement_id,
+                "activity_id": str(requirement.get("activity_id") or ""),
+                "topic_id": _number(requirement.get("topic_id")), "views": _number(allocation.get("views")),
+                "reason": str(allocation.get("reason") or ""),
+            })
+    expanded["posting_slots"] = slots
+    expanded["playback_calendar"] = playback
+    return expanded
+
+
+def validate_llm_schedule(result: dict[str, Any], context: dict[str, Any]) -> dict[str, Any]:
+    """Reject invented IDs/dates and hard-rule violations before showing output."""
+    if not isinstance(result, dict):
+        return {"ok": False, "errors": ["LLM 返回不是对象"]}
+    activity_map = {str(item["activity_id"]): item for item in context.get("activities", [])}
+    segment_map = {str(item["segment_id"]): item for item in context.get("segments", [])}
+    topic_map = {str(item["activity_id"]): {str(t["topic_id"]) for t in item.get("tiers", [])} for item in context.get("activities", [])}
+    requirement_map = {str(item["requirement_id"]): item for item in context.get("mandatory_requirements", [])}
+    published_topics = {str(item.get("topic_id")) for item in context.get("published_topic_stats", []) if _number(item.get("uploaded_count"))}
+    errors: list[str] = []
+    per_day: dict[str, int] = defaultdict(int)
+    used_segments: set[str] = set()
+    post_coverage: dict[str, int] = defaultdict(int)
+    view_coverage: dict[str, int] = defaultdict(int)
+    first_post_day: dict[str, date] = {}
+    scheduled_times_by_day: dict[str, list[datetime]] = defaultdict(list)
+    for slot in result.get("posting_slots", []) or []:
+        if not isinstance(slot, dict):
+            errors.append("posting_slots 含非对象")
+            continue
+        aid, sid = str(slot.get("activity_id") or ""), str(slot.get("segment_id") or "")
+        topic = str(_number(slot.get("topic_id")))
+        if aid not in activity_map:
+            errors.append(f"投稿槽使用了未知活动 {aid}")
+            continue
+        if topic not in topic_map.get(aid, set()):
+            errors.append(f"活动 {aid} 使用了未在人工规划中的话题 {topic}")
+        day = _date(slot.get("date") or slot.get("scheduled_at"))
+        if not day:
+            errors.append(f"活动 {aid} 的投稿日期无效")
+        else:
+            start = _date(activity_map[aid]["start_date"])
+            end = _date(activity_map[aid]["deadline"])
+            if day < start or day > end:
+                errors.append(f"活动 {aid} 的投稿日期超出活动周期")
+            per_day[day.isoformat()] += 1
+        scheduled_at = str(slot.get("scheduled_at") or "")
+        try:
+            scheduled_moment = datetime.fromisoformat(scheduled_at.replace("Z", "+00:00"))
+            if not day or scheduled_moment.date() != day:
+                errors.append(f"活动 {aid} 的 scheduled_at 与 date 不一致")
+            elif scheduled_moment.hour == 0 and scheduled_moment.minute == 0 and scheduled_moment.second == 0:
+                errors.append(f"活动 {aid} 的投稿时间不能全部固定为整点")
+            else:
+                scheduled_times_by_day[day.isoformat()].append(scheduled_moment)
+        except ValueError:
+            errors.append(f"活动 {aid} 的 scheduled_at 格式无效")
+        requirement_ids = slot.get("requirement_ids")
+        if not isinstance(requirement_ids, list) or not requirement_ids:
+            errors.append(f"活动 {aid} 的投稿槽缺少 requirement_ids")
+        for requirement_id in requirement_ids if isinstance(requirement_ids, list) else []:
+            requirement = requirement_map.get(str(requirement_id))
+            if not requirement:
+                errors.append(f"投稿槽引用了未知 requirement {requirement_id}")
+                continue
+            if aid != str(requirement["activity_id"]) or topic != str(requirement["topic_id"]):
+                errors.append(f"requirement {requirement_id} 与投稿活动/话题不一致")
+                continue
+            if day:
+                req_start, req_end = _date(requirement["start_date"]), _date(requirement["end_date"])
+                if day < req_start or day > req_end:
+                    errors.append(f"requirement {requirement_id} 的投稿不在其有效周期内")
+                else:
+                    post_coverage[str(requirement_id)] += 1
+                    previous = first_post_day.get(str(requirement_id))
+                    if previous is None or day < previous:
+                        first_post_day[str(requirement_id)] = day
+        if sid:
+            if sid not in segment_map:
+                errors.append(f"使用了未知稿件 {sid}")
+            elif str(slot.get("status") or "") == "ready" and segment_map[sid].get("status") != "ready":
+                errors.append(f"稿件 {sid} 不是 ready，不能标记为 ready 投稿")
+            elif sid in used_segments:
+                errors.append(f"稿件 {sid} 被安排了多个话题/时间")
+            else:
+                used_segments.add(sid)
+    total_playback: dict[str, int] = defaultdict(int)
+    for item in result.get("playback_calendar", []) or []:
+        if not isinstance(item, dict):
+            errors.append("playback_calendar 含非对象")
+            continue
+        day = _date(item.get("date"))
+        views = _number(item.get("views"))
+        if not day:
+            errors.append("刷播日期无效")
+        elif views:
+            total_playback[day.isoformat()] += views
+        aid = str(item.get("activity_id") or "")
+        if aid and aid not in activity_map:
+            errors.append(f"刷播使用了未知活动 {aid}")
+        requirement_id = str(item.get("requirement_id") or "")
+        requirement = requirement_map.get(requirement_id)
+        if not requirement:
+            errors.append(f"刷播引用了未知 requirement {requirement_id}")
+            continue
+        if aid != str(requirement["activity_id"]) or _number(item.get("topic_id")) != _number(requirement["topic_id"]):
+            errors.append(f"requirement {requirement_id} 与刷播活动/话题不一致")
+        if day:
+            req_start, req_end = _date(requirement["start_date"]), _date(requirement["end_date"])
+            if day < req_start or day > req_end:
+                errors.append(f"requirement {requirement_id} 的刷播不在有效周期内")
+            first_post = first_post_day.get(requirement_id)
+            if str(requirement["topic_id"]) not in published_topics and (not first_post or day < first_post):
+                errors.append(f"requirement {requirement_id} 在首条投稿前安排了刷播")
+        view_coverage[requirement_id] += views
+    for day, count in total_playback.items():
+        if count > DAILY_PLAYBACK_CAPACITY:
+            errors.append(f"{day} 刷播 {count} 超过每日 {DAILY_PLAYBACK_CAPACITY}")
+    for day, count in per_day.items():
+        if count > HIGH_WORKLOAD_POSTS:
+            result.setdefault("risks", []).append({"severity": "warning", "message": f"{day} 投稿 {count} 稿，属于高负荷"})
+    for day, moments in scheduled_times_by_day.items():
+        # For N posts on a day the anchors are 00:00, 24/N, 2*24/N… .  Each
+        # may vary by up to one random minute, as requested by the user.
+        moments.sort()
+        count = len(moments)
+        if count < 2:
+            continue
+        midnight = datetime.combine(moments[0].date(), datetime.min.time(), moments[0].tzinfo)
+        for index, moment in enumerate(moments):
+            expected_seconds = (index * 24 * 60 * 60) // count
+            actual_seconds = int((moment - midnight).total_seconds())
+            if abs(actual_seconds - expected_seconds) > 60 * 60:
+                errors.append(f"{day} 的 {count} 个投稿时间未在全天均匀分布")
+                break
+    for requirement_id, requirement in requirement_map.items():
+        if post_coverage[requirement_id] < _number(requirement.get("posts_remaining")):
+            errors.append(
+                f"requirement {requirement_id} 少排了 { _number(requirement.get('posts_remaining')) - post_coverage[requirement_id] } 稿"
+            )
+        if view_coverage[requirement_id] < _number(requirement.get("views_remaining")):
+            errors.append(
+                f"requirement {requirement_id} 少排了 { _number(requirement.get('views_remaining')) - view_coverage[requirement_id] } 播放"
+            )
+    result["validation"] = {"ok": not errors, "errors": errors}
+    return result

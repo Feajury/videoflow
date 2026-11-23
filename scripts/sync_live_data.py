@@ -468,6 +468,10 @@ def main():
         "--source", choices=["json", "markdown"], default="json",
         help="Data source: json=bilibili_activity_agent JSON (default), markdown=knowledgeMap markdown"
     )
+    parser.add_argument(
+        "--dry-run", action="store_true",
+        help="只计算并输出变更摘要，不写入 side_data.py"
+    )
     args = parser.parse_args()
 
     print("=" * 60)
@@ -475,12 +479,14 @@ def main():
     print("=" * 60)
 
     # 1. Backup
-    if SIDE_DATA_PATH.exists():
+    if SIDE_DATA_PATH.exists() and not args.dry_run:
         backup_path = SIDE_DATA_PATH.with_name(f"side_data.py.bak.{BACKUP_SUFFIX}")
         original_size = SIDE_DATA_PATH.stat().st_size
         shutil.copy2(SIDE_DATA_PATH, backup_path)
         print(f"\n[1] Backup created: {backup_path}")
         print(f"    Original file size: {original_size} bytes")
+    elif args.dry_run:
+        print("\n[1] Dry-run: 不创建备份，不写入 side_data.py")
     else:
         print(f"\n[1] No existing side_data.py found, skipping backup")
 
@@ -590,8 +596,11 @@ def main():
         retained_expired.append({"name": name})
 
     # 6. Write output
-    write_side_data(SIDE_DATA_PATH, existing_postings, new_live)
-    new_size = SIDE_DATA_PATH.stat().st_size
+    if args.dry_run:
+        new_size = SIDE_DATA_PATH.stat().st_size if SIDE_DATA_PATH.exists() else 0
+    else:
+        write_side_data(SIDE_DATA_PATH, existing_postings, new_live)
+        new_size = SIDE_DATA_PATH.stat().st_size
 
     print(f"\n[4] Writing new side_data.py ({new_size} bytes)")
 
@@ -630,7 +639,7 @@ def main():
     else:
         print("\n⏳ 保留过期直播活动: 0")
 
-    if SIDE_DATA_PATH.exists():
+    if SIDE_DATA_PATH.exists() and not args.dry_run:
         backup_path = SIDE_DATA_PATH.with_name(f"side_data.py.bak.{BACKUP_SUFFIX}")
         print(f"\n💾 备份文件: {backup_path}")
     print(f"📄 新文件: {SIDE_DATA_PATH} ({new_size} bytes)")

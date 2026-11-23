@@ -37,6 +37,7 @@ from bilibili_api import (
     Credential,
     get_client,
 )
+from bilibili_api.channel_series import ChannelSeriesType
 from bilibili_api.video import (
     AudioQuality,
     VideoDownloadURLDataDetecter,
@@ -48,6 +49,42 @@ from loguru import logger
 
 class DownloadError(Exception):
     """Raised when download fails."""
+
+
+def _parse_lists_link(url: str, credential: Credential):
+    """Parse the newer space ``/lists/<id>?type=season`` collection URL."""
+    match = re.match(
+        r"^https?://space\.bilibili\.com/(\d+)/lists/(\d+)(?:\?(.*))?$",
+        (url or "").strip(),
+        re.IGNORECASE,
+    )
+    if not match:
+        return None
+
+    query = {}
+    for item in (match.group(3) or "").split("&"):
+        if "=" in item:
+            key, value = item.split("=", 1)
+            query[key] = value
+    collection_type = query.get("type", "season").lower()
+    type_ = {
+        "season": ChannelSeriesType.SEASON,
+        "series": ChannelSeriesType.SERIES,
+    }.get(collection_type)
+    if type_ is None:
+        return None
+
+    return channel_series.ChannelSeries(
+        int(match.group(1)), type_, int(match.group(2)), credential=credential
+    )
+
+
+async def _parse_bilibili_link(url: str, credential: Credential):
+    """Parse normal bilibili links plus newer space collection URLs."""
+    lists_obj = _parse_lists_link(url, credential)
+    if lists_obj is not None:
+        return lists_obj, ResourceType.CHANNEL_SERIES
+    return await parse_link(url, credential)
 
 
 def find_ffmpeg(custom_path: str = "") -> Optional[str]:
@@ -336,7 +373,7 @@ async def parse_video_info(url: str, credential: Optional[Credential] = None) ->
     if credential is None:
         credential = Credential()
 
-    obj, res_type = await parse_link(url, credential)
+    obj, res_type = await _parse_bilibili_link(url, credential)
 
     if res_type == ResourceType.FAILED:
         raise DownloadError("无法识别的链接")
@@ -479,7 +516,7 @@ class BiliDownloader:
         if on_progress:
             on_progress({"type": "status", "message": "正在解析链接..."})
 
-        obj, res_type = await parse_link(url, self.credential)
+        obj, res_type = await _parse_bilibili_link(url, self.credential)
 
         if res_type == ResourceType.FAILED:
             raise DownloadError("无法识别的链接")

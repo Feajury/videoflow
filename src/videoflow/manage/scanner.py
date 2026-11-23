@@ -125,6 +125,7 @@ def _sync_segments_game(raw_video_id: str, game_type: str, title: str):
                     game_type=game_type,
                     title=seg_title,
                     number=number,
+                    title_source="manual_confirmed" if title else "clip",
                 )
                 changed = True
             except ValueError:

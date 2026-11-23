@@ -191,6 +191,7 @@ def process_raw_video(raw_video: dict) -> list[dict]:
                         segment_id=seg["id"],
                         game_type=raw_game_type,
                         title=title,
+                        title_source="manual_confirmed" if raw_game_title else "clip",
                     )
                     _log(f"  → 自动绑定游戏 [{raw_game_type}]，标题: {title}")
                 except ValueError as e:
@@ -248,6 +249,7 @@ def assign_segment_info(
     title: str,
     tags: list[str] | None = None,
     number: int | None = None,
+    title_source: str = "clip",
 ) -> dict | None:
     """Assign game type, title, tags, and auto-number to a segment.
 
@@ -300,6 +302,9 @@ def assign_segment_info(
     segment["game_type"] = game_type
     segment["number"] = final_number
     segment["title"] = title
+    # Auto binding inherits a clip/raw title; only the edit page marks a title
+    # as explicitly confirmed by the creator.
+    segment["title_source"] = title_source
     segment["tags"] = final_tags
     segment["full_name"] = full_name
     segment["status"] = "ready"

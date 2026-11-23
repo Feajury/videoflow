@@ -5,20 +5,102 @@ Keeps the Credential class and upload_video_sync() signature for backward compat
 """
 
 import asyncio
+import hashlib
 import json
 import math
 import os
+import random
+import re
 import subprocess
+import time
 import urllib.parse
 from typing import Any, Optional
 
 import httpx
+import requests
 from bilibili_api import Credential as BiliCredential
 from bilibili_api import video_uploader
 from bilibili_api.utils.picture import Picture
-from bilibili_api.utils.network import Api
 
 from loguru import logger
+
+
+def _bilibili_space_headers(mid: int) -> dict[str, str]:
+    return {
+        "User-Agent": (
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+        ),
+        "Referer": f"https://space.bilibili.com/{mid}/upload/video",
+        "Origin": "https://space.bilibili.com",
+    }
+
+
+# B站当前 WBI mixin key 的官方混淆表。这里只用于投稿/合集查询，
+# 上传、下载仍然继续由 bilibili-api-python 处理。
+_WBI_MIXIN_KEY_TABLE = (
+    46, 47, 18, 2, 53, 8, 23, 32, 15, 50, 10, 31, 58, 3, 45, 35,
+    27, 43, 5, 49, 33, 9, 42, 19, 29, 28, 14, 39, 12, 38, 41, 13,
+    37, 48, 7, 16, 24, 55, 40, 61, 26, 17, 0, 1, 60, 51, 30, 4,
+    22, 25, 54, 21, 56, 59, 6, 63, 57, 62, 11, 36, 20, 34, 44, 52,
+)
+
+
+def _bilibili_query_session(credential: BiliCredential) -> requests.Session:
+    session = requests.Session()
+    session.cookies.update(credential.get_cookies())
+    session.headers.update({
+        "User-Agent": (
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+        ),
+        "Accept": "*/*",
+    })
+    return session
+
+
+def _bilibili_wbi_mixin_key(session: requests.Session) -> tuple[str, dict]:
+    response = session.get(
+        "https://api.bilibili.com/x/web-interface/nav",
+        headers={"Referer": "https://www.bilibili.com/"},
+        timeout=30,
+    )
+    response.raise_for_status()
+    body = response.json()
+    if body.get("code") != 0:
+        raise RuntimeError(f"B站 nav 接口错误: {body.get('message', body.get('code'))}")
+    data = body.get("data") or {}
+    wbi_img = data.get("wbi_img") or {}
+
+    def image_name(key: str) -> str:
+        return str(wbi_img.get(key, "")).rsplit("/", 1)[-1].split(".", 1)[0]
+
+    raw_key = image_name("img_url") + image_name("sub_url")
+    mixin_key = "".join(
+        raw_key[index] for index in _WBI_MIXIN_KEY_TABLE if index < len(raw_key)
+    )[:32]
+    if not mixin_key:
+        raise RuntimeError("B站 nav 接口未返回有效 WBI image key")
+    return mixin_key, data
+
+
+def _bilibili_wbi_params(params: dict, mixin_key: str, dm: bool = True) -> dict:
+    signed = {
+        key: int(value) if isinstance(value, bool) else value
+        for key, value in params.items()
+        if value is not None
+    }
+    if dm:
+        signed.update({
+            "dm_img_list": "[]",
+            "dm_img_str": "".join(random.sample("ABCDEFGHIJK", 2)),
+            "dm_cover_img_str": "".join(random.sample("ABCDEFGHIJK", 2)),
+            "dm_img_inter": '{"ds":[],"wh":[0,0,0],"of":[0,0,0]}',
+        })
+    signed["wts"] = int(time.time())
+    query = urllib.parse.urlencode(sorted(signed.items()))
+    signed["w_rid"] = hashlib.md5((query + mixin_key).encode("utf-8")).hexdigest()
+    return signed
 
 
 # ── Local Credential (backward-compatible wrapper) ──────────────────
@@ -240,6 +322,480 @@ def search_topics_sync(keywords: str, credential: Credential) -> list[dict]:
     return asyncio.run(search_topics(keywords, credential))
 
 
+def extract_collection_name(title: str) -> str | None:
+    """Extract the collection name from the text before the first digit."""
+    if not isinstance(title, str):
+        return None
+    match = re.search(r"[0-9]", title)
+    if not match:
+        return None
+    prefix = title[:match.start()]
+    # "王者荣耀-01" -> "王者荣耀".
+    prefix = re.sub(r"[\s\-_—–:：|·.]+$", "", prefix).strip()
+    return prefix or None
+
+
+def _collection_compare_name(name: str) -> str:
+    """Normalize old/new B站 collection names for comparison."""
+    name = re.sub(r"^合集[·\s：:]", "", name or "")
+    return re.sub(r"\s+", " ", name).strip().casefold()
+
+
+def _collection_name_variants(name: str) -> set[str]:
+    """Return comparable names for a collection and its common suffix variants."""
+    normalized = _collection_compare_name(name)
+    if not normalized:
+        return set()
+    variants = {normalized}
+    # Existing B站合集经常带“记录/剧情体验/转职觉醒”等栏目后缀；投稿标题
+    # 则可能把这些后缀放在编号前。它们应视为同一游戏合集族。
+    for suffix in ("记录", "剧情体验", "转职觉醒"):
+        if normalized.endswith(suffix):
+            variants.add(normalized[:-len(suffix)].rstrip(" -_:："))
+    # “重返未来1999”与“重返未来”、“洛克王国:世界”与“洛克王国”属于
+    # 同一基础名称；只移除末尾数字或冒号后的限定词。
+    variants.add(re.sub(r"\d+$", "", normalized).rstrip(" -_"))
+    variants.add(normalized.split(":", 1)[0].split("：", 1)[0].rstrip(" -_"))
+    return {item for item in variants if item}
+
+
+def _collection_matches_existing(candidate: str, existing_names: list[str]) -> bool:
+    candidate_variants = _collection_name_variants(candidate)
+    existing_variants = set().union(*(_collection_name_variants(item) for item in existing_names)) if existing_names else set()
+    if candidate_variants & existing_variants:
+        return True
+    # 允许已有合集在基础名后增加栏目限定词，但不把“明日方舟终末地”
+    # 错误归并到“明日方舟”。
+    for current in existing_names:
+        current_name = _collection_compare_name(current)
+        if current_name.startswith(_collection_compare_name(candidate)):
+            suffix = current_name[len(_collection_compare_name(candidate)):]
+            if suffix and re.fullmatch(r"[\d\s:_：\-—]*(记录|世界|剧情体验|转职觉醒)?", suffix):
+                return True
+    return False
+
+
+async def _paced_bilibili_call(operation, state: dict, label: str, refresh_wbi=None):
+    """Run one read request with pacing and exponential backoff."""
+    delays = (0, 2, 5, 10)
+    for attempt, retry_delay in enumerate(delays):
+        if retry_delay:
+            await asyncio.sleep(retry_delay)
+        elapsed = time.monotonic() - state.get("last_request", 0.0)
+        if elapsed < 1.5:
+            await asyncio.sleep(1.5 - elapsed)
+        try:
+            result = await operation()
+            state["last_request"] = time.monotonic()
+            return result
+        except Exception as exc:
+            state["last_request"] = time.monotonic()
+            status_code = getattr(getattr(exc, "response", None), "status_code", None)
+            error_text = str(exc)
+            is_wbi_error = status_code in (403, 412) or "code=-403" in error_text
+            if refresh_wbi and is_wbi_error:
+                await refresh_wbi()
+                logger.warning("B站请求触发 WBI/风控，已刷新签名 key label={} status={}", label, status_code)
+            if attempt == len(delays) - 1:
+                raise
+            logger.warning(
+                "[B站合集扫描] 请求失败，{} 秒后重试：阶段={}，第 {}/{} 次尝试，原因={}",
+                delays[attempt + 1], label, attempt + 1, len(delays) - 1,
+                repr(exc),
+            )
+
+
+async def _get_submitted_videos(session: requests.Session, mixin_key: str, mid: int, page: int, page_size: int) -> dict:
+    """Fetch one submission page with the project's own requests.Session WBI client."""
+    params = {
+        "pn": page,
+        "ps": page_size,
+        "tid": 0,
+        "special_type": "",
+        "order": "pubdate",
+        "mid": mid,
+        "index": 0,
+        "keyword": "",
+        "order_avoided": True,
+        "platform": "web",
+        "web_location": 333.1387,
+    }
+    response = await asyncio.to_thread(
+        session.get,
+        "https://api.bilibili.com/x/space/wbi/arc/search",
+        params=_bilibili_wbi_params(params, mixin_key),
+        headers=_bilibili_space_headers(mid),
+        timeout=90,
+    )
+    response.raise_for_status()
+    body = response.json()
+    if body.get("code") != 0:
+        raise RuntimeError(f"B站投稿列表接口错误: {body.get('message', body.get('code'))}")
+    return body
+
+
+async def _get_user_collections(session: requests.Session, mixin_key: str, mid: int, page: int) -> dict:
+    """Fetch one seasons/series page with the project's own requests.Session WBI client."""
+    params = {
+        "mid": mid,
+        "page_num": page,
+        "page_size": 20,
+        "web_location": 333.1387,
+    }
+    response = await asyncio.to_thread(
+        session.get,
+        "https://api.bilibili.com/x/polymer/web-space/seasons_series_list",
+        params=_bilibili_wbi_params(params, mixin_key),
+        headers=_bilibili_space_headers(mid),
+        timeout=90,
+    )
+    response.raise_for_status()
+    body = response.json()
+    if body.get("code") != 0:
+        raise RuntimeError(f"B站合集列表接口错误: {body.get('message', body.get('code'))}")
+    return body.get("data") or {}
+
+
+async def suggest_missing_collections(
+    credential: BiliCredential,
+    video_page_limit: int | None = None,
+) -> dict:
+    """Suggest missing collections from all videos or a limited recent prefix.
+
+    ``video_page_limit=None`` performs a complete submission scan. For the
+    normal incremental pass, callers can use ``video_page_limit=2`` because
+    new submissions are ordered by publication date.
+    """
+    # This read-only scan is deliberately patient because B站 may respond
+    # slowly while its anti-bot checks run.
+    scan_started = time.monotonic()
+    scan_mode = "全量" if video_page_limit is None else f"增量（前 {video_page_limit} 页）"
+    logger.info("[B站合集扫描] 开始{}扫描：投稿每页 {} 条", scan_mode, 40)
+    state = {"last_request": 0.0}
+    try:
+        session = _bilibili_query_session(credential)
+        mixin_key, nav_data = await asyncio.to_thread(_bilibili_wbi_mixin_key, session)
+        mid = int(nav_data.get("mid") or getattr(credential, "dedeuserid", 0) or 0)
+        if not mid:
+            raise RuntimeError("B站 nav 接口未返回当前用户 mid")
+        logger.info("[B站合集扫描] 已获取 WBI 签名和用户信息：mid={}", mid)
+
+        async def refresh_wbi():
+            nonlocal mixin_key
+            mixin_key, _ = await asyncio.to_thread(_bilibili_wbi_mixin_key, session)
+
+        titles: list[str] = []
+        video_records: list[dict] = []
+        page = 1
+        # The browser currently requests 40 records per page, reducing the
+        # number of signed requests needed for a complete scan.
+        page_size = 40
+        while True:
+            page_started = time.monotonic()
+            logger.info("[B站合集扫描] 读取投稿列表：第 {} 页", page)
+            result = await _paced_bilibili_call(
+                lambda page=page: _get_submitted_videos(session, mixin_key, mid, page, page_size),
+                state, f"videos-page-{page}", refresh_wbi,
+            )
+            # Api.result unwraps the top-level API ``data`` field for us.
+            data = result.get("data") if isinstance(result, dict) and "data" in result else result
+            data = data or {}
+            items = ((data.get("list") or {}).get("vlist") or [])
+            titles.extend(
+                item.get("title", "") for item in items if isinstance(item, dict)
+            )
+            video_records.extend(
+                {
+                    "title": item.get("title", ""),
+                    "bvid": item.get("bvid", ""),
+                    "aid": item.get("aid", 0),
+                    "pic": item.get("pic", ""),
+                    "pubdate": item.get("pubdate", 0),
+                }
+                for item in items if isinstance(item, dict)
+            )
+            page_info = data.get("page") or {}
+            total = int(page_info.get("count") or 0)
+            logger.info(
+                "[B站合集扫描] 投稿列表第 {} 页完成：本页 {} 条，累计 {} 条，总数 {} 条，耗时 {:.1f} 秒",
+                page, len(items), len(titles), total or "未知", time.monotonic() - page_started,
+            )
+            if (
+                not items
+                or len(titles) >= total
+                or len(items) < page_size
+                or (video_page_limit and page >= video_page_limit)
+            ):
+                break
+            page += 1
+
+        logger.info("[B站合集扫描] 投稿列表读取完成：共 {} 条，实际读取 {} 页", len(titles), page)
+        existing: list[str] = []
+        channel_page = 1
+        while True:
+            page_started = time.monotonic()
+            existing_before_page = len(existing)
+            logger.info("[B站合集扫描] 读取现有合集：第 {} 页", channel_page)
+            channel_data = await _paced_bilibili_call(
+                lambda page=channel_page: _get_user_collections(session, mixin_key, mid, page),
+                state, f"collections-page-{channel_page}", refresh_wbi,
+            )
+            items_lists = (channel_data or {}).get("items_lists") or {}
+            for group_name in ("seasons_list", "series_list"):
+                for item in items_lists.get(group_name) or []:
+                    meta = item.get("meta") or {}
+                    name = meta.get("name") or meta.get("title")
+                    if name:
+                        existing.append(str(name).strip())
+            page_info = items_lists.get("page") or {}
+            total = int(page_info.get("total") or 0)
+            current = int(page_info.get("page_size") or 0)
+            logger.info(
+                "[B站合集扫描] 现有合集第 {} 页完成：累计 {} 个，分页进度 {}/{}，耗时 {:.1f} 秒",
+                channel_page, len(existing), current or "未知", total or "未知", time.monotonic() - page_started,
+            )
+            # B站这里的 page_size 是每页容量，不是当前页码；用累计数量
+            # 判断结束，否则 total=22、page_size=20 时会无限翻页。
+            # 若接口重复返回同一页，也立即停止，避免异常分页字段导致死循环。
+            if not current or len(existing) >= total or len(existing) == existing_before_page:
+                break
+            channel_page += 1
+
+        suggestions: list[str] = []
+        seen: set[str] = set()
+        sources: dict[str, dict] = {}
+        for title in titles:
+            name = extract_collection_name(title)
+            if not name:
+                continue
+            key = _collection_compare_name(name)
+            if key in seen or _collection_matches_existing(name, existing):
+                continue
+            seen.add(key)
+            suggestions.append(name)
+            source = next(
+                (item for item in video_records
+                 if extract_collection_name(item.get("title", "")) == name and item.get("pic")),
+                None,
+            )
+            if source:
+                sources[key] = source
+
+        result = {
+            "mid": mid,
+            "scan_mode": "full" if video_page_limit is None else "incremental",
+            "video_pages_scanned": page,
+            "titles_scanned": len(titles),
+            "existing": existing,
+            "suggestions": suggestions,
+            "sources": sources,
+        }
+        logger.info(
+            "[B站合集扫描] 扫描完成：投稿 {} 条，现有合集 {} 个，待创建 {} 个，总耗时 {:.1f} 秒",
+            len(titles), len(existing), len(suggestions), time.monotonic() - scan_started,
+        )
+        return result
+    except Exception:
+        logger.exception(
+            "[B站合集扫描] 扫描失败：已读取投稿 {} 条，当前阶段耗时 {:.1f} 秒",
+            len(locals().get("titles", [])), time.monotonic() - scan_started,
+        )
+        raise
+    finally:
+        pass
+
+
+def suggest_missing_collections_sync(
+    credential: BiliCredential,
+    video_page_limit: int | None = None,
+) -> dict:
+    """Synchronous wrapper for :func:`suggest_missing_collections`."""
+    return asyncio.run(suggest_missing_collections(credential, video_page_limit))
+
+
+async def scan_collection_bindings(
+    credential: BiliCredential,
+    video_page_limit: int | None = None,
+) -> dict:
+    """Scan submissions and existing seasons, returning unbound name relations."""
+    started = time.monotonic()
+    session = _bilibili_query_session(credential)
+    mixin_key, nav_data = await asyncio.to_thread(_bilibili_wbi_mixin_key, session)
+    mid = int(nav_data.get("mid") or getattr(credential, "dedeuserid", 0) or 0)
+    if not mid:
+        raise RuntimeError("B站 nav 接口未返回当前用户 mid")
+    state = {"last_request": 0.0}
+
+    async def refresh_wbi():
+        nonlocal mixin_key
+        mixin_key, _ = await asyncio.to_thread(_bilibili_wbi_mixin_key, session)
+
+    videos = []
+    page = 1
+    while True:
+        logger.info("[B站合集关联] 读取投稿列表：第 {} 页", page)
+        result = await _paced_bilibili_call(
+            lambda page=page: _get_submitted_videos(session, mixin_key, mid, page, 40),
+            state, f"binding-videos-page-{page}", refresh_wbi,
+        )
+        data = result.get("data") if isinstance(result, dict) and "data" in result else result
+        data = data or {}
+        items = ((data.get("list") or {}).get("vlist") or [])
+        videos.extend({
+            "title": item.get("title", ""), "bvid": item.get("bvid", ""),
+            "aid": int(item.get("aid") or 0), "pic": item.get("pic", ""),
+            "pubdate": item.get("pubdate", 0),
+        } for item in items if isinstance(item, dict))
+        total = int((data.get("page") or {}).get("count") or 0)
+        logger.info("[B站合集关联] 投稿第 {} 页完成：本页 {} 条，累计 {} 条", page, len(items), len(videos))
+        if not items or len(videos) >= total or len(items) < 40 or (video_page_limit and page >= video_page_limit):
+            break
+        page += 1
+
+    collections = []
+    page = 1
+    while True:
+        logger.info("[B站合集关联] 读取合集列表：第 {} 页", page)
+        response = await asyncio.to_thread(
+            session.get, "https://member.bilibili.com/x2/creative/web/seasons",
+            params={"pn": page, "ps": 30, "order": "mtime", "sort": "desc"},
+            headers={"Referer": "https://member.bilibili.com/platform/upload/video/frame"},
+            timeout=90,
+        )
+        response.raise_for_status()
+        body = response.json()
+        if body.get("code") != 0:
+            raise RuntimeError(f"B站合集列表接口错误: {body.get('message', body.get('code'))}")
+        data = body.get("data") or {}
+        batch = data.get("seasons") or []
+        for raw in batch:
+            season = raw.get("season") or {}
+            if not season.get("id") or int(season.get("mid") or mid) != mid:
+                continue
+            sections = (raw.get("sections") or {}).get("sections") or []
+            section = sections[0] if sections else {}
+            episodes = raw.get("part_episodes") or []
+            collections.append({
+                "season_id": int(season["id"]), "name": str(season.get("title") or "").strip(),
+                "section_id": int(section.get("id") or 0),
+                "section_title": section.get("title") or "正片",
+                "episodes": [{"aid": int(ep.get("aid") or 0), "bvid": ep.get("bvid", ""),
+                              "cid": int(ep.get("cid") or 0), "title": ep.get("title") or ep.get("archiveTitle") or ""}
+                             for ep in episodes],
+            })
+        total = int(data.get("total") or 0)
+        logger.info("[B站合集关联] 合集第 {} 页完成：本页 {} 个，累计 {} 个", page, len(batch), len(collections))
+        if not batch or len(collections) >= total or len(batch) < 30:
+            break
+        page += 1
+
+    # seasons 接口的 part_episodes 可能只返回摘要；再按每个真实 section_id
+    # 拉取完整明细，确保页面右侧的“已加入投稿”是全量数据。
+    for collection in collections:
+        section_id = int(collection.get("section_id") or 0)
+        if not section_id:
+            continue
+        response = await asyncio.to_thread(
+            session.get,
+            "https://member.bilibili.com/x2/creative/web/season/section",
+            params={"id": section_id},
+            headers={"Referer": "https://member.bilibili.com/platform/upload/video/frame"},
+            timeout=90,
+        )
+        response.raise_for_status()
+        body = response.json()
+        if body.get("code") != 0:
+            raise RuntimeError(f"B站合集明细接口错误: {body.get('message', body.get('code'))}")
+        episodes = (body.get("data") or {}).get("episodes")
+        if episodes is not None:
+            collection["episodes"] = [{
+                "aid": int(ep.get("aid") or 0), "bvid": ep.get("bvid", ""),
+                "cid": int(ep.get("cid") or 0),
+                "title": ep.get("title") or ep.get("archiveTitle") or ep.get("videoTitle") or "",
+            } for ep in episodes if isinstance(ep, dict)]
+        logger.info("[B站合集关联] 合集明细完成：合集={} section_id={} 已加入 {} 条",
+                    collection.get("name"), section_id, len(collection.get("episodes") or []))
+
+    relations = []
+    for video in videos:
+        name = extract_collection_name(video.get("title", ""))
+        if not name:
+            continue
+        target = next((item for item in collections if _collection_matches_existing(name, [item["name"]])), None)
+        already_joined = target and any(
+            (video.get("bvid") and ep.get("bvid") == video.get("bvid"))
+            or (video.get("aid") and ep.get("aid") == video.get("aid"))
+            for ep in target["episodes"]
+        )
+        if not target or already_joined:
+            continue
+        relations.append({
+            "key": f"{target['season_id']}:{video['aid']}",
+            "season_id": target["season_id"], "collection_name": target["name"],
+            "section_id": target["section_id"], "section_title": target["section_title"],
+            "aid": video["aid"], "bvid": video["bvid"], "title": video["title"],
+            "pic": video["pic"], "pubdate": video["pubdate"],
+        })
+    logger.info("[B站合集关联] 扫描完成：投稿 {} 条，合集 {} 个，待加入关系 {} 条，耗时 {:.1f} 秒",
+                len(videos), len(collections), len(relations), time.monotonic() - started)
+    return {"mid": mid, "videos_count": len(videos), "collections_count": len(collections),
+            "videos": videos, "collections": collections, "relations": relations,
+            "scan_mode": "full" if video_page_limit is None else "incremental"}
+
+
+def reconcile_collection_binding_relations(result: dict, previous_relations: list[dict]) -> list[dict]:
+    """Merge incremental relations and discard entries already present in a collection.
+
+    An incremental scan only refreshes recent submissions, but still refreshes all
+    collection membership. Previous pending relations therefore have to be checked
+    again against the current membership before they are exposed in the UI.
+    """
+    collection_map = {
+        str(item.get("season_id")): item
+        for item in result.get("collections", [])
+        if item.get("season_id")
+    }
+    merged = {
+        str(item.get("key")): item
+        for item in [*previous_relations, *result.get("relations", [])]
+        if item.get("key")
+    }
+
+    reconciled = {}
+    for relation in merged.values():
+        collection = collection_map.get(str(relation.get("season_id")))
+        if not collection:
+            continue
+
+        relation_bvid = str(relation.get("bvid") or "")
+        relation_aid = int(relation.get("aid") or 0)
+        already_joined = False
+        for episode in collection.get("episodes", []):
+            episode_bvid = str(episode.get("bvid") or "")
+            episode_aid = int(episode.get("aid") or 0)
+            if relation_bvid and relation_bvid == episode_bvid:
+                already_joined = True
+                break
+            if relation_aid and relation_aid == episode_aid:
+                already_joined = True
+                break
+        if already_joined:
+            continue
+
+        reconciled[str(relation["key"])] = {
+            **relation,
+            "season_id": collection["season_id"],
+            "collection_name": collection.get("name", relation.get("collection_name", "")),
+            "section_id": collection.get("section_id", relation.get("section_id", 0)),
+            "section_title": collection.get("section_title", relation.get("section_title", "")),
+        }
+    return list(reconciled.values())
+
+
+def scan_collection_bindings_sync(credential: BiliCredential, video_page_limit: int | None = None) -> dict:
+    return asyncio.run(scan_collection_bindings(credential, video_page_limit))
+
+
 async def get_missions(tid: int = 0, credential: Credential | None = None) -> dict:
     """Get mission/activity info for a given tid."""
     bili_cred = credential.to_bili_api() if credential else None
@@ -315,6 +871,39 @@ def generate_screenshots(video_path: str, output_dir: str, count: int = 10, offs
 # ── Async upload (using bilibili_api) ───────────────────────────────
 
 _DEFAULT_COVER: Picture | None = None
+
+# B站偶尔会为 bda2 线路下发不存在的 upos-jd 节点。这里只修复已确认
+# 无法解析的精确 host，保留平台返回的路径、查询参数和 x-upos-auth。
+_BILIBILI_UPOS_ENDPOINT_FALLBACKS = {
+    "//upos-jd-upcdnbda2.bilivideo.com": "//upos-cs-upcdnbda2.bilivideo.com",
+}
+
+
+def _fallback_bilibili_upload_endpoint(endpoint: str) -> str:
+    """Replace known-invalid Bilibili UPOS hosts without changing the URI."""
+    endpoint = str(endpoint or "")
+    for broken, fallback in _BILIBILI_UPOS_ENDPOINT_FALLBACKS.items():
+        if endpoint == broken or re.match(rf"^{re.escape(broken)}(?:[/?]|$)", endpoint):
+            return fallback + endpoint[len(broken):]
+    return endpoint
+
+
+class _FallbackVideoUploader(video_uploader.VideoUploader):
+    """Bilibili uploader that avoids known-broken dynamic UPOS endpoints."""
+
+    @staticmethod
+    def _switch_upload_endpoint(preupload: dict, line: dict = None) -> dict:
+        preupload = video_uploader.VideoUploader._switch_upload_endpoint(preupload, line)
+        endpoint = str(preupload.get("endpoint") or "")
+        fallback = _fallback_bilibili_upload_endpoint(endpoint)
+        if fallback != endpoint:
+            logger.warning(
+                "[B站上传] UPOS 节点不可用，已切换节点：{} -> {}",
+                endpoint,
+                fallback,
+            )
+            preupload["endpoint"] = fallback
+        return preupload
 
 
 def _default_cover() -> Picture:
@@ -432,7 +1021,7 @@ async def upload_video(
             pass
 
     # Create uploader and start
-    uploader = video_uploader.VideoUploader(
+    uploader = _FallbackVideoUploader(
         pages=[page],
         meta=meta,
         credential=bili_cred,

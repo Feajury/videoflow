@@ -34,3 +34,31 @@ cookies.json
 # config
 config.json
 *.videoflow/config.json
+config/llm_caller.json
+src/videoflow/manage/side_data.py.bak.*
+
+# Review Hub managed service runtime artifacts
+.env.*
+!.env.example
+*.pem
+logs/
+*.sqlite
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
+*.db.*
+*.bak
+*.bak-*
+*.bak.*
+*.lock
+*.lock.*
+*.pyc
+.pytest_cache/
+node_modules/
+coverage/
+*.apk
+*.dmg
+*.zip
+data/
+outputs/

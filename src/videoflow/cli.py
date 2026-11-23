@@ -59,7 +59,9 @@ def main():
     )
     manage_web_parser.add_argument("--host", default="127.0.0.1", help="Bind host (default: 127.0.0.1)")
     manage_web_parser.add_argument("--port", type=int, default=5001, help="Bind port (default: 5001)")
-    manage_web_parser.add_argument("--debug", action="store_true", default=True, help="Enable debug mode")
+    # 默认关闭 debug，避免 Flask 重载器在系统启动时创建父子两个服务进程，
+    # 进而重复启动刷播队列。需要调试时显式传 --debug。
+    manage_web_parser.add_argument("--debug", action="store_true", default=False, help="Enable debug mode")
 
     if len(sys.argv) == 1:
         parser.print_help()
