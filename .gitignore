@@ -67,3 +67,6 @@ outputs/
 *.tmp
 
 cookies*.json
+
+.mypy_cache/
+.ruff_cache/
