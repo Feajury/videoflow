@@ -70,3 +70,5 @@ cookies*.json
 
 .mypy_cache/
 .ruff_cache/
+
+!cookies.example.json
