@@ -3,16 +3,6 @@
 
 POSTINGS_DATA = [
   {
-    "id": "306",
-    "activity_id": "4071138",
-    "name": "火影忍者手游11月创作激励",
-    "url": "https://www.bilibili.com/blackboard/era/jDnRKZAAlCr3nykc.html",
-    "value": 10000.0,
-    "start_time": "2026-10-30 00:00:00",
-    "deadline": "2026-11-29",
-    "status": "待参加",
-  },
-  {
     "id": "330",
     "activity_id": "4072782",
     "name": "因缘精灵补给站",
@@ -50,16 +40,6 @@ POSTINGS_DATA = [
     "value": 40.0,
     "start_time": "2026-11-23 00:00:00",
     "deadline": "2027-01-25",
-    "status": "待参加",
-  },
-  {
-    "id": "209",
-    "activity_id": "4071130",
-    "name": "爱的100种表达方式",
-    "url": "https://www.bilibili.com/blackboard/era/gumvXtr5w07TJ706.html",
-    "value": 3.33,
-    "start_time": "2026-09-01 23:59:59",
-    "deadline": "2026-11-30",
     "status": "待参加",
   },
   {
@@ -303,6 +283,16 @@ POSTINGS_DATA = [
     "status": "待参加",
   },
   {
+    "id": "365",
+    "activity_id": "4075122",
+    "name": "逆战未来S4第二期创作者激励计划",
+    "url": "https://www.bilibili.com/blackboard/era/MvRSgSuiWG1WGhjk.html",
+    "value": 10.4235,
+    "start_time": "2026-11-30 00:00:00",
+    "deadline": "2027-01-10",
+    "status": "待参加",
+  },
+  {
     "id": "335",
     "activity_id": "4073810",
     "name": "vlog生活B面-生活不小野心不大",
@@ -403,16 +393,6 @@ POSTINGS_DATA = [
     "status": "待参加",
   },
   {
-    "id": "254",
-    "activity_id": "4072105",
-    "name": "手工鼓捣大会5.0",
-    "url": "https://www.bilibili.com/blackboard/era/bwsV69j9FKU8TIhL.html",
-    "value": 2250.0,
-    "start_time": "2026-09-30 00:00:00",
-    "deadline": "2026-10-30",
-    "status": "待参加",
-  },
-  {
     "id": "348",
     "activity_id": "4074070",
     "name": "第五人格S46分歧点创作者激励活动",
@@ -420,16 +400,6 @@ POSTINGS_DATA = [
     "value": 50.0,
     "start_time": "2026-11-19 12:00:00",
     "deadline": "2027-01-08",
-    "status": "待参加",
-  },
-  {
-    "id": "311",
-    "activity_id": "4072916",
-    "name": "2233午夜派对翻跳征稿活动",
-    "url": "https://www.bilibili.com/blackboard/era/2233midnightparty.html",
-    "value": 2.0,
-    "start_time": "2026-10-30 18:00:00",
-    "deadline": "2026-11-30",
     "status": "待参加",
   },
   {
@@ -653,16 +623,6 @@ POSTINGS_DATA = [
     "status": "待参加",
   },
   {
-    "id": "304",
-    "activity_id": "4071803",
-    "name": "京东11.11，UP课代表带头抄好价",
-    "url": "https://www.bilibili.com/blackboard/era/v4S2dfsvjsQy4i6s.html",
-    "value": 10000.0,
-    "start_time": "2026-10-29 00:00:00",
-    "deadline": "2026-11-30",
-    "status": "待参加",
-  },
-  {
     "id": "291",
     "activity_id": "4071868",
     "name": "新天龙八部昆仑创作激励计划",
@@ -710,16 +670,6 @@ POSTINGS_DATA = [
     "value": 2.0,
     "start_time": "2026-11-19 12:00:00",
     "deadline": "2026-12-31",
-    "status": "待参加",
-  },
-  {
-    "id": "296",
-    "activity_id": "4071096",
-    "name": "剑网3音乐二创活动",
-    "url": "https://www.bilibili.com/blackboard/era/4j0bHOiYnWTSl33Q.html",
-    "value": 1666.67,
-    "start_time": "2026-10-23 10:00:00",
-    "deadline": "2026-11-29",
     "status": "待参加",
   },
   {
@@ -820,6 +770,66 @@ POSTINGS_DATA = [
     "value": 10000.0,
     "start_time": "2026-09-01 00:00:00",
     "deadline": "2026-12-01",
+    "status": "待参加",
+  },
+  {
+    "id": "306",
+    "activity_id": "4071138",
+    "name": "火影忍者手游11月创作激励",
+    "url": "https://www.bilibili.com/blackboard/era/jDnRKZAAlCr3nykc.html",
+    "value": 10000.0,
+    "start_time": "2026-10-30 00:00:00",
+    "deadline": "2026-11-29",
+    "status": "待参加",
+  },
+  {
+    "id": "209",
+    "activity_id": "4071130",
+    "name": "爱的100种表达方式",
+    "url": "https://www.bilibili.com/blackboard/era/gumvXtr5w07TJ706.html",
+    "value": 3.33,
+    "start_time": "2026-09-01 23:59:59",
+    "deadline": "2026-11-30",
+    "status": "待参加",
+  },
+  {
+    "id": "254",
+    "activity_id": "4072105",
+    "name": "手工鼓捣大会5.0",
+    "url": "https://www.bilibili.com/blackboard/era/bwsV69j9FKU8TIhL.html",
+    "value": 2250.0,
+    "start_time": "2026-09-30 00:00:00",
+    "deadline": "2026-10-30",
+    "status": "待参加",
+  },
+  {
+    "id": "311",
+    "activity_id": "4072916",
+    "name": "2233午夜派对翻跳征稿活动",
+    "url": "https://www.bilibili.com/blackboard/era/2233midnightparty.html",
+    "value": 2.0,
+    "start_time": "2026-10-30 18:00:00",
+    "deadline": "2026-11-30",
+    "status": "待参加",
+  },
+  {
+    "id": "304",
+    "activity_id": "4071803",
+    "name": "京东11.11，UP课代表带头抄好价",
+    "url": "https://www.bilibili.com/blackboard/era/v4S2dfsvjsQy4i6s.html",
+    "value": 10000.0,
+    "start_time": "2026-10-29 00:00:00",
+    "deadline": "2026-11-30",
+    "status": "待参加",
+  },
+  {
+    "id": "296",
+    "activity_id": "4071096",
+    "name": "剑网3音乐二创活动",
+    "url": "https://www.bilibili.com/blackboard/era/4j0bHOiYnWTSl33Q.html",
+    "value": 1666.67,
+    "start_time": "2026-10-23 10:00:00",
+    "deadline": "2026-11-29",
     "status": "待参加",
   },
   {
@@ -4039,17 +4049,6 @@ LIVE_DATA = [
         "name": "直播活动 - 开荒坚守奖（有效开播天数≥7、总开播时长≥14小时）",
         "reward": 8000,
         "value": 571.43
-      },
-      {
-        "days_required": 14.0,
-        "hours_required": 28.0,
-        "daily_min_minutes": 0,
-        "acu_required": None,
-        "qualification_note": "",
-        "requirements_text": "≥14天；≥28小时",
-        "name": "直播活动 - 开荒坚守奖（有效开播天数≥14、总开播时长≥28小时）",
-        "reward": 12000,
-        "value": 428.57
       }
     ]
   },
@@ -4085,165 +4084,90 @@ LIVE_DATA = [
     ]
   },
   {
-    "game": "战双帕弥什创作",
-    "name": "战双帕弥什创作激励计划-远信回响",
-    "url": "https://www.bilibili.com/blackboard/era/OO6vQ6Gho6uENHs0.html",
-    "period_start": "2026-09-03 12:00:00",
-    "period_end": "2026-10-11 23:59:59",
+    "game": "蛋仔派对跟着蛋仔浪一夏创作",
+    "name": "蛋仔派对跟着蛋仔浪一夏创作激励计划",
+    "url": "https://www.bilibili.com/blackboard/era/Z2ux4bkc5ujCGBKC.html",
+    "period_start": "2026-08-01 00:00:00",
+    "period_end": "2026-08-31 23:59:59",
     "tiers": [
       {
-        "name": "直播赛道 - 空花劳模奖",
-        "days_required": 10,
-        "hours_required": 20,
-        "reward": 10000,
-        "value": 500.0
-      }
-    ]
-  },
-  {
-    "game": "蛋仔派对11月宝藏乐园赛道",
-    "name": "蛋仔派对11月宝藏乐园赛道",
-    "url": "https://www.bilibili.com/blackboard/era/Oy3zDZUqfQwIQBTr.html",
-    "period_start": "2026-11-01 00:00:00",
-    "period_end": "2026-11-30 23:59:59",
-    "tiers": [
-      {
-        "days_required": 10.0,
-        "hours_required": 20.0,
-        "daily_min_minutes": 0,
-        "acu_required": None,
-        "qualification_note": "",
-        "requirements_text": "≥10天；≥20小时",
-        "name": "直播赛道-瓜分奖 - 瓜分奖池",
-        "reward": 10000,
-        "value": 500.0
-      }
-    ]
-  },
-  {
-    "game": "APEX英雄破译天机",
-    "name": "APEX英雄破译天机创作者激励计划",
-    "url": "https://www.bilibili.com/blackboard/era/4O3pFdp44EFeTTkr.html",
-    "period_start": "2026-11-04 10:00:00",
-    "period_end": "2026-12-11 23:59:59",
-    "tiers": [
-      {
-        "days_required": 10.0,
-        "hours_required": 25.0,
-        "daily_min_minutes": 0,
-        "acu_required": None,
-        "qualification_note": "",
-        "requirements_text": "≥10天；≥25小时",
-        "name": "直播赛道激励 - 开播主播激励",
-        "reward": 10000,
-        "value": 400.0
-      }
-    ]
-  },
-  {
-    "game": "漫画群星大集结创作者激励",
-    "name": "漫画群星大集结创作者激励",
-    "url": "https://www.bilibili.com/blackboard/era/vaTqm9udBYdw3Y3F.html",
-    "period_start": "2026-08-06 12:00:00",
-    "period_end": "2026-09-15 23:59:59",
-    "tiers": [
-      {
-        "name": "直播赛道 - 新星入场奖",
-        "days_required": 7,
-        "hours_required": 15,
-        "reward": 5000,
-        "value": 333.33
-      }
-    ]
-  },
-  {
-    "game": "光遇珍珠季激励活动",
-    "name": "光遇珍珠季激励活动",
-    "url": "https://www.bilibili.com/blackboard/era/96RjwnV17yiFZsEx.html",
-    "period_start": "2026-10-22 12:00:00",
-    "period_end": "2026-11-13 23:59:59",
-    "tiers": [
-      {
-        "days_required": 5.0,
-        "hours_required": 10.0,
-        "daily_min_minutes": 0,
-        "acu_required": None,
-        "qualification_note": "",
-        "requirements_text": "≥5天；≥10小时",
-        "name": "直播赛道激励 - 基础档",
-        "reward": 10000,
-        "value": 1000.0
-      }
-    ]
-  },
-  {
-    "game": "明日方舟",
-    "name": "明日方舟UP主应援计划 – 昨日海",
-    "url": "https://www.bilibili.com/blackboard/era/3wsPJuWf17PyLuqD.html",
-    "period_start": "2026-10-09 12:00:00",
-    "period_end": "2026-10-31 23:59:59",
-    "tiers": [
-      {
-        "name": "直播激励赛道 - 直播基础奖",
-        "days_required": 5,
-        "hours_required": 10,
-        "reward": 50000,
-        "value": 5000.0
-      }
-    ]
-  },
-  {
-    "game": "光遇致梵高",
-    "name": "光遇致梵高",
-    "url": "https://www.bilibili.com/blackboard/era/YhVi94hspViWq8Vg.html",
-    "period_start": "2026-07-17 00:00:00",
-    "period_end": "2026-08-18 23:59:59",
-    "tiers": [
-      {
-        "name": "直播赛道激励 - 基础档",
-        "days_required": 5,
-        "hours_required": 10,
-        "reward": 10000,
-        "value": 1000.0
-      },
-      {
-        "name": "直播赛道激励 - 进阶档",
-        "days_required": 10,
-        "hours_required": 20,
-        "reward": 20000,
-        "value": 1000.0
-      }
-    ]
-  },
-  {
-    "game": "《最终幻想14》光战",
-    "name": "《最终幻想14》光战激励计划",
-    "url": "https://www.bilibili.com/blackboard/era/nIe05WdpDobusDpy.html?auto_media_playback=1",
-    "period_start": "2026-07-24 14:00:00",
-    "period_end": "2026-08-30 23:59:59",
-    "tiers": [
-      {
-        "name": "直播赛道 - 勤奋主播奖",
-        "days_required": 5,
-        "hours_required": 10,
-        "reward": 20000,
-        "value": 2000.0
-      }
-    ]
-  },
-  {
-    "game": "原神7.0UP主",
-    "name": "原神7.0UP主激励计划",
-    "url": "https://www.bilibili.com/blackboard/era/JduGLwRVPxrOizWD.html",
-    "period_start": "2026-08-12 11:00:00",
-    "period_end": "2026-09-22 23:59:59",
-    "tiers": [
-      {
-        "name": "主播直播任务 - 基础档",
+        "name": "直播征集 - 基础档",
         "days_required": 0,
         "hours_required": 1,
-        "reward": 4850,
-        "value": 4850.0
+        "reward": 0,
+        "value": 0.0
+      }
+    ]
+  },
+  {
+    "game": "伊莫公测",
+    "name": "伊莫公测激励计划",
+    "url": "https://www.bilibili.com/blackboard/era/CP8wLNpzNmOtEiD4.html",
+    "period_start": "2026-09-14 10:00:00",
+    "period_end": "2026-10-14 23:59:59",
+    "tiers": [
+      {
+        "name": "直播激励 - 基础瓜分档",
+        "days_required": 7,
+        "hours_required": 14,
+        "reward": 20000,
+        "value": 1428.57
+      }
+    ]
+  },
+  {
+    "game": "阴阳师枷岛之章",
+    "name": "阴阳师枷岛之章创作激励活动",
+    "url": "https://www.bilibili.com/blackboard/era/tS5LUr436hZDhKgB.html",
+    "period_start": "2026-11-04 12:00:00",
+    "period_end": "2026-12-01 23:59:59",
+    "tiers": [
+      {
+        "days_required": 3.0,
+        "hours_required": 6.0,
+        "daily_min_minutes": 0,
+        "acu_required": None,
+        "qualification_note": "",
+        "requirements_text": "≥3天；≥6小时",
+        "name": "直播新星奖 - 基础档",
+        "reward": 5000,
+        "value": 833.33
+      }
+    ]
+  },
+  {
+    "game": "遗忘之海奥托皮亚地下之王创作",
+    "name": "遗忘之海奥托皮亚地下之王创作激励计划",
+    "url": "https://www.bilibili.com/blackboard/era/U42oUMGUh6PJqijh.html",
+    "period_start": "2026-09-30 00:00:00",
+    "period_end": "2026-11-02 23:59:59",
+    "tiers": [
+      {
+        "name": "直播瓜分 - 基础瓜分",
+        "days_required": 7,
+        "hours_required": 14,
+        "reward": 10000,
+        "value": 714.29
+      }
+    ]
+  },
+  {
+    "game": "逆战未来S4朔望赛季",
+    "name": "逆战未来S4朔望赛季",
+    "url": "https://www.bilibili.com/blackboard/era/Qghzeqlwg3AU4auc.html",
+    "period_start": "2026-09-22 00:00:00",
+    "period_end": "2026-11-12 23:59:59",
+    "tiers": [
+      {
+        "days_required": 3.0,
+        "hours_required": 1.5,
+        "daily_min_minutes": 0,
+        "acu_required": None,
+        "qualification_note": "",
+        "requirements_text": "≥3天；≥1.5小时",
+        "name": "开播激励 - 3天档",
+        "reward": 5688,
+        "value": 3792.0
       }
     ]
   },
@@ -4292,25 +4216,216 @@ LIVE_DATA = [
     ]
   },
   {
-    "game": "符文世界：龙之荒野》直播",
-    "name": "《符文世界：龙之荒野》直播激励计划",
-    "url": "",
-    "period_start": "2026-06-24 12:00:00",
-    "period_end": "2026-07-23 23:59:59",
+    "game": "蛋仔派对11月宝藏乐园赛道",
+    "name": "蛋仔派对11月宝藏乐园赛道",
+    "url": "https://www.bilibili.com/blackboard/era/Oy3zDZUqfQwIQBTr.html",
+    "period_start": "2026-11-01 00:00:00",
+    "period_end": "2026-11-30 23:59:59",
     "tiers": [
       {
-        "name": "直播激励计划 - 勤奋主播奖-基础档",
-        "days_required": 0,
-        "hours_required": 0,
-        "reward": 15000,
-        "value": 1875.0
+        "days_required": 10.0,
+        "hours_required": 20.0,
+        "daily_min_minutes": 0,
+        "acu_required": None,
+        "qualification_note": "",
+        "requirements_text": "≥10天；≥20小时",
+        "name": "直播赛道-瓜分奖 - 瓜分奖池",
+        "reward": 10000,
+        "value": 500.0
+      }
+    ]
+  },
+  {
+    "game": "光遇恶作剧之日激励活动",
+    "name": "光遇恶作剧之日激励活动",
+    "url": "https://www.bilibili.com/blackboard/era/96RjwnV17yiFZsEx.html",
+    "period_start": "2026-10-24 12:00:00",
+    "period_end": "2026-11-13 23:59:59",
+    "tiers": [
+      {
+        "days_required": 5.0,
+        "hours_required": 10.0,
+        "daily_min_minutes": 0,
+        "acu_required": None,
+        "qualification_note": "",
+        "requirements_text": "≥5天；≥10小时",
+        "name": "光遇珍珠季直播赛道激励 - 基础档",
+        "reward": 10000,
+        "value": 1000.0
+      }
+    ]
+  },
+  {
+    "game": "阴阳师洪狐天运版本",
+    "name": "阴阳师洪狐天运版本创作激励活动",
+    "url": "https://www.bilibili.com/blackboard/era/svBmULomYo1q1cQd.html",
+    "period_start": "2026-07-15 12:00:00",
+    "period_end": "2026-08-11 23:59:59",
+    "tiers": [
+      {
+        "name": "直播瓜分奖 - 瓜分奖",
+        "days_required": 10,
+        "hours_required": 20,
+        "reward": 20000,
+        "value": 1000.0
       },
       {
-        "name": "直播激励计划 - 勤奋主播奖-进阶档",
+        "name": "直播新星奖 - 基础档（≥3天）",
+        "days_required": 3,
+        "hours_required": 6,
+        "reward": 100,
+        "value": 16.67
+      },
+      {
+        "name": "直播新星奖 - 进阶档（≥7天）",
+        "days_required": 7,
+        "hours_required": 14,
+        "reward": 200,
+        "value": 14.29
+      }
+    ]
+  },
+  {
+    "game": "光遇珍珠季激励活动",
+    "name": "光遇珍珠季激励活动",
+    "url": "https://www.bilibili.com/blackboard/era/96RjwnV17yiFZsEx.html",
+    "period_start": "2026-10-22 12:00:00",
+    "period_end": "2026-11-13 23:59:59",
+    "tiers": [
+      {
+        "days_required": 5.0,
+        "hours_required": 10.0,
+        "daily_min_minutes": 0,
+        "acu_required": None,
+        "qualification_note": "",
+        "requirements_text": "≥5天；≥10小时",
+        "name": "直播赛道激励 - 基础档",
+        "reward": 10000,
+        "value": 1000.0
+      }
+    ]
+  },
+  {
+    "game": "怪物猎人启明测试征稿激励",
+    "name": "怪物猎人启明测试征稿激励",
+    "url": "https://www.bilibili.com/blackboard/era/NptTFhSyRaBDuBEZ.html",
+    "period_start": "2026-08-07 10:00:00",
+    "period_end": "2026-09-14 23:59:59",
+    "tiers": [
+      {
+        "name": "直播激励 - 基础档",
+        "days_required": 7,
+        "hours_required": 15,
+        "reward": 10000,
+        "value": 666.67
+      },
+      {
+        "name": "直播激励 - 进阶档",
+        "days_required": 7,
+        "hours_required": 15,
+        "reward": 20000,
+        "value": 500.0
+      }
+    ]
+  },
+  {
+    "game": "哔哩哔哩瓦次元开瓦季征稿",
+    "name": "哔哩哔哩瓦次元开瓦季征稿",
+    "url": "https://www.bilibili.com/blackboard/era/Him6DDtm6zoReUxs.html",
+    "period_start": "2026-09-23 12:00:00",
+    "period_end": "2026-10-31 23:59:59",
+    "tiers": [
+      {
+        "name": "潜九主播瓜分 - 基础档",
+        "days_required": 10,
+        "hours_required": 20,
+        "reward": 10000,
+        "value": 500.0
+      },
+      {
+        "name": "新星主播瓜分 - 基础档",
+        "days_required": 7,
+        "hours_required": 20,
+        "reward": 10000,
+        "value": 500.0
+      }
+    ]
+  },
+  {
+    "game": "光遇致梵高",
+    "name": "光遇致梵高",
+    "url": "https://www.bilibili.com/blackboard/era/YhVi94hspViWq8Vg.html",
+    "period_start": "2026-07-17 00:00:00",
+    "period_end": "2026-08-18 23:59:59",
+    "tiers": [
+      {
+        "name": "直播赛道激励 - 基础档",
+        "days_required": 5,
+        "hours_required": 10,
+        "reward": 10000,
+        "value": 1000.0
+      },
+      {
+        "name": "直播赛道激励 - 进阶档",
+        "days_required": 10,
+        "hours_required": 20,
+        "reward": 20000,
+        "value": 1000.0
+      }
+    ]
+  },
+  {
+    "game": "光遇七周年",
+    "name": "光遇七周年",
+    "url": "https://www.bilibili.com/blackboard/era/YhVi94hspViWq8Vg.html",
+    "period_start": "2026-06-29 12:00:00",
+    "period_end": "2026-07-28 23:59:59",
+    "tiers": [
+      {
+        "name": "直播赛道激励 - 基础档",
+        "days_required": 5,
+        "hours_required": 10,
+        "reward": 10000,
+        "value": 1000.0
+      },
+      {
+        "name": "直播赛道激励 - 额外档",
+        "days_required": 10,
+        "hours_required": 20,
+        "reward": 20000,
+        "value": 1000.0
+      }
+    ]
+  },
+  {
+    "game": "蛋仔派对",
+    "name": "蛋仔派对 开学学蛋语创作激励计划",
+    "url": "https://www.bilibili.com/blackboard/era/n1SJBZxg6e59JXXe.html",
+    "period_start": "2026-09-01 00:00:00",
+    "period_end": "2026-09-30 23:59:59",
+    "tiers": [
+      {
+        "name": "直播征集 - 直播赛道奖励",
         "days_required": 0,
         "hours_required": 0,
-        "reward": 22000,
-        "value": 1100.0
+        "reward": 0,
+        "value": 0.0
+      }
+    ]
+  },
+  {
+    "game": "闪耀吧噜咪",
+    "name": "闪耀吧噜咪创作者激励计划",
+    "url": "https://www.bilibili.com/blackboard/era/BnqDxmt3TmMd1qzQ.html",
+    "period_start": "2026-09-17 00:00:00",
+    "period_end": "2026-10-17 23:59:59",
+    "tiers": [
+      {
+        "name": "直播赛道 - 开播奖",
+        "days_required": 7,
+        "hours_required": 10,
+        "reward": 5000,
+        "value": 500.0
       }
     ]
   },
@@ -4338,255 +4453,133 @@ LIVE_DATA = [
     ]
   },
   {
-    "game": "粒粒的小人国定格测试",
-    "name": "粒粒的小人国定格测试激励计划",
-    "url": "https://www.bilibili.com/blackboard/era/RgExXATHJQPFIkKa.html",
-    "period_start": "2026-09-22 10:00:00",
-    "period_end": "2026-10-31 23:59:59",
+    "game": "阴阳师永恒之章",
+    "name": "阴阳师永恒之章创作激励活动",
+    "url": "https://www.bilibili.com/blackboard/era/D5e5e7Ck3fLKlpyR.html",
+    "period_start": "2026-09-30 12:00:00",
+    "period_end": "2026-11-03 23:59:59",
     "tiers": [
       {
-        "name": "直播赛道激励 - 基础档",
+        "name": "直播新星奖 - 基础档",
         "days_required": 3,
-        "hours_required": 8,
-        "reward": 5000,
-        "value": 625.0
-      }
-    ]
-  },
-  {
-    "game": "星布谷地创想星计划",
-    "name": "星布谷地创想星计划",
-    "url": "https://www.bilibili.com/blackboard/era/4ER108HQHROqmjDI.html",
-    "period_start": "2026-08-26 10:00:00",
-    "period_end": "2026-10-26 23:59:59",
-    "tiers": [
-      {
-        "name": "直播赛道-基础瓜分 - 基础瓜分",
-        "days_required": 10,
-        "hours_required": 20,
-        "reward": 10000,
-        "value": 500.0
-      }
-    ]
-  },
-  {
-    "game": "金铲铲之战大橘大利",
-    "name": "金铲铲之战大橘大利创作者激励计划",
-    "url": "https://www.bilibili.com/blackboard/era/FxeesJHM7Beii8wj.html",
-    "period_start": "2026-11-04 10:00:00",
-    "period_end": "2026-12-03 23:59:59",
-    "tiers": [
-      {
-        "days_required": 15.0,
-        "hours_required": 0,
-        "daily_min_minutes": 0,
-        "acu_required": None,
-        "qualification_note": "",
-        "requirements_text": "≥15天；未明确（按1小时计算）",
-        "name": "赛道一：大橘大利，一起开播 - 开播天数≥15天",
-        "reward": 10000,
-        "value": 10000.0
-      }
-    ]
-  },
-  {
-    "game": "燕云十六声7月",
-    "name": "燕云十六声7月激励计划",
-    "url": "https://www.bilibili.com/blackboard/era/pTZAaKEoc2q8BLBJ.html",
-    "period_start": "2026-07-10 10:00:00",
-    "period_end": "2026-08-06 23:59:59",
-    "tiers": [
-      {
-        "name": "开播瓜分奖 - 基础档",
-        "days_required": 5,
-        "hours_required": 15,
-        "reward": 20000,
-        "value": 1333.33
-      },
-      {
-        "name": "开播瓜分奖 - 进阶档",
-        "days_required": 10,
-        "hours_required": 25,
-        "reward": 30000,
-        "value": 1200.0
-      }
-    ]
-  },
-  {
-    "game": "激战：大牌英雄创作",
-    "name": "激战：大牌英雄创作激励计划",
-    "url": "https://www.bilibili.com/blackboard/era/yB65HaYIjAcjfsMg.html",
-    "period_start": "2026-08-13 11:00:00",
-    "period_end": "2026-09-10 23:59:59",
-    "tiers": [
-      {
-        "name": "直播创作赛道 - 直播破冰",
-        "days_required": 7,
-        "hours_required": 20,
-        "reward": 3000,
-        "value": 3000.0
-      },
-      {
-        "name": "直播创作赛道 - 开播勤奋奖（3天/5小时）",
-        "days_required": 7,
-        "hours_required": 20,
-        "reward": 3000,
-        "value": 600.0
-      },
-      {
-        "name": "直播创作赛道 - 开播勤奋奖（5天/10小时）",
-        "days_required": 7,
-        "hours_required": 20,
-        "reward": 4000,
-        "value": 400.0
-      },
-      {
-        "name": "直播创作赛道 - 开播勤奋奖（7天/20小时）",
-        "days_required": 7,
-        "hours_required": 20,
-        "reward": 5000,
-        "value": 250.0
-      }
-    ]
-  },
-  {
-    "game": "金铲铲之战海克斯典籍",
-    "name": "金铲铲之战海克斯典籍创作者激励计划",
-    "url": "https://www.bilibili.com/blackboard/era/L1RzJHQvm0O7hTpL.html",
-    "period_start": "2026-07-23 10:00:00",
-    "period_end": "2026-08-31 23:59:59",
-    "tiers": [
-      {
-        "name": "直播创作激励 - 海克斯猛播奖",
-        "days_required": 20,
-        "hours_required": 60,
-        "reward": 10000,
-        "value": 166.67
-      }
-    ]
-  },
-  {
-    "game": "战双帕弥什创作",
-    "name": "战双帕弥什创作激励计划-流光抛诸寰宇",
-    "url": "https://www.bilibili.com/blackboard/era/ZWBebhDIlZ2RlkR3.html",
-    "period_start": "2026-10-12 12:00:00",
-    "period_end": "2026-11-25 23:59:59",
-    "tiers": [
-      {
-        "days_required": 10.0,
-        "hours_required": 20.0,
-        "daily_min_minutes": 0,
-        "acu_required": None,
-        "qualification_note": "",
-        "requirements_text": "≥10天；≥20小时",
-        "name": "空花劳模奖 - 空花劳模奖",
-        "reward": 10000,
-        "value": 500.0
-      }
-    ]
-  },
-  {
-    "game": "绿梦：时空之声创作者",
-    "name": "绿梦：时空之声创作者激励计划",
-    "url": "",
-    "period_start": "2026-07-02 12:00:00",
-    "period_end": "2026-07-19 23:59:59",
-    "tiers": [
-      {
-        "name": "直播激励 - 焕梦先驱奖",
-        "days_required": 0,
-        "hours_required": 0,
-        "reward": 5000,
-        "value": 2500.0
-      },
-      {
-        "name": "直播激励 - 焕梦勤劳奖（档位1）",
-        "days_required": 0,
-        "hours_required": 0,
+        "hours_required": 6,
         "reward": 5000,
         "value": 833.33
-      },
-      {
-        "name": "直播激励 - 焕梦勤劳奖（档位2）",
-        "days_required": 0,
-        "hours_required": 0,
-        "reward": 10000,
-        "value": 714.29
       }
     ]
   },
   {
-    "game": "王者万象棋S1",
-    "name": "王者万象棋S1创作激励",
-    "url": "https://www.bilibili.com/blackboard/era/xgHZArA6STAgAqVL.html",
-    "period_start": "2026-10-25 00:00:00",
-    "period_end": "2026-11-28 23:59:59",
+    "game": "漫画群星大集结创作者激励",
+    "name": "漫画群星大集结创作者激励",
+    "url": "https://www.bilibili.com/blackboard/era/vaTqm9udBYdw3Y3F.html",
+    "period_start": "2026-08-06 12:00:00",
+    "period_end": "2026-09-15 23:59:59",
     "tiers": [
       {
-        "days_required": 5.0,
-        "hours_required": 10.0,
-        "daily_min_minutes": 0,
-        "acu_required": None,
-        "qualification_note": "",
-        "requirements_text": "≥5天；≥10小时",
-        "name": "直播开播瓜分 - 累计开播≥5天且累计直播时长≥10小时",
-        "reward": 10000,
-        "value": 1000.0
+        "name": "直播赛道 - 新星入场奖",
+        "days_required": 7,
+        "hours_required": 15,
+        "reward": 5000,
+        "value": 333.33
       }
     ]
   },
   {
-    "game": "试胆大会限时征稿",
-    "name": "试胆大会限时征稿",
-    "url": "https://www.bilibili.com/blackboard/era/Ff3Sp3ITkKelQrBS.html",
-    "period_start": "2026-08-28 00:00:00",
-    "period_end": "2026-09-10 23:59:59",
+    "game": "逆水寒新世界",
+    "name": "逆水寒新世界创作激励",
+    "url": "https://www.bilibili.com/blackboard/era/bUYRZo6HjvMp2rP2.html",
+    "period_start": "2026-07-31 12:00:00",
+    "period_end": "2026-08-27 23:59:59",
     "tiers": [
       {
-        "name": "直播活动奖 - 开播瓜分奖-第一档",
-        "days_required": 5,
-        "hours_required": 15,
-        "reward": 20000,
-        "value": 1333.33
-      },
-      {
-        "name": "直播活动奖 - 开播瓜分奖-第二档",
-        "days_required": 5,
-        "hours_required": 15,
+        "name": "直播赛道 - 先锋开播奖（进阶档）",
+        "days_required": 10,
+        "hours_required": 20,
         "reward": 30000,
-        "value": 1200.0
-      }
-    ]
-  },
-  {
-    "game": "火影忍者手游10月",
-    "name": "火影忍者手游10月创作激励",
-    "url": "https://www.bilibili.com/blackboard/era/c4DDlmkSxDx4f4Ux.html",
-    "period_start": "2026-09-29 12:00:00",
-    "period_end": "2026-10-29 23:59:59",
-    "tiers": [
+        "value": 1500.0
+      },
       {
-        "name": "直播招募-梯度开播奖 - 达标10天",
-        "days_required": 10,
-        "hours_required": 20,
-        "reward": 3000,
-        "value": 150.0
-      }
-    ]
-  },
-  {
-    "game": "魔兽世界：无限测试",
-    "name": "魔兽世界：无限测试激励计划",
-    "url": "https://www.bilibili.com/blackboard/era/rnPcegY5EU6yMHLh.html",
-    "period_start": "2026-10-06 00:00:00",
-    "period_end": "2026-11-04 23:59:59",
-    "tiers": [
-      {
-        "name": "直播赛道 - 勤奋主播奖（开播有效天数≥10天）",
-        "days_required": 10,
-        "hours_required": 20,
+        "name": "直播赛道 - 先锋开播奖（基础档）",
+        "days_required": 5,
+        "hours_required": 15,
         "reward": 10000,
+        "value": 666.67
+      },
+      {
+        "name": "直播赛道 - 先锋开播奖（高阶档）",
+        "days_required": 15,
+        "hours_required": 30,
+        "reward": 10000,
+        "value": 333.33
+      }
+    ]
+  },
+  {
+    "game": "APEX英雄x诸神烙印",
+    "name": "APEX英雄x诸神烙印创作者激励计划",
+    "url": "https://www.bilibili.com/blackboard/era/KuCJLI8cn9Ig2ct2.html",
+    "period_start": "2026-08-05 00:00:00",
+    "period_end": "2026-09-05 23:59:59",
+    "tiers": [
+      {
+        "name": "直播赛道激励 - 开播基础激励",
+        "days_required": 10,
+        "hours_required": 25,
+        "reward": 10000,
+        "value": 400.0
+      }
+    ]
+  },
+  {
+    "game": "法律人B暑企划",
+    "name": "法律人B暑企划",
+    "url": "https://www.bilibili.com/blackboard/era/zWsD3ZK5wLg9bJxm.html",
+    "period_start": "2026-07-01 00:00:00",
+    "period_end": "2026-09-30 23:59:59",
+    "tiers": [
+      {
+        "name": "开播享激励（月度激励） - 粉丝量<1w",
+        "days_required": 6,
+        "hours_required": 1,
+        "reward": 500,
         "value": 500.0
+      },
+      {
+        "name": "开播享激励（月度激励） - 1w≤粉丝量<10w",
+        "days_required": 6,
+        "hours_required": 1,
+        "reward": 800,
+        "value": 800.0
+      },
+      {
+        "name": "开播享激励（月度激励） - 粉丝量≥10w",
+        "days_required": 6,
+        "hours_required": 1,
+        "reward": 2000,
+        "value": 2000.0
+      }
+    ]
+  },
+  {
+    "game": "明日方舟终末地",
+    "name": "明日方舟终末地UP主应援计划-向渊行",
+    "url": "https://www.bilibili.com/blackboard/era/MiX6KKYfPy9PkSBT.html",
+    "period_start": "2026-07-16 12:00:00",
+    "period_end": "2026-09-01 23:59:59",
+    "tiers": [
+      {
+        "name": "直播开播赛道 - 直播基础奖",
+        "days_required": 5,
+        "hours_required": 10,
+        "reward": 50000,
+        "value": 5000.0
+      },
+      {
+        "name": "直播开播赛道 - 直播进阶奖",
+        "days_required": 5,
+        "hours_required": 10,
+        "reward": 30000,
+        "value": 1000.0
       }
     ]
   },
@@ -4622,136 +4615,34 @@ LIVE_DATA = [
     ]
   },
   {
-    "game": "遗忘之海奥托皮亚地下之王创作",
-    "name": "遗忘之海奥托皮亚地下之王创作激励计划",
-    "url": "https://www.bilibili.com/blackboard/era/U42oUMGUh6PJqijh.html",
-    "period_start": "2026-09-30 00:00:00",
-    "period_end": "2026-11-02 23:59:59",
+    "game": "星布谷地创想星计划",
+    "name": "星布谷地创想星计划",
+    "url": "https://www.bilibili.com/blackboard/era/4ER108HQHROqmjDI.html",
+    "period_start": "2026-08-26 10:00:00",
+    "period_end": "2026-10-26 23:59:59",
     "tiers": [
       {
-        "name": "直播瓜分 - 基础瓜分",
-        "days_required": 7,
-        "hours_required": 14,
-        "reward": 10000,
-        "value": 714.29
-      }
-    ]
-  },
-  {
-    "game": "荒野行动",
-    "name": "荒野行动创作者激励计划",
-    "url": "https://cm.bilibili.com/adclue-template/pages/h5/activity-template?code=ND5zhEXKskeby1U-u5UhXQ&actId=4068431",
-    "period_start": "2026-07-21 12:00:00",
-    "period_end": "2026-08-20 23:59:59",
-    "tiers": [
-      {
-        "name": "直播赛道 - 档位1",
-        "days_required": 8,
-        "hours_required": 20,
-        "reward": 4000,
-        "value": 200.0
-      },
-      {
-        "name": "直播赛道 - 档位2",
-        "days_required": 12,
-        "hours_required": 35,
-        "reward": 6000,
-        "value": 171.43
-      }
-    ]
-  },
-  {
-    "game": "蛋仔派对",
-    "name": "蛋仔派对 开学学蛋语创作激励计划",
-    "url": "https://www.bilibili.com/blackboard/era/n1SJBZxg6e59JXXe.html",
-    "period_start": "2026-09-01 00:00:00",
-    "period_end": "2026-09-30 23:59:59",
-    "tiers": [
-      {
-        "name": "直播征集 - 直播赛道奖励",
-        "days_required": 0,
-        "hours_required": 0,
-        "reward": 0,
-        "value": 0.0
-      }
-    ]
-  },
-  {
-    "game": "战争警戒",
-    "name": "战争警戒创作者激励计划",
-    "url": "https://www.bilibili.com/blackboard/era/oiwnbAUWsQr4yS8K.html",
-    "period_start": "2026-09-20 12:00:00",
-    "period_end": "2026-10-20 23:59:59",
-    "tiers": [
-      {
-        "name": "直播激励 - 基础档",
-        "days_required": 5,
-        "hours_required": 15,
-        "reward": 20000,
-        "value": 1333.33
-      }
-    ]
-  },
-  {
-    "game": "无限暖暖",
-    "name": "无限暖暖创作激励活动",
-    "url": "https://cm.bilibili.com/adclue-template/pages/h5/activity-template?code=k0nJzMhwJDeRV1MLBuvbpQ&actId=4072225",
-    "period_start": "2026-09-23 10:00:00",
-    "period_end": "2026-11-25 23:59:59",
-    "tiers": [
-      {
-        "days_required": 6.0,
-        "hours_required": 14.0,
-        "daily_min_minutes": 0,
-        "acu_required": None,
-        "qualification_note": "",
-        "requirements_text": "≥6天；≥14小时",
-        "name": "直播激励 - 勤奋主播奖第一档",
-        "reward": 10000,
-        "value": 714.29
-      }
-    ]
-  },
-  {
-    "game": "暗区端游9月",
-    "name": "暗区端游9月创作者激励计划",
-    "url": "https://cm.bilibili.com/adclue-template/pages/h5/activity-template?code=S5aksY_R2Zv6WTsqcBVYoQ&actId=4070825",
-    "period_start": "2026-09-01 00:00:00",
-    "period_end": "2026-09-30 23:59:59",
-    "tiers": [
-      {
-        "name": "直播激励-累计开播激励 - 第一档",
-        "days_required": 7,
+        "name": "直播赛道-基础瓜分 - 基础瓜分",
+        "days_required": 10,
         "hours_required": 20,
         "reward": 10000,
         "value": 500.0
-      },
-      {
-        "name": "直播激励-累计开播激励 - 第二档",
-        "days_required": 7,
-        "hours_required": 20,
-        "reward": 15000,
-        "value": 375.0
       }
     ]
   },
   {
-    "game": "失落城堡2手游",
-    "name": "失落城堡2手游创作激励",
-    "url": "https://cm.bilibili.com/adclue-template/pages/h5/activity-template?code=YqOwaC2V1HplEagq15uQ9A&actId=4072661",
-    "period_start": "2026-10-22 09:00:00",
-    "period_end": "2026-11-22 23:59:59",
+    "game": "金铲铲之战怪兽入侵回归！创作者",
+    "name": "金铲铲之战怪兽入侵回归！创作者激励计划",
+    "url": "",
+    "period_start": "2026-06-17 00:00:00",
+    "period_end": "2026-07-16 23:59:59",
     "tiers": [
       {
-        "days_required": 3.0,
-        "hours_required": 6.0,
-        "daily_min_minutes": 0,
-        "acu_required": None,
-        "qualification_note": "",
-        "requirements_text": "≥3天；≥6小时",
-        "name": "直播激励 - 有效开播天数≥3天，且总开播时长≥6小时",
-        "reward": 5000,
-        "value": 833.33
+        "name": "直播活动 - 保卫瓜分奖",
+        "days_required": 0,
+        "hours_required": 0,
+        "reward": 8000,
+        "value": 177.78
       }
     ]
   },
@@ -4800,589 +4691,18 @@ LIVE_DATA = [
     ]
   },
   {
-    "game": "金铲铲之战怪兽入侵回归！创作者",
-    "name": "金铲铲之战怪兽入侵回归！创作者激励计划",
-    "url": "",
-    "period_start": "2026-06-17 00:00:00",
-    "period_end": "2026-07-16 23:59:59",
+    "game": "白银之城二分法测试",
+    "name": "白银之城二分法测试激励计划",
+    "url": "https://www.bilibili.com/blackboard/era/ufNYP3f9p5aTLxqY.html",
+    "period_start": "2026-07-23 10:00:00",
+    "period_end": "2026-08-13 23:59:59",
     "tiers": [
       {
-        "name": "直播活动 - 保卫瓜分奖",
-        "days_required": 0,
-        "hours_required": 0,
-        "reward": 8000,
-        "value": 177.78
-      }
-    ]
-  },
-  {
-    "game": "明日方舟",
-    "name": "明日方舟UP主应援计划 – 直到大地变成一颗酸橙",
-    "url": "https://www.bilibili.com/blackboard/era/wnmjVZAbi6GfGO4H.html",
-    "period_start": "2026-08-01 12:00:00",
-    "period_end": "2026-09-03 23:59:59",
-    "tiers": [
-      {
-        "name": "直播激励赛道 - 直播基础奖",
-        "days_required": 5,
-        "hours_required": 10,
-        "reward": 60000,
-        "value": 6000.0
-      },
-      {
-        "name": "直播激励赛道 - 直播进阶奖",
+        "name": "勤奋主播奖 - 基础档",
         "days_required": 5,
         "hours_required": 10,
         "reward": 30000,
-        "value": 1200.0
-      }
-    ]
-  },
-  {
-    "game": "明日方舟终末地",
-    "name": "明日方舟终末地UP主应援计划 – 丹青渡",
-    "url": "https://www.bilibili.com/blackboard/era/elSl1AYsIeRyIq1E.html",
-    "period_start": "2026-10-15 12:00:00",
-    "period_end": "2026-11-25 23:59:59",
-    "tiers": [
-      {
-        "days_required": 5.0,
-        "hours_required": 10.0,
-        "daily_min_minutes": 0,
-        "acu_required": None,
-        "qualification_note": "",
-        "requirements_text": "≥5天；≥10小时",
-        "name": "直播开播瓜分奖 - 直播基础奖",
-        "reward": 50000,
-        "value": 5000.0
-      }
-    ]
-  },
-  {
-    "game": "明日方舟",
-    "name": "明日方舟UP主应援计划 – 月行水上",
-    "url": "https://www.bilibili.com/blackboard/era/x4iXVNKx2bLSuqLR.html",
-    "period_start": "2026-09-04 12:00:00",
-    "period_end": "2026-10-08 23:59:59",
-    "tiers": [
-      {
-        "name": "直播激励赛道 - 直播基础奖",
-        "days_required": 5,
-        "hours_required": 10,
-        "reward": 60000,
-        "value": 6000.0
-      },
-      {
-        "name": "直播激励赛道 - 直播进阶奖",
-        "days_required": 5,
-        "hours_required": 10,
-        "reward": 20000,
-        "value": 800.0
-      }
-    ]
-  },
-  {
-    "game": "哔哩哔哩瓦次元开瓦季征稿",
-    "name": "哔哩哔哩瓦次元开瓦季征稿",
-    "url": "https://www.bilibili.com/blackboard/era/Him6DDtm6zoReUxs.html",
-    "period_start": "2026-09-23 12:00:00",
-    "period_end": "2026-10-31 23:59:59",
-    "tiers": [
-      {
-        "name": "潜九主播瓜分 - 基础档",
-        "days_required": 10,
-        "hours_required": 20,
-        "reward": 10000,
-        "value": 500.0
-      },
-      {
-        "name": "新星主播瓜分 - 基础档",
-        "days_required": 7,
-        "hours_required": 20,
-        "reward": 10000,
-        "value": 500.0
-      }
-    ]
-  },
-  {
-    "game": "暗区端游10月",
-    "name": "暗区端游10月创作者激励计划",
-    "url": "https://cm.bilibili.com/adclue-template/pages/h5/activity-template?code=Ro9ex9u3oWMLLCY43Q1Hvw&actId=4072470",
-    "period_start": "2026-10-01 00:00:00",
-    "period_end": "2026-10-31 23:59:59",
-    "tiers": [
-      {
-        "name": "累计开播激励 - 基础档",
-        "days_required": 7,
-        "hours_required": 20,
-        "reward": 10000,
-        "value": 500.0
-      }
-    ]
-  },
-  {
-    "game": "三国百将牌百将争鸣",
-    "name": "三国百将牌百将争鸣创作激励",
-    "url": "https://www.bilibili.com/blackboard/era/EFMd0P298HsX7g3U.html",
-    "period_start": "2026-07-15 10:00:00",
-    "period_end": "2026-08-14 23:59:59",
-    "tiers": [
-      {
-        "name": "直播奖励 - 进阶档",
-        "days_required": 21,
-        "hours_required": 40,
-        "reward": 10000,
-        "value": 250.0
-      },
-      {
-        "name": "直播奖励 - 基础档",
-        "days_required": 12,
-        "hours_required": 24,
-        "reward": 5000,
-        "value": 208.33
-      }
-    ]
-  },
-  {
-    "game": "蛋仔派对跟着蛋仔浪一夏创作",
-    "name": "蛋仔派对跟着蛋仔浪一夏创作激励计划",
-    "url": "https://www.bilibili.com/blackboard/era/Z2ux4bkc5ujCGBKC.html",
-    "period_start": "2026-08-01 00:00:00",
-    "period_end": "2026-08-31 23:59:59",
-    "tiers": [
-      {
-        "name": "直播征集 - 基础档",
-        "days_required": 0,
-        "hours_required": 1,
-        "reward": 0,
-        "value": 0.0
-      }
-    ]
-  },
-  {
-    "game": "光遇我的世界联动",
-    "name": "光遇我的世界联动激励计划",
-    "url": "https://www.bilibili.com/blackboard/era/Dz6RoTCFh0MPa29e.html?auto_media_playback=1",
-    "period_start": "2026-10-02 12:00:00",
-    "period_end": "2026-10-21 23:59:59",
-    "tiers": [
-      {
-        "name": "直播赛道激励 - 基础档",
-        "days_required": 10,
-        "hours_required": 20,
-        "reward": 5000,
-        "value": 500.0
-      }
-    ]
-  },
-  {
-    "game": "逆水寒新世界",
-    "name": "逆水寒新世界创作激励",
-    "url": "https://www.bilibili.com/blackboard/era/bUYRZo6HjvMp2rP2.html",
-    "period_start": "2026-07-31 12:00:00",
-    "period_end": "2026-08-27 23:59:59",
-    "tiers": [
-      {
-        "name": "直播赛道 - 先锋开播奖（进阶档）",
-        "days_required": 10,
-        "hours_required": 20,
-        "reward": 30000,
-        "value": 1500.0
-      },
-      {
-        "name": "直播赛道 - 先锋开播奖（基础档）",
-        "days_required": 5,
-        "hours_required": 15,
-        "reward": 10000,
-        "value": 666.67
-      },
-      {
-        "name": "直播赛道 - 先锋开播奖（高阶档）",
-        "days_required": 15,
-        "hours_required": 30,
-        "reward": 10000,
-        "value": 333.33
-      }
-    ]
-  },
-  {
-    "game": "阴阳师永恒之章",
-    "name": "阴阳师永恒之章创作激励活动",
-    "url": "https://www.bilibili.com/blackboard/era/D5e5e7Ck3fLKlpyR.html",
-    "period_start": "2026-09-30 12:00:00",
-    "period_end": "2026-11-03 23:59:59",
-    "tiers": [
-      {
-        "name": "直播新星奖 - 基础档",
-        "days_required": 3,
-        "hours_required": 6,
-        "reward": 5000,
-        "value": 833.33
-      }
-    ]
-  },
-  {
-    "game": "呼朋唤灵",
-    "name": "呼朋唤灵 激斗弦浪 卡拉彼丘嘉年华创作激励计划",
-    "url": "https://www.bilibili.com/blackboard/era/NmgeTlFxvfwz8sex.html",
-    "period_start": "2026-07-20 12:00:00",
-    "period_end": "2026-09-14 23:59:59",
-    "tiers": [
-      {
-        "name": "开播瓜分奖 - 基础档",
-        "days_required": 20,
-        "hours_required": 80,
-        "reward": 20000,
-        "value": 250.0
-      }
-    ]
-  },
-  {
-    "game": "NBA2K27内容征集活动",
-    "name": "NBA2K27内容征集活动",
-    "url": "https://www.bilibili.com/blackboard/era/tvX2EGTk2gFvw3wh.html",
-    "period_start": "2026-09-04 12:00:00",
-    "period_end": "2026-10-07 23:59:59",
-    "tiers": [
-      {
-        "name": "直播活动奖励 - 基础档",
-        "days_required": 10,
-        "hours_required": 20,
-        "reward": 20000,
-        "value": 1000.0
-      }
-    ]
-  },
-  {
-    "game": "鸣潮3.6版本创作",
-    "name": "鸣潮3.6版本创作激励计划",
-    "url": "https://www.bilibili.com/blackboard/era/HpDsExY0QvdjkK74.html",
-    "period_start": "2026-08-20 10:00:00",
-    "period_end": "2026-09-29 23:59:59",
-    "tiers": [
-      {
-        "name": "主播活动企划奖 - 企划奖池",
-        "days_required": 0,
-        "hours_required": 0,
-        "reward": 10000,
-        "value": 10000.0
-      }
-    ]
-  },
-  {
-    "game": "光遇七周年",
-    "name": "光遇七周年",
-    "url": "https://www.bilibili.com/blackboard/era/YhVi94hspViWq8Vg.html",
-    "period_start": "2026-06-29 12:00:00",
-    "period_end": "2026-07-28 23:59:59",
-    "tiers": [
-      {
-        "name": "直播赛道激励 - 基础档",
-        "days_required": 5,
-        "hours_required": 10,
-        "reward": 10000,
-        "value": 1000.0
-      },
-      {
-        "name": "直播赛道激励 - 额外档",
-        "days_required": 10,
-        "hours_required": 20,
-        "reward": 20000,
-        "value": 1000.0
-      }
-    ]
-  },
-  {
-    "game": "暗区端游11月",
-    "name": "暗区端游11月创作者激励计划",
-    "url": "https://cm.bilibili.com/adclue-template/pages/h5/activity-template?code=roFld9Qz9KqGAzBm0yQ2zQ&actId=4073027",
-    "period_start": "2026-11-01 00:00:00",
-    "period_end": "2026-11-30 23:59:59",
-    "tiers": [
-      {
-        "days_required": 7.0,
-        "hours_required": 20.0,
-        "daily_min_minutes": 0,
-        "acu_required": None,
-        "qualification_note": "",
-        "requirements_text": "≥7天；≥20小时",
-        "name": "累计开播激励 - 基础档",
-        "reward": 10000,
-        "value": 500.0
-      }
-    ]
-  },
-  {
-    "game": "APEX英雄x诸神烙印",
-    "name": "APEX英雄x诸神烙印创作者激励计划",
-    "url": "https://www.bilibili.com/blackboard/era/KuCJLI8cn9Ig2ct2.html",
-    "period_start": "2026-08-05 00:00:00",
-    "period_end": "2026-09-05 23:59:59",
-    "tiers": [
-      {
-        "name": "直播赛道激励 - 开播基础激励",
-        "days_required": 10,
-        "hours_required": 25,
-        "reward": 10000,
-        "value": 400.0
-      }
-    ]
-  },
-  {
-    "game": "侠聚平湖共此月",
-    "name": "侠聚平湖共此月激励计划",
-    "url": "https://www.bilibili.com/blackboard/era/4KTttLlBdgrfJIkG.html",
-    "period_start": "2026-10-09 10:00:00",
-    "period_end": "2026-11-05 23:59:59",
-    "tiers": [
-      {
-        "name": "直播激励 - 基础档",
-        "days_required": 5,
-        "hours_required": 15,
-        "reward": 20000,
-        "value": 1333.33
-      }
-    ]
-  },
-  {
-    "game": "光遇九色鹿联动",
-    "name": "光遇九色鹿联动激励计划",
-    "url": "https://www.bilibili.com/blackboard/era/Dz6RoTCFh0MPa29e.html?auto_media_playback=1",
-    "period_start": "2026-09-21 12:00:00",
-    "period_end": "2026-10-21 23:59:59",
-    "tiers": [
-      {
-        "name": "直播赛道激励 - 基础档",
-        "days_required": 5,
-        "hours_required": 10,
-        "reward": 10000,
-        "value": 1000.0
-      }
-    ]
-  },
-  {
-    "game": "明日方舟",
-    "name": "明日方舟UP主应援计划 – 时间啊，向前！",
-    "url": "https://www.bilibili.com/blackboard/era/9ZaHUQWMJNko6ITk.html",
-    "period_start": "2026-11-01 12:00:00",
-    "period_end": "2026-12-01 23:59:59",
-    "tiers": [
-      {
-        "days_required": 5.0,
-        "hours_required": 10.0,
-        "daily_min_minutes": 0,
-        "acu_required": None,
-        "qualification_note": "",
-        "requirements_text": "≥5天；≥10小时",
-        "name": "直播激励赛道 - 直播基础奖",
-        "reward": 70000,
-        "value": 7000.0
-      }
-    ]
-  },
-  {
-    "game": "阴阳师拾光永恒",
-    "name": "阴阳师拾光永恒创作激励活动",
-    "url": "https://www.bilibili.com/blackboard/era/jk1DUsOQu69J2TKB.html",
-    "period_start": "2026-09-02 12:00:00",
-    "period_end": "2026-09-29 23:59:59",
-    "tiers": [
-      {
-        "name": "直播赛道-直播新星奖 - 基础档（有效直播天数≥3天）",
-        "days_required": 3,
-        "hours_required": 6,
-        "reward": 100,
-        "value": 16.67
-      },
-      {
-        "name": "直播赛道-直播新星奖 - 进阶档（有效直播天数≥7天）",
-        "days_required": 3,
-        "hours_required": 6,
-        "reward": 200,
-        "value": 14.29
-      },
-      {
-        "name": "直播赛道-直播瓜分奖 - 直播瓜分奖",
-        "days_required": 10,
-        "hours_required": 20,
-        "reward": 20000,
-        "value": 1000.0
-      }
-    ]
-  },
-  {
-    "game": "第五人格S45创作者激励活动",
-    "name": "第五人格S45创作者激励活动",
-    "url": "https://www.bilibili.com/blackboard/era/VjvGfze13EQem9tD.html",
-    "period_start": "2026-09-10 12:00:00",
-    "period_end": "2026-10-29 23:59:59",
-    "tiers": [
-      {
-        "name": "主播招募（直播） - 瓜分百万元奖金",
-        "days_required": 0,
-        "hours_required": 0,
-        "reward": 1000000,
-        "value": 1000000.0
-      }
-    ]
-  },
-  {
-    "game": "我要当老祖",
-    "name": "我要当老祖 碧海仙踪版本UP主激励计划",
-    "url": "https://cm.bilibili.com/adclue-template/pages/h5/activity-template?code=6KO92ZfKqGbksWRZe1CEEw&actId=4069376",
-    "period_start": "2026-08-13 12:00:00",
-    "period_end": "2026-09-28 23:59:59",
-    "tiers": [
-      {
-        "name": "直播活动 - 开宗立派奖-基础档（7天14小时）",
-        "days_required": 7,
-        "hours_required": 14,
-        "reward": 5000,
-        "value": 357.14
-      },
-      {
-        "name": "直播活动 - 开宗立派奖-进阶档（14天28小时）",
-        "days_required": 7,
-        "hours_required": 14,
-        "reward": 5000,
-        "value": 178.57
-      }
-    ]
-  },
-  {
-    "game": "风暴怕死队首发",
-    "name": "风暴怕死队首发创作者激励计划",
-    "url": "https://cm.bilibili.com/adclue-template/pages/h5/activity-template?code=GNnOq-uZQoeduY3GzQ6cEA&actId=4067055",
-    "period_start": "2026-07-23 12:00:00",
-    "period_end": "2026-08-23 23:59:59",
-    "tiers": [
-      {
-        "name": "直播激励 - 基础档",
-        "days_required": 7,
-        "hours_required": 14,
-        "reward": 10000,
-        "value": 714.29
-      },
-      {
-        "name": "直播激励 - 进阶档",
-        "days_required": 14,
-        "hours_required": 28,
-        "reward": 15000,
-        "value": 535.71
-      }
-    ]
-  },
-  {
-    "game": "怪物猎人启明测试征稿激励",
-    "name": "怪物猎人启明测试征稿激励",
-    "url": "https://www.bilibili.com/blackboard/era/NptTFhSyRaBDuBEZ.html",
-    "period_start": "2026-08-07 10:00:00",
-    "period_end": "2026-09-14 23:59:59",
-    "tiers": [
-      {
-        "name": "直播激励 - 基础档",
-        "days_required": 7,
-        "hours_required": 15,
-        "reward": 10000,
-        "value": 666.67
-      },
-      {
-        "name": "直播激励 - 进阶档",
-        "days_required": 7,
-        "hours_required": 15,
-        "reward": 20000,
-        "value": 500.0
-      }
-    ]
-  },
-  {
-    "game": "DNF18周年",
-    "name": "DNF18周年激励计划",
-    "url": "https://www.bilibili.com/blackboard/era/KX932QVWJJB9jc9g.html",
-    "period_start": "2026-06-11 10:00:00",
-    "period_end": "2026-07-31 23:59:59",
-    "tiers": [
-      {
-        "name": "直播赛道激励 - 开播瓜分奖",
-        "days_required": 15,
-        "hours_required": 15,
-        "reward": 30000,
-        "value": 2000.0
-      }
-    ]
-  },
-  {
-    "game": "APEX英雄x赛博朋克",
-    "name": "APEX英雄x赛博朋克创作者激励计划",
-    "url": "https://www.bilibili.com/blackboard/era/IvqWPCVe73VroD1l.html",
-    "period_start": "2026-07-15 00:00:00",
-    "period_end": "2026-08-05 23:59:59",
-    "tiers": [
-      {
-        "name": "库本布里斯克的委托-直播激励 - 基础瓜分赛道",
-        "days_required": 10,
-        "hours_required": 25,
-        "reward": 10000,
-        "value": 400.0
-      }
-    ]
-  },
-  {
-    "game": "阴阳师枷岛之章",
-    "name": "阴阳师枷岛之章创作激励活动",
-    "url": "https://www.bilibili.com/blackboard/era/tS5LUr436hZDhKgB.html",
-    "period_start": "2026-11-04 12:00:00",
-    "period_end": "2026-12-01 23:59:59",
-    "tiers": [
-      {
-        "days_required": 3.0,
-        "hours_required": 6.0,
-        "daily_min_minutes": 0,
-        "acu_required": None,
-        "qualification_note": "",
-        "requirements_text": "≥3天；≥6小时",
-        "name": "直播新星奖 - 基础档",
-        "reward": 5000,
-        "value": 833.33
-      }
-    ]
-  },
-  {
-    "game": "战双帕弥什创作",
-    "name": "战双帕弥什创作激励计划-歧海循光",
-    "url": "https://www.bilibili.com/blackboard/era/xDd7tjPQvw0RLVBS.html",
-    "period_start": "2026-07-29 12:00:00",
-    "period_end": "2026-09-01 23:59:59",
-    "tiers": [
-      {
-        "name": "直播赛道 - 空花劳模奖",
-        "days_required": 10,
-        "hours_required": 20,
-        "reward": 10000,
-        "value": 500.0
-      }
-    ]
-  },
-  {
-    "game": "崩坏因缘精灵进化测试",
-    "name": "崩坏因缘精灵进化测试创作者激励计划",
-    "url": "https://www.bilibili.com/blackboard/era/WNE0mQlIZtgjRmXo.html",
-    "period_start": "2026-06-22 12:00:00",
-    "period_end": "2026-08-02 23:59:59",
-    "tiers": [
-      {
-        "name": "直播赛道-开播瓜分奖 - 基础档",
-        "days_required": 3,
-        "hours_required": 6,
-        "reward": 10000,
-        "value": 1666.67
-      },
-      {
-        "name": "直播赛道-再瓜分 - 再瓜分档",
-        "days_required": 7,
-        "hours_required": 14,
-        "reward": 10000,
-        "value": 714.29
+        "value": 3000.0
       }
     ]
   },
@@ -5438,215 +4758,18 @@ LIVE_DATA = [
     ]
   },
   {
-    "game": "逆战未来S4朔望赛季",
-    "name": "逆战未来S4朔望赛季",
-    "url": "https://www.bilibili.com/blackboard/era/Qghzeqlwg3AU4auc.html",
-    "period_start": "2026-09-22 00:00:00",
-    "period_end": "2026-11-12 23:59:59",
+    "game": "火影忍者手游10月",
+    "name": "火影忍者手游10月创作激励",
+    "url": "https://www.bilibili.com/blackboard/era/c4DDlmkSxDx4f4Ux.html",
+    "period_start": "2026-09-29 12:00:00",
+    "period_end": "2026-10-29 23:59:59",
     "tiers": [
       {
-        "days_required": 3.0,
-        "hours_required": 1.5,
-        "daily_min_minutes": 0,
-        "acu_required": None,
-        "qualification_note": "",
-        "requirements_text": "≥3天；≥1.5小时",
-        "name": "开播激励 - 3天档",
-        "reward": 5688,
-        "value": 3792.0
-      }
-    ]
-  },
-  {
-    "game": "光遇恶作剧之日激励活动",
-    "name": "光遇恶作剧之日激励活动",
-    "url": "https://www.bilibili.com/blackboard/era/96RjwnV17yiFZsEx.html",
-    "period_start": "2026-10-24 12:00:00",
-    "period_end": "2026-11-13 23:59:59",
-    "tiers": [
-      {
-        "days_required": 5.0,
-        "hours_required": 10.0,
-        "daily_min_minutes": 0,
-        "acu_required": None,
-        "qualification_note": "",
-        "requirements_text": "≥5天；≥10小时",
-        "name": "光遇珍珠季直播赛道激励 - 基础档",
-        "reward": 10000,
-        "value": 1000.0
-      }
-    ]
-  },
-  {
-    "game": "魔兽世界周年庆",
-    "name": "魔兽世界周年庆创作者激励计划",
-    "url": "https://www.bilibili.com/blackboard/era/GpyrewlpKUZhYG2R.html",
-    "period_start": "2026-08-06 00:00:00",
-    "period_end": "2026-09-30 23:59:59",
-    "tiers": [
-      {
-        "name": "直播赛道-勤奋主播奖 - 基础档：≥10天且≥20小时",
+        "name": "直播招募-梯度开播奖 - 达标10天",
         "days_required": 10,
         "hours_required": 20,
-        "reward": 10000,
-        "value": 500.0
-      },
-      {
-        "name": "直播赛道-勤奋主播奖 - 进阶档：≥20天且≥40小时",
-        "days_required": 10,
-        "hours_required": 20,
-        "reward": 20000,
-        "value": 500.0
-      }
-    ]
-  },
-  {
-    "game": "雾影猎人全球发售",
-    "name": "雾影猎人全球发售创作者激励计划",
-    "url": "https://cm.bilibili.com/adclue-template/pages/h5/activity-template?code=Jcl5OXKXKGGljTbXvR49ug&actId=4067077",
-    "period_start": "2026-07-30 09:00:00",
-    "period_end": "2026-08-31 23:59:59",
-    "tiers": [
-      {
-        "name": "直播激励 - 直播瓜分奖-基础档",
-        "days_required": 7,
-        "hours_required": 14,
-        "reward": 15000,
-        "value": 1071.43
-      },
-      {
-        "name": "直播激励 - 直播瓜分奖-进阶档",
-        "days_required": 7,
-        "hours_required": 14,
-        "reward": 15000,
-        "value": 500.0
-      }
-    ]
-  },
-  {
-    "game": "P5X",
-    "name": "P5X X P3P联动创作者激励计划",
-    "url": "https://cm.bilibili.com/adclue-template/pages/h5/activity-template?code=_YCBJholDg-Sveo_ExGOXQ&actId=4072194",
-    "period_start": "2026-09-24 10:00:00",
-    "period_end": "2026-10-31 23:59:59",
-    "tiers": [
-      {
-        "name": "直播激励 - 全勤怪盗奖",
-        "days_required": 20,
-        "hours_required": 50,
-        "reward": 5000,
-        "value": 100.0
-      }
-    ]
-  },
-  {
-    "game": "遗忘之海创作",
-    "name": "遗忘之海创作激励计划",
-    "url": "https://www.bilibili.com/blackboard/era/hllqW7OhohIQN8LF.html",
-    "period_start": "2026-11-03 00:00:00",
-    "period_end": "2026-12-02 23:59:59",
-    "tiers": [
-      {
-        "days_required": 7.0,
-        "hours_required": 14.0,
-        "daily_min_minutes": 120.0,
-        "acu_required": 5.0,
-        "qualification_note": "ACU≥5，待平台核验；排期只验证时间要求",
-        "requirements_text": "累计有效开播天数≥7天；每日开播时长≥2小时且ACU≥5计为1天；累计≥14小时",
-        "name": "直播瓜分-基础瓜分 - 基础瓜分",
-        "reward": 18200,
-        "value": 1300.0
-      }
-    ]
-  },
-  {
-    "game": "《符文世界：龙之荒野》1.0冒险家招募计划",
-    "name": "《符文世界：龙之荒野》1.0冒险家招募计划",
-    "url": "https://www.bilibili.com/blackboard/era/TGny38L7JkEqVcR1.html",
-    "period_start": "2026-09-16 12:00:00",
-    "period_end": "2026-10-15 23:59:59",
-    "tiers": [
-      {
-        "name": "直播激励赛道 - 累计开播激励（≥7天档）",
-        "days_required": 10,
-        "hours_required": 20,
-        "reward": 10000,
-        "value": 714.29
-      }
-    ]
-  },
-  {
-    "game": "植物大战僵尸2周年庆",
-    "name": "植物大战僵尸2周年庆激励计划",
-    "url": "https://cm.bilibili.com/adclue-template/pages/h5/activity-template?code=SM2xAfTqHnchdwolAVrRRw&actId=4068051",
-    "period_start": "2026-07-01 12:00:00",
-    "period_end": "2026-08-31 23:59:59",
-    "tiers": [
-      {
-        "name": "直播激励 - 累计开播奖-基础档",
-        "days_required": 7,
-        "hours_required": 20,
-        "reward": 4000,
-        "value": 200.0
-      },
-      {
-        "name": "直播激励 - 累计开播奖-进阶档",
-        "days_required": 7,
-        "hours_required": 20,
-        "reward": 6000,
+        "reward": 3000,
         "value": 150.0
-      }
-    ]
-  },
-  {
-    "game": "王者万象棋",
-    "name": "王者万象棋创作激励",
-    "url": "https://www.bilibili.com/blackboard/era/VEhpsQLipZpv7mzu.html",
-    "period_start": "2026-09-10 00:00:00",
-    "period_end": "2026-10-24 23:59:59",
-    "tiers": [
-      {
-        "name": "直播激励 - 基础档",
-        "days_required": 9,
-        "hours_required": 1,
-        "reward": 400000,
-        "value": 400000.0
-      }
-    ]
-  },
-  {
-    "game": "蛋仔派对",
-    "name": "蛋仔派对 全民寻宝队创作激励计划",
-    "url": "https://www.bilibili.com/blackboard/era/Oy3zDZUqfQwIQBTr.html",
-    "period_start": "2026-11-01 00:00:00",
-    "period_end": "2026-11-30 23:59:59",
-    "tiers": [
-      {
-        "days_required": 10.0,
-        "hours_required": 20.0,
-        "daily_min_minutes": 0,
-        "acu_required": None,
-        "qualification_note": "",
-        "requirements_text": "≥10天；≥20小时",
-        "name": "直播赛道瓜分奖 - 累计有效开播10天瓜分档",
-        "reward": 10000,
-        "value": 500.0
-      }
-    ]
-  },
-  {
-    "game": "LOL手游聚光时刻赛道激励",
-    "name": "LOL手游聚光时刻赛道激励",
-    "url": "https://www.bilibili.com/blackboard/era/rZb5r1CbxaeGX3jm.html",
-    "period_start": "2026-09-22 00:00:00",
-    "period_end": "2026-10-31 23:59:59",
-    "tiers": [
-      {
-        "name": "直播猛播奖 - 瓜分奖池",
-        "days_required": 15,
-        "hours_required": 60,
-        "reward": 10000,
-        "value": 166.67
       }
     ]
   },
@@ -5667,18 +4790,22 @@ LIVE_DATA = [
     ]
   },
   {
-    "game": "游戏王决斗链接",
-    "name": "游戏王决斗链接创作激励活动",
-    "url": "https://cm.bilibili.com/adclue-template/pages/h5/activity-template?code=pggUfsKyDDYzg2iBC9BBVw&actId=4072328",
-    "period_start": "2026-09-24 10:00:00",
-    "period_end": "2026-10-31 23:59:59",
+    "game": "蛋仔派对",
+    "name": "蛋仔派对 全民寻宝队创作激励计划",
+    "url": "https://www.bilibili.com/blackboard/era/Oy3zDZUqfQwIQBTr.html",
+    "period_start": "2026-11-01 00:00:00",
+    "period_end": "2026-11-30 23:59:59",
     "tiers": [
       {
-        "name": "直播激励 - 基础档",
-        "days_required": 3,
-        "hours_required": 6,
-        "reward": 5000,
-        "value": 833.33
+        "days_required": 10.0,
+        "hours_required": 20.0,
+        "daily_min_minutes": 0,
+        "acu_required": None,
+        "qualification_note": "",
+        "requirements_text": "≥10天；≥20小时",
+        "name": "直播赛道瓜分奖 - 累计有效开播10天瓜分档",
+        "reward": 10000,
+        "value": 500.0
       }
     ]
   },
@@ -5720,50 +4847,561 @@ LIVE_DATA = [
     ]
   },
   {
-    "game": "逆水寒黄金周创作",
-    "name": "逆水寒黄金周创作激励计划",
-    "url": "https://www.bilibili.com/blackboard/era/d2izypXBabJGd1sv.html",
-    "period_start": "2026-09-24 12:00:00",
-    "period_end": "2026-10-29 23:59:59",
+    "game": "失落城堡2手游",
+    "name": "失落城堡2手游创作激励",
+    "url": "https://cm.bilibili.com/adclue-template/pages/h5/activity-template?code=YqOwaC2V1HplEagq15uQ9A&actId=4072661",
+    "period_start": "2026-10-22 09:00:00",
+    "period_end": "2026-11-22 23:59:59",
     "tiers": [
       {
-        "name": "直播赛道-先锋开播奖 - 基础档",
-        "days_required": 5,
-        "hours_required": 15,
-        "reward": 10000,
-        "value": 666.67
+        "days_required": 3.0,
+        "hours_required": 6.0,
+        "daily_min_minutes": 0,
+        "acu_required": None,
+        "qualification_note": "",
+        "requirements_text": "≥3天；≥6小时",
+        "name": "直播激励 - 有效开播天数≥3天，且总开播时长≥6小时",
+        "reward": 5000,
+        "value": 833.33
       }
     ]
   },
   {
-    "game": "闪耀吧噜咪",
-    "name": "闪耀吧噜咪创作者激励计划",
-    "url": "https://www.bilibili.com/blackboard/era/BnqDxmt3TmMd1qzQ.html",
-    "period_start": "2026-09-17 00:00:00",
-    "period_end": "2026-10-17 23:59:59",
+    "game": "绿梦：时空之声创作者",
+    "name": "绿梦：时空之声创作者激励计划",
+    "url": "",
+    "period_start": "2026-07-02 12:00:00",
+    "period_end": "2026-07-19 23:59:59",
     "tiers": [
       {
-        "name": "直播赛道 - 开播奖",
-        "days_required": 7,
-        "hours_required": 10,
+        "name": "直播激励 - 焕梦先驱奖",
+        "days_required": 0,
+        "hours_required": 0,
         "reward": 5000,
+        "value": 2500.0
+      },
+      {
+        "name": "直播激励 - 焕梦勤劳奖（档位1）",
+        "days_required": 0,
+        "hours_required": 0,
+        "reward": 5000,
+        "value": 833.33
+      },
+      {
+        "name": "直播激励 - 焕梦勤劳奖（档位2）",
+        "days_required": 0,
+        "hours_required": 0,
+        "reward": 10000,
+        "value": 714.29
+      }
+    ]
+  },
+  {
+    "game": "原神7.0UP主",
+    "name": "原神7.0UP主激励计划",
+    "url": "https://www.bilibili.com/blackboard/era/JduGLwRVPxrOizWD.html",
+    "period_start": "2026-08-12 11:00:00",
+    "period_end": "2026-09-22 23:59:59",
+    "tiers": [
+      {
+        "name": "主播直播任务 - 基础档",
+        "days_required": 0,
+        "hours_required": 1,
+        "reward": 4850,
+        "value": 4850.0
+      }
+    ]
+  },
+  {
+    "game": "明日方舟终末地",
+    "name": "明日方舟终末地UP主应援计划 – 丹青渡",
+    "url": "https://www.bilibili.com/blackboard/era/elSl1AYsIeRyIq1E.html",
+    "period_start": "2026-10-15 12:00:00",
+    "period_end": "2026-11-25 23:59:59",
+    "tiers": [
+      {
+        "days_required": 5.0,
+        "hours_required": 10.0,
+        "daily_min_minutes": 0,
+        "acu_required": None,
+        "qualification_note": "",
+        "requirements_text": "≥5天；≥10小时",
+        "name": "直播开播瓜分奖 - 直播基础奖",
+        "reward": 50000,
+        "value": 5000.0
+      }
+    ]
+  },
+  {
+    "game": "APEX英雄x街霸6联动",
+    "name": "APEX英雄x街霸6联动创作者激励计划",
+    "url": "https://www.bilibili.com/blackboard/era/ciabrVuWtdHaDRyp.html",
+    "period_start": "2026-09-23 10:00:00",
+    "period_end": "2026-10-23 23:59:59",
+    "tiers": [
+      {
+        "name": "直播赛道激励 - 开播主播激励",
+        "days_required": 10,
+        "hours_required": 25,
+        "reward": 10000,
+        "value": 400.0
+      }
+    ]
+  },
+  {
+    "game": "荒野行动",
+    "name": "荒野行动创作者激励计划",
+    "url": "https://cm.bilibili.com/adclue-template/pages/h5/activity-template?code=ND5zhEXKskeby1U-u5UhXQ&actId=4068431",
+    "period_start": "2026-07-21 12:00:00",
+    "period_end": "2026-08-20 23:59:59",
+    "tiers": [
+      {
+        "name": "直播赛道 - 档位1",
+        "days_required": 8,
+        "hours_required": 20,
+        "reward": 4000,
+        "value": 200.0
+      },
+      {
+        "name": "直播赛道 - 档位2",
+        "days_required": 12,
+        "hours_required": 35,
+        "reward": 6000,
+        "value": 171.43
+      }
+    ]
+  },
+  {
+    "game": "植物大战僵尸2月球基地",
+    "name": "植物大战僵尸2月球基地激励计划",
+    "url": "https://cm.bilibili.com/adclue-template/pages/h5/activity-template?code=02oNqjn5emdGx9TZHY4KsA&actId=4070700",
+    "period_start": "2026-09-01 12:00:00",
+    "period_end": "2026-10-31 23:59:59",
+    "tiers": [
+      {
+        "name": "累计开播奖 - 基础档",
+        "days_required": 7,
+        "hours_required": 20,
+        "reward": 4000,
+        "value": 200.0
+      }
+    ]
+  },
+  {
+    "game": "无限暖暖",
+    "name": "无限暖暖创作激励活动",
+    "url": "https://cm.bilibili.com/adclue-template/pages/h5/activity-template?code=k0nJzMhwJDeRV1MLBuvbpQ&actId=4072225",
+    "period_start": "2026-09-23 10:00:00",
+    "period_end": "2026-11-25 23:59:59",
+    "tiers": [
+      {
+        "days_required": 6.0,
+        "hours_required": 14.0,
+        "daily_min_minutes": 0,
+        "acu_required": None,
+        "qualification_note": "",
+        "requirements_text": "≥6天；≥14小时",
+        "name": "直播激励 - 勤奋主播奖第一档",
+        "reward": 10000,
+        "value": 714.29
+      }
+    ]
+  },
+  {
+    "game": "激战：大牌英雄创作",
+    "name": "激战：大牌英雄创作激励计划",
+    "url": "https://www.bilibili.com/blackboard/era/yB65HaYIjAcjfsMg.html",
+    "period_start": "2026-08-13 11:00:00",
+    "period_end": "2026-09-10 23:59:59",
+    "tiers": [
+      {
+        "name": "直播创作赛道 - 直播破冰",
+        "days_required": 7,
+        "hours_required": 20,
+        "reward": 3000,
+        "value": 3000.0
+      },
+      {
+        "name": "直播创作赛道 - 开播勤奋奖（3天/5小时）",
+        "days_required": 7,
+        "hours_required": 20,
+        "reward": 3000,
+        "value": 600.0
+      },
+      {
+        "name": "直播创作赛道 - 开播勤奋奖（5天/10小时）",
+        "days_required": 7,
+        "hours_required": 20,
+        "reward": 4000,
+        "value": 400.0
+      },
+      {
+        "name": "直播创作赛道 - 开播勤奋奖（7天/20小时）",
+        "days_required": 7,
+        "hours_required": 20,
+        "reward": 5000,
+        "value": 250.0
+      }
+    ]
+  },
+  {
+    "game": "P5X",
+    "name": "P5X X P3P联动创作者激励计划",
+    "url": "https://cm.bilibili.com/adclue-template/pages/h5/activity-template?code=_YCBJholDg-Sveo_ExGOXQ&actId=4072194",
+    "period_start": "2026-09-24 10:00:00",
+    "period_end": "2026-10-31 23:59:59",
+    "tiers": [
+      {
+        "name": "直播激励 - 全勤怪盗奖",
+        "days_required": 20,
+        "hours_required": 50,
+        "reward": 5000,
+        "value": 100.0
+      }
+    ]
+  },
+  {
+    "game": "战双帕弥什创作",
+    "name": "战双帕弥什创作激励计划-孑念空行",
+    "url": "https://www.bilibili.com/blackboard/era/RpGIFtXJrr6baM8P.html",
+    "period_start": "2026-06-25 12:00:00",
+    "period_end": "2026-07-26 23:59:59",
+    "tiers": [
+      {
+        "name": "直播赛道-空花劳模奖 - 基础档",
+        "days_required": 10,
+        "hours_required": 20,
+        "reward": 10000,
         "value": 500.0
       }
     ]
   },
   {
-    "game": "伊莫握爪测试创作",
-    "name": "伊莫握爪测试创作激励计划",
-    "url": "https://www.bilibili.com/blackboard/era/50vJyRaHTEpddkiL.html",
-    "period_start": "2026-07-02 00:00:00",
-    "period_end": "2026-07-31 23:59:59",
+    "game": "鸣潮3.6版本创作",
+    "name": "鸣潮3.6版本创作激励计划",
+    "url": "https://www.bilibili.com/blackboard/era/HpDsExY0QvdjkK74.html",
+    "period_start": "2026-08-20 10:00:00",
+    "period_end": "2026-09-29 23:59:59",
     "tiers": [
       {
-        "name": "直播瓜分奖 - 基础档",
+        "name": "主播活动企划奖 - 企划奖池",
+        "days_required": 0,
+        "hours_required": 0,
+        "reward": 10000,
+        "value": 10000.0
+      }
+    ]
+  },
+  {
+    "game": "燕云十六声11月",
+    "name": "燕云十六声11月激励计划",
+    "url": "https://www.bilibili.com/blackboard/era/zySAV92plLL31X8H.html",
+    "period_start": "2026-11-06 10:00:00",
+    "period_end": "2026-12-03 23:59:59",
+    "tiers": [
+      {
+        "days_required": 10.0,
+        "hours_required": 20.0,
+        "daily_min_minutes": 120.0,
+        "acu_required": None,
+        "qualification_note": "每日开播≥2小时计为1个有效直播日",
+        "requirements_text": "≥10天（每天开播时长≥2小时视作1天有效天数）；≥20小时",
+        "name": "直播激励 - 开播瓜分奖基础档：开播天数≥10且开播时长≥20小时",
+        "reward": 20000,
+        "value": 1000.0
+      }
+    ]
+  },
+  {
+    "game": "雾影猎人全球发售",
+    "name": "雾影猎人全球发售创作者激励计划",
+    "url": "https://cm.bilibili.com/adclue-template/pages/h5/activity-template?code=Jcl5OXKXKGGljTbXvR49ug&actId=4067077",
+    "period_start": "2026-07-30 09:00:00",
+    "period_end": "2026-08-31 23:59:59",
+    "tiers": [
+      {
+        "name": "直播激励 - 直播瓜分奖-基础档",
         "days_required": 7,
         "hours_required": 14,
         "reward": 15000,
         "value": 1071.43
+      },
+      {
+        "name": "直播激励 - 直播瓜分奖-进阶档",
+        "days_required": 7,
+        "hours_required": 14,
+        "reward": 15000,
+        "value": 500.0
+      }
+    ]
+  },
+  {
+    "game": "明日方舟",
+    "name": "明日方舟UP主应援计划 – 直到大地变成一颗酸橙",
+    "url": "https://www.bilibili.com/blackboard/era/wnmjVZAbi6GfGO4H.html",
+    "period_start": "2026-08-01 12:00:00",
+    "period_end": "2026-09-03 23:59:59",
+    "tiers": [
+      {
+        "name": "直播激励赛道 - 直播基础奖",
+        "days_required": 5,
+        "hours_required": 10,
+        "reward": 60000,
+        "value": 6000.0
+      },
+      {
+        "name": "直播激励赛道 - 直播进阶奖",
+        "days_required": 5,
+        "hours_required": 10,
+        "reward": 30000,
+        "value": 1200.0
+      }
+    ]
+  },
+  {
+    "game": "新生vlogger加载中",
+    "name": "新生vlogger加载中",
+    "url": "https://www.bilibili.com/blackboard/era/hACFcgVzBDTcOmf1.html",
+    "period_start": "2026-09-01 00:00:00",
+    "period_end": "2026-11-10 23:59:59",
+    "tiers": [
+      {
+        "name": "学生开直播享长期激励 - 10000元现金激励",
+        "days_required": 0,
+        "hours_required": 0,
+        "reward": 10000,
+        "value": 10000.0
+      }
+    ]
+  },
+  {
+    "game": "阴阳师拾光永恒",
+    "name": "阴阳师拾光永恒创作激励活动",
+    "url": "https://www.bilibili.com/blackboard/era/jk1DUsOQu69J2TKB.html",
+    "period_start": "2026-09-02 12:00:00",
+    "period_end": "2026-09-29 23:59:59",
+    "tiers": [
+      {
+        "name": "直播赛道-直播新星奖 - 基础档（有效直播天数≥3天）",
+        "days_required": 3,
+        "hours_required": 6,
+        "reward": 100,
+        "value": 16.67
+      },
+      {
+        "name": "直播赛道-直播新星奖 - 进阶档（有效直播天数≥7天）",
+        "days_required": 3,
+        "hours_required": 6,
+        "reward": 200,
+        "value": 14.29
+      },
+      {
+        "name": "直播赛道-直播瓜分奖 - 直播瓜分奖",
+        "days_required": 10,
+        "hours_required": 20,
+        "reward": 20000,
+        "value": 1000.0
+      }
+    ]
+  },
+  {
+    "game": "暗区端游10月",
+    "name": "暗区端游10月创作者激励计划",
+    "url": "https://cm.bilibili.com/adclue-template/pages/h5/activity-template?code=Ro9ex9u3oWMLLCY43Q1Hvw&actId=4072470",
+    "period_start": "2026-10-01 00:00:00",
+    "period_end": "2026-10-31 23:59:59",
+    "tiers": [
+      {
+        "name": "累计开播激励 - 基础档",
+        "days_required": 7,
+        "hours_required": 20,
+        "reward": 10000,
+        "value": 500.0
+      }
+    ]
+  },
+  {
+    "game": "暗区突围端游8月",
+    "name": "暗区突围端游8月创作者激励计划",
+    "url": "https://cm.bilibili.com/adclue-template/pages/h5/activity-template?code=Z5ShHprIUFzX0APw8Esi5w&actId=4068635",
+    "period_start": "2026-08-01 00:00:00",
+    "period_end": "2026-08-31 23:59:59",
+    "tiers": [
+      {
+        "name": "直播激励-累计开播激励 - 第一档（有效开播天数≥7且总时长≥20）",
+        "days_required": 7,
+        "hours_required": 20,
+        "reward": 10000,
+        "value": 500.0
+      },
+      {
+        "name": "直播激励-累计开播激励 - 第二档（有效开播天数≥14且总时长≥40）",
+        "days_required": 7,
+        "hours_required": 20,
+        "reward": 15000,
+        "value": 375.0
+      }
+    ]
+  },
+  {
+    "game": "战双帕弥什创作",
+    "name": "战双帕弥什创作激励计划-远信回响",
+    "url": "https://www.bilibili.com/blackboard/era/OO6vQ6Gho6uENHs0.html",
+    "period_start": "2026-09-03 12:00:00",
+    "period_end": "2026-10-11 23:59:59",
+    "tiers": [
+      {
+        "name": "直播赛道 - 空花劳模奖",
+        "days_required": 10,
+        "hours_required": 20,
+        "reward": 10000,
+        "value": 500.0
+      }
+    ]
+  },
+  {
+    "game": "金铲铲之战海克斯典籍",
+    "name": "金铲铲之战海克斯典籍创作者激励计划",
+    "url": "https://www.bilibili.com/blackboard/era/L1RzJHQvm0O7hTpL.html",
+    "period_start": "2026-07-23 10:00:00",
+    "period_end": "2026-08-31 23:59:59",
+    "tiers": [
+      {
+        "name": "直播创作激励 - 海克斯猛播奖",
+        "days_required": 20,
+        "hours_required": 60,
+        "reward": 10000,
+        "value": 166.67
+      }
+    ]
+  },
+  {
+    "game": "DNF米歇尔版本",
+    "name": "DNF米歇尔版本激励计划",
+    "url": "https://www.bilibili.com/blackboard/era/TkUNnDnQ4zX9QoQW.html",
+    "period_start": "2026-09-10 10:00:00",
+    "period_end": "2026-10-31 23:59:59",
+    "tiers": [
+      {
+        "name": "直播赛道激励 - 开播瓜分奖",
+        "days_required": 15,
+        "hours_required": 15,
+        "reward": 20000,
+        "value": 1333.33
+      }
+    ]
+  },
+  {
+    "game": "王者万象棋",
+    "name": "王者万象棋创作激励",
+    "url": "https://www.bilibili.com/blackboard/era/VEhpsQLipZpv7mzu.html",
+    "period_start": "2026-09-10 00:00:00",
+    "period_end": "2026-10-24 23:59:59",
+    "tiers": [
+      {
+        "name": "直播激励 - 基础档",
+        "days_required": 9,
+        "hours_required": 1,
+        "reward": 400000,
+        "value": 400000.0
+      }
+    ]
+  },
+  {
+    "game": "明日方舟",
+    "name": "明日方舟UP主应援计划 – 昨日海",
+    "url": "https://www.bilibili.com/blackboard/era/3wsPJuWf17PyLuqD.html",
+    "period_start": "2026-10-09 12:00:00",
+    "period_end": "2026-10-31 23:59:59",
+    "tiers": [
+      {
+        "name": "直播激励赛道 - 直播基础奖",
+        "days_required": 5,
+        "hours_required": 10,
+        "reward": 50000,
+        "value": 5000.0
+      }
+    ]
+  },
+  {
+    "game": "LOL手游聚光时刻赛道激励",
+    "name": "LOL手游聚光时刻赛道激励",
+    "url": "https://www.bilibili.com/blackboard/era/rZb5r1CbxaeGX3jm.html",
+    "period_start": "2026-09-22 00:00:00",
+    "period_end": "2026-10-31 23:59:59",
+    "tiers": [
+      {
+        "name": "直播猛播奖 - 瓜分奖池",
+        "days_required": 15,
+        "hours_required": 60,
+        "reward": 10000,
+        "value": 166.67
+      }
+    ]
+  },
+  {
+    "game": "明日方舟",
+    "name": "明日方舟UP主应援计划 – 时间啊，向前！",
+    "url": "https://www.bilibili.com/blackboard/era/9ZaHUQWMJNko6ITk.html",
+    "period_start": "2026-11-01 12:00:00",
+    "period_end": "2026-12-01 23:59:59",
+    "tiers": [
+      {
+        "days_required": 5.0,
+        "hours_required": 10.0,
+        "daily_min_minutes": 0,
+        "acu_required": None,
+        "qualification_note": "",
+        "requirements_text": "≥5天；≥10小时",
+        "name": "直播激励赛道 - 直播基础奖",
+        "reward": 70000,
+        "value": 7000.0
+      }
+    ]
+  },
+  {
+    "game": "符文世界：龙之荒野》直播",
+    "name": "《符文世界：龙之荒野》直播激励计划",
+    "url": "",
+    "period_start": "2026-06-24 12:00:00",
+    "period_end": "2026-07-23 23:59:59",
+    "tiers": [
+      {
+        "name": "直播激励计划 - 勤奋主播奖-基础档",
+        "days_required": 0,
+        "hours_required": 0,
+        "reward": 15000,
+        "value": 1875.0
+      },
+      {
+        "name": "直播激励计划 - 勤奋主播奖-进阶档",
+        "days_required": 0,
+        "hours_required": 0,
+        "reward": 22000,
+        "value": 1100.0
+      }
+    ]
+  },
+  {
+    "game": "魔兽世界周年庆",
+    "name": "魔兽世界周年庆创作者激励计划",
+    "url": "https://www.bilibili.com/blackboard/era/GpyrewlpKUZhYG2R.html",
+    "period_start": "2026-08-06 00:00:00",
+    "period_end": "2026-09-30 23:59:59",
+    "tiers": [
+      {
+        "name": "直播赛道-勤奋主播奖 - 基础档：≥10天且≥20小时",
+        "days_required": 10,
+        "hours_required": 20,
+        "reward": 10000,
+        "value": 500.0
+      },
+      {
+        "name": "直播赛道-勤奋主播奖 - 进阶档：≥20天且≥40小时",
+        "days_required": 10,
+        "hours_required": 20,
+        "reward": 20000,
+        "value": 500.0
       }
     ]
   },
@@ -5791,52 +5429,422 @@ LIVE_DATA = [
     ]
   },
   {
-    "game": "阴阳师洪狐天运版本",
-    "name": "阴阳师洪狐天运版本创作激励活动",
-    "url": "https://www.bilibili.com/blackboard/era/svBmULomYo1q1cQd.html",
-    "period_start": "2026-07-15 12:00:00",
-    "period_end": "2026-08-11 23:59:59",
+    "game": "暗区端游11月",
+    "name": "暗区端游11月创作者激励计划",
+    "url": "https://cm.bilibili.com/adclue-template/pages/h5/activity-template?code=roFld9Qz9KqGAzBm0yQ2zQ&actId=4073027",
+    "period_start": "2026-11-01 00:00:00",
+    "period_end": "2026-11-30 23:59:59",
     "tiers": [
       {
-        "name": "直播瓜分奖 - 瓜分奖",
+        "days_required": 7.0,
+        "hours_required": 20.0,
+        "daily_min_minutes": 0,
+        "acu_required": None,
+        "qualification_note": "",
+        "requirements_text": "≥7天；≥20小时",
+        "name": "累计开播激励 - 基础档",
+        "reward": 10000,
+        "value": 500.0
+      }
+    ]
+  },
+  {
+    "game": "第五人格S45创作者激励活动",
+    "name": "第五人格S45创作者激励活动",
+    "url": "https://www.bilibili.com/blackboard/era/VjvGfze13EQem9tD.html",
+    "period_start": "2026-09-10 12:00:00",
+    "period_end": "2026-10-29 23:59:59",
+    "tiers": [
+      {
+        "name": "主播招募（直播） - 瓜分百万元奖金",
+        "days_required": 0,
+        "hours_required": 0,
+        "reward": 1000000,
+        "value": 1000000.0
+      }
+    ]
+  },
+  {
+    "game": "光遇我的世界联动",
+    "name": "光遇我的世界联动激励计划",
+    "url": "https://www.bilibili.com/blackboard/era/Dz6RoTCFh0MPa29e.html?auto_media_playback=1",
+    "period_start": "2026-10-02 12:00:00",
+    "period_end": "2026-10-21 23:59:59",
+    "tiers": [
+      {
+        "name": "直播赛道激励 - 基础档",
+        "days_required": 10,
+        "hours_required": 20,
+        "reward": 5000,
+        "value": 500.0
+      }
+    ]
+  },
+  {
+    "game": "试胆大会限时征稿",
+    "name": "试胆大会限时征稿",
+    "url": "https://www.bilibili.com/blackboard/era/Ff3Sp3ITkKelQrBS.html",
+    "period_start": "2026-08-28 00:00:00",
+    "period_end": "2026-09-10 23:59:59",
+    "tiers": [
+      {
+        "name": "直播活动奖 - 开播瓜分奖-第一档",
+        "days_required": 5,
+        "hours_required": 15,
+        "reward": 20000,
+        "value": 1333.33
+      },
+      {
+        "name": "直播活动奖 - 开播瓜分奖-第二档",
+        "days_required": 5,
+        "hours_required": 15,
+        "reward": 30000,
+        "value": 1200.0
+      }
+    ]
+  },
+  {
+    "game": "NBA2K27内容征集活动",
+    "name": "NBA2K27内容征集活动",
+    "url": "https://www.bilibili.com/blackboard/era/tvX2EGTk2gFvw3wh.html",
+    "period_start": "2026-09-04 12:00:00",
+    "period_end": "2026-10-07 23:59:59",
+    "tiers": [
+      {
+        "name": "直播活动奖励 - 基础档",
+        "days_required": 10,
+        "hours_required": 20,
+        "reward": 20000,
+        "value": 1000.0
+      }
+    ]
+  },
+  {
+    "game": "崩坏因缘精灵进化测试",
+    "name": "崩坏因缘精灵进化测试创作者激励计划",
+    "url": "https://www.bilibili.com/blackboard/era/WNE0mQlIZtgjRmXo.html",
+    "period_start": "2026-06-22 12:00:00",
+    "period_end": "2026-08-02 23:59:59",
+    "tiers": [
+      {
+        "name": "直播赛道-开播瓜分奖 - 基础档",
+        "days_required": 3,
+        "hours_required": 6,
+        "reward": 10000,
+        "value": 1666.67
+      },
+      {
+        "name": "直播赛道-再瓜分 - 再瓜分档",
+        "days_required": 7,
+        "hours_required": 14,
+        "reward": 10000,
+        "value": 714.29
+      }
+    ]
+  },
+  {
+    "game": "APEX英雄破译天机",
+    "name": "APEX英雄破译天机创作者激励计划",
+    "url": "https://www.bilibili.com/blackboard/era/4O3pFdp44EFeTTkr.html",
+    "period_start": "2026-11-04 10:00:00",
+    "period_end": "2026-12-11 23:59:59",
+    "tiers": [
+      {
+        "days_required": 10.0,
+        "hours_required": 25.0,
+        "daily_min_minutes": 0,
+        "acu_required": None,
+        "qualification_note": "",
+        "requirements_text": "≥10天；≥25小时",
+        "name": "直播赛道激励 - 开播主播激励",
+        "reward": 10000,
+        "value": 400.0
+      }
+    ]
+  },
+  {
+    "game": "金铲铲之战大橘大利",
+    "name": "金铲铲之战大橘大利创作者激励计划",
+    "url": "https://www.bilibili.com/blackboard/era/FxeesJHM7Beii8wj.html",
+    "period_start": "2026-11-04 10:00:00",
+    "period_end": "2026-12-03 23:59:59",
+    "tiers": [
+      {
+        "days_required": 15.0,
+        "hours_required": 0,
+        "daily_min_minutes": 0,
+        "acu_required": None,
+        "qualification_note": "",
+        "requirements_text": "≥15天；未明确（按1小时计算）",
+        "name": "赛道一：大橘大利，一起开播 - 开播天数≥15天",
+        "reward": 10000,
+        "value": 10000.0
+      }
+    ]
+  },
+  {
+    "game": "战双帕弥什创作",
+    "name": "战双帕弥什创作激励计划-歧海循光",
+    "url": "https://www.bilibili.com/blackboard/era/xDd7tjPQvw0RLVBS.html",
+    "period_start": "2026-07-29 12:00:00",
+    "period_end": "2026-09-01 23:59:59",
+    "tiers": [
+      {
+        "name": "直播赛道 - 空花劳模奖",
+        "days_required": 10,
+        "hours_required": 20,
+        "reward": 10000,
+        "value": 500.0
+      }
+    ]
+  },
+  {
+    "game": "燕云十六声8月激励征稿",
+    "name": "燕云十六声8月激励征稿",
+    "url": "https://www.bilibili.com/blackboard/era/Ff3Sp3ITkKelQrBS.html",
+    "period_start": "2026-08-07 10:00:00",
+    "period_end": "2026-09-10 23:59:59",
+    "tiers": [
+      {
+        "name": "直播活动奖 - 开播瓜分奖-基础档",
+        "days_required": 5,
+        "hours_required": 15,
+        "reward": 20000,
+        "value": 1333.33
+      },
+      {
+        "name": "直播活动奖 - 开播瓜分奖-进阶档",
+        "days_required": 5,
+        "hours_required": 15,
+        "reward": 30000,
+        "value": 1200.0
+      }
+    ]
+  },
+  {
+    "game": "植物大战僵尸2周年庆",
+    "name": "植物大战僵尸2周年庆激励计划",
+    "url": "https://cm.bilibili.com/adclue-template/pages/h5/activity-template?code=SM2xAfTqHnchdwolAVrRRw&actId=4068051",
+    "period_start": "2026-07-01 12:00:00",
+    "period_end": "2026-08-31 23:59:59",
+    "tiers": [
+      {
+        "name": "直播激励 - 累计开播奖-基础档",
+        "days_required": 7,
+        "hours_required": 20,
+        "reward": 4000,
+        "value": 200.0
+      },
+      {
+        "name": "直播激励 - 累计开播奖-进阶档",
+        "days_required": 7,
+        "hours_required": 20,
+        "reward": 6000,
+        "value": 150.0
+      }
+    ]
+  },
+  {
+    "game": "明日之后械骨人新职业",
+    "name": "明日之后械骨人新职业创作者激励计划",
+    "url": "https://cm.bilibili.com/adclue-template/pages/h5/activity-template?code=WgLjb4i0Sa2Qj-EL8Vsppg&actId=4068566",
+    "period_start": "2026-07-24 12:00:00",
+    "period_end": "2026-08-31 23:59:59",
+    "tiers": [
+      {
+        "name": "直播激励 - 基础档（第一档）",
+        "days_required": 10,
+        "hours_required": 20,
+        "reward": 30000,
+        "value": 1500.0
+      },
+      {
+        "name": "直播激励 - 进阶档（第二档）",
+        "days_required": 15,
+        "hours_required": 40,
+        "reward": 30000,
+        "value": 750.0
+      }
+    ]
+  },
+  {
+    "game": "《符文世界：龙之荒野》1.0冒险家招募计划",
+    "name": "《符文世界：龙之荒野》1.0冒险家招募计划",
+    "url": "https://www.bilibili.com/blackboard/era/TGny38L7JkEqVcR1.html",
+    "period_start": "2026-09-16 12:00:00",
+    "period_end": "2026-10-15 23:59:59",
+    "tiers": [
+      {
+        "name": "直播激励赛道 - 累计开播激励（≥7天档）",
+        "days_required": 10,
+        "hours_required": 20,
+        "reward": 10000,
+        "value": 714.29
+      }
+    ]
+  },
+  {
+    "game": "黄金尘",
+    "name": "黄金尘 无限暖暖创作激励活动",
+    "url": "https://cm.bilibili.com/adclue-template/pages/h5/activity-template?code=6YshNaozzG3s959s5Ah77A&actId=4068201",
+    "period_start": "2026-07-16 10:00:00",
+    "period_end": "2026-09-22 23:59:59",
+    "tiers": [
+      {
+        "name": "直播激励 - 勤奋主播奖-基础档",
+        "days_required": 6,
+        "hours_required": 14,
+        "reward": 10000,
+        "value": 714.29
+      },
+      {
+        "name": "直播激励 - 勤奋主播奖-进阶档",
+        "days_required": 6,
+        "hours_required": 14,
+        "reward": 10000,
+        "value": 400.0
+      }
+    ]
+  },
+  {
+    "game": "光遇九色鹿联动",
+    "name": "光遇九色鹿联动激励计划",
+    "url": "https://www.bilibili.com/blackboard/era/Dz6RoTCFh0MPa29e.html?auto_media_playback=1",
+    "period_start": "2026-09-21 12:00:00",
+    "period_end": "2026-10-21 23:59:59",
+    "tiers": [
+      {
+        "name": "直播赛道激励 - 基础档",
+        "days_required": 5,
+        "hours_required": 10,
+        "reward": 10000,
+        "value": 1000.0
+      }
+    ]
+  },
+  {
+    "game": "战争警戒",
+    "name": "战争警戒创作者激励计划",
+    "url": "https://www.bilibili.com/blackboard/era/oiwnbAUWsQr4yS8K.html",
+    "period_start": "2026-09-20 12:00:00",
+    "period_end": "2026-10-20 23:59:59",
+    "tiers": [
+      {
+        "name": "直播激励 - 基础档",
+        "days_required": 5,
+        "hours_required": 15,
+        "reward": 20000,
+        "value": 1333.33
+      }
+    ]
+  },
+  {
+    "game": "《最终幻想14》光战",
+    "name": "《最终幻想14》光战激励计划",
+    "url": "https://www.bilibili.com/blackboard/era/nIe05WdpDobusDpy.html?auto_media_playback=1",
+    "period_start": "2026-07-24 14:00:00",
+    "period_end": "2026-08-30 23:59:59",
+    "tiers": [
+      {
+        "name": "直播赛道 - 勤奋主播奖",
+        "days_required": 5,
+        "hours_required": 10,
+        "reward": 20000,
+        "value": 2000.0
+      }
+    ]
+  },
+  {
+    "game": "呼朋唤灵",
+    "name": "呼朋唤灵 激斗弦浪 卡拉彼丘嘉年华创作激励计划",
+    "url": "https://www.bilibili.com/blackboard/era/NmgeTlFxvfwz8sex.html",
+    "period_start": "2026-07-20 12:00:00",
+    "period_end": "2026-09-14 23:59:59",
+    "tiers": [
+      {
+        "name": "开播瓜分奖 - 基础档",
+        "days_required": 20,
+        "hours_required": 80,
+        "reward": 20000,
+        "value": 250.0
+      }
+    ]
+  },
+  {
+    "game": "世界武侠共此月",
+    "name": "世界武侠共此月",
+    "url": "https://www.bilibili.com/blackboard/era/vjIQJhdZDn9wMhPt.html",
+    "period_start": "2026-09-11 10:00:00",
+    "period_end": "2026-10-08 23:59:59",
+    "tiers": [
+      {
+        "name": "直播赛道-开播瓜分奖 - 基础档",
         "days_required": 10,
         "hours_required": 20,
         "reward": 20000,
         "value": 1000.0
       },
       {
-        "name": "直播新星奖 - 基础档（≥3天）",
-        "days_required": 3,
-        "hours_required": 6,
-        "reward": 100,
-        "value": 16.67
-      },
-      {
-        "name": "直播新星奖 - 进阶档（≥7天）",
-        "days_required": 7,
-        "hours_required": 14,
-        "reward": 200,
-        "value": 14.29
+        "name": "直播赛道-开播瓜分奖 - 进阶档",
+        "days_required": 10,
+        "hours_required": 20,
+        "reward": 30000,
+        "value": 1000.0
       }
     ]
   },
   {
-    "game": "燕云十六声11月",
-    "name": "燕云十六声11月激励计划",
-    "url": "https://www.bilibili.com/blackboard/era/zySAV92plLL31X8H.html",
-    "period_start": "2026-11-06 10:00:00",
-    "period_end": "2026-12-03 23:59:59",
+    "game": "风暴怕死队首发",
+    "name": "风暴怕死队首发创作者激励计划",
+    "url": "https://cm.bilibili.com/adclue-template/pages/h5/activity-template?code=GNnOq-uZQoeduY3GzQ6cEA&actId=4067055",
+    "period_start": "2026-07-23 12:00:00",
+    "period_end": "2026-08-23 23:59:59",
     "tiers": [
       {
-        "days_required": 10.0,
-        "hours_required": 20.0,
-        "daily_min_minutes": 120.0,
-        "acu_required": None,
-        "qualification_note": "每日开播≥2小时计为1个有效直播日",
-        "requirements_text": "≥10天（每天开播时长≥2小时视作1天有效天数）；≥20小时",
-        "name": "直播激励 - 开播瓜分奖基础档：开播天数≥10且开播时长≥20小时",
-        "reward": 20000,
-        "value": 1000.0
+        "name": "直播激励 - 基础档",
+        "days_required": 7,
+        "hours_required": 14,
+        "reward": 10000,
+        "value": 714.29
+      },
+      {
+        "name": "直播激励 - 进阶档",
+        "days_required": 14,
+        "hours_required": 28,
+        "reward": 15000,
+        "value": 535.71
+      }
+    ]
+  },
+  {
+    "game": "游戏王决斗链接",
+    "name": "游戏王决斗链接创作激励活动",
+    "url": "https://cm.bilibili.com/adclue-template/pages/h5/activity-template?code=pggUfsKyDDYzg2iBC9BBVw&actId=4072328",
+    "period_start": "2026-09-24 10:00:00",
+    "period_end": "2026-10-31 23:59:59",
+    "tiers": [
+      {
+        "name": "直播激励 - 基础档",
+        "days_required": 3,
+        "hours_required": 6,
+        "reward": 5000,
+        "value": 833.33
+      }
+    ]
+  },
+  {
+    "game": "蛋仔派对10月创作",
+    "name": "蛋仔派对10月创作激励计划",
+    "url": "https://www.bilibili.com/blackboard/era/sv685OUPE4oVITP1.html",
+    "period_start": "2026-10-01 00:00:00",
+    "period_end": "2026-10-31 23:59:59",
+    "tiers": [
+      {
+        "name": "直播赛道—瓜分奖 - 基础档",
+        "days_required": 10,
+        "hours_required": 20,
+        "reward": 10000,
+        "value": 500.0
       }
     ]
   },
@@ -5884,207 +5892,57 @@ LIVE_DATA = [
     ]
   },
   {
-    "game": "法律人B暑企划",
-    "name": "法律人B暑企划",
-    "url": "https://www.bilibili.com/blackboard/era/zWsD3ZK5wLg9bJxm.html",
-    "period_start": "2026-07-01 00:00:00",
-    "period_end": "2026-09-30 23:59:59",
+    "game": "三国百将牌百将争鸣",
+    "name": "三国百将牌百将争鸣创作激励",
+    "url": "https://www.bilibili.com/blackboard/era/EFMd0P298HsX7g3U.html",
+    "period_start": "2026-07-15 10:00:00",
+    "period_end": "2026-08-14 23:59:59",
     "tiers": [
       {
-        "name": "开播享激励（月度激励） - 粉丝量<1w",
-        "days_required": 6,
-        "hours_required": 1,
-        "reward": 500,
-        "value": 500.0
-      },
-      {
-        "name": "开播享激励（月度激励） - 1w≤粉丝量<10w",
-        "days_required": 6,
-        "hours_required": 1,
-        "reward": 800,
-        "value": 800.0
-      },
-      {
-        "name": "开播享激励（月度激励） - 粉丝量≥10w",
-        "days_required": 6,
-        "hours_required": 1,
-        "reward": 2000,
-        "value": 2000.0
-      }
-    ]
-  },
-  {
-    "game": "世界武侠共此月",
-    "name": "世界武侠共此月",
-    "url": "https://www.bilibili.com/blackboard/era/vjIQJhdZDn9wMhPt.html",
-    "period_start": "2026-09-11 10:00:00",
-    "period_end": "2026-10-08 23:59:59",
-    "tiers": [
-      {
-        "name": "直播赛道-开播瓜分奖 - 基础档",
-        "days_required": 10,
-        "hours_required": 20,
-        "reward": 20000,
-        "value": 1000.0
-      },
-      {
-        "name": "直播赛道-开播瓜分奖 - 进阶档",
-        "days_required": 10,
-        "hours_required": 20,
-        "reward": 30000,
-        "value": 1000.0
-      }
-    ]
-  },
-  {
-    "game": "黄金尘",
-    "name": "黄金尘 无限暖暖创作激励活动",
-    "url": "https://cm.bilibili.com/adclue-template/pages/h5/activity-template?code=6YshNaozzG3s959s5Ah77A&actId=4068201",
-    "period_start": "2026-07-16 10:00:00",
-    "period_end": "2026-09-22 23:59:59",
-    "tiers": [
-      {
-        "name": "直播激励 - 勤奋主播奖-基础档",
-        "days_required": 6,
-        "hours_required": 14,
-        "reward": 10000,
-        "value": 714.29
-      },
-      {
-        "name": "直播激励 - 勤奋主播奖-进阶档",
-        "days_required": 6,
-        "hours_required": 14,
-        "reward": 10000,
-        "value": 400.0
-      }
-    ]
-  },
-  {
-    "game": "暗区突围端游8月",
-    "name": "暗区突围端游8月创作者激励计划",
-    "url": "https://cm.bilibili.com/adclue-template/pages/h5/activity-template?code=Z5ShHprIUFzX0APw8Esi5w&actId=4068635",
-    "period_start": "2026-08-01 00:00:00",
-    "period_end": "2026-08-31 23:59:59",
-    "tiers": [
-      {
-        "name": "直播激励-累计开播激励 - 第一档（有效开播天数≥7且总时长≥20）",
-        "days_required": 7,
-        "hours_required": 20,
-        "reward": 10000,
-        "value": 500.0
-      },
-      {
-        "name": "直播激励-累计开播激励 - 第二档（有效开播天数≥14且总时长≥40）",
-        "days_required": 7,
-        "hours_required": 20,
-        "reward": 15000,
-        "value": 375.0
-      }
-    ]
-  },
-  {
-    "game": "明日方舟终末地",
-    "name": "明日方舟终末地UP主应援计划-向渊行",
-    "url": "https://www.bilibili.com/blackboard/era/MiX6KKYfPy9PkSBT.html",
-    "period_start": "2026-07-16 12:00:00",
-    "period_end": "2026-09-01 23:59:59",
-    "tiers": [
-      {
-        "name": "直播开播赛道 - 直播基础奖",
-        "days_required": 5,
-        "hours_required": 10,
-        "reward": 50000,
-        "value": 5000.0
-      },
-      {
-        "name": "直播开播赛道 - 直播进阶奖",
-        "days_required": 5,
-        "hours_required": 10,
-        "reward": 30000,
-        "value": 1000.0
-      }
-    ]
-  },
-  {
-    "game": "明日之后械骨人新职业",
-    "name": "明日之后械骨人新职业创作者激励计划",
-    "url": "https://cm.bilibili.com/adclue-template/pages/h5/activity-template?code=WgLjb4i0Sa2Qj-EL8Vsppg&actId=4068566",
-    "period_start": "2026-07-24 12:00:00",
-    "period_end": "2026-08-31 23:59:59",
-    "tiers": [
-      {
-        "name": "直播激励 - 基础档（第一档）",
-        "days_required": 10,
-        "hours_required": 20,
-        "reward": 30000,
-        "value": 1500.0
-      },
-      {
-        "name": "直播激励 - 进阶档（第二档）",
-        "days_required": 15,
+        "name": "直播奖励 - 进阶档",
+        "days_required": 21,
         "hours_required": 40,
-        "reward": 30000,
-        "value": 750.0
-      }
-    ]
-  },
-  {
-    "game": "星际猎人up主",
-    "name": "星际猎人up主激励计划2.0",
-    "url": "https://www.bilibili.com/blackboard/era/i16iKJU2S7kYhx9J.html",
-    "period_start": "2026-08-12 12:00:00",
-    "period_end": "2026-10-13 23:59:59",
-    "tiers": [
-      {
-        "name": "直播激励-直播现金瓜分奖 - 基础档",
-        "days_required": 5,
-        "hours_required": 10,
         "reward": 10000,
-        "value": 1000.0
-      }
-    ]
-  },
-  {
-    "game": "白银之城二分法测试",
-    "name": "白银之城二分法测试激励计划",
-    "url": "https://www.bilibili.com/blackboard/era/ufNYP3f9p5aTLxqY.html",
-    "period_start": "2026-07-23 10:00:00",
-    "period_end": "2026-08-13 23:59:59",
-    "tiers": [
+        "value": 250.0
+      },
       {
-        "name": "勤奋主播奖 - 基础档",
-        "days_required": 5,
-        "hours_required": 10,
-        "reward": 30000,
-        "value": 3000.0
-      }
-    ]
-  },
-  {
-    "game": "APEX英雄x街霸6联动",
-    "name": "APEX英雄x街霸6联动创作者激励计划",
-    "url": "https://www.bilibili.com/blackboard/era/ciabrVuWtdHaDRyp.html",
-    "period_start": "2026-09-23 10:00:00",
-    "period_end": "2026-10-23 23:59:59",
-    "tiers": [
-      {
-        "name": "直播赛道激励 - 开播主播激励",
-        "days_required": 10,
-        "hours_required": 25,
-        "reward": 10000,
-        "value": 400.0
+        "name": "直播奖励 - 基础档",
+        "days_required": 12,
+        "hours_required": 24,
+        "reward": 5000,
+        "value": 208.33
       }
     ]
   },
   {
     "game": "战双帕弥什创作",
-    "name": "战双帕弥什创作激励计划-孑念空行",
-    "url": "https://www.bilibili.com/blackboard/era/RpGIFtXJrr6baM8P.html",
-    "period_start": "2026-06-25 12:00:00",
-    "period_end": "2026-07-26 23:59:59",
+    "name": "战双帕弥什创作激励计划-流光抛诸寰宇",
+    "url": "https://www.bilibili.com/blackboard/era/ZWBebhDIlZ2RlkR3.html",
+    "period_start": "2026-10-12 12:00:00",
+    "period_end": "2026-11-25 23:59:59",
     "tiers": [
       {
-        "name": "直播赛道-空花劳模奖 - 基础档",
+        "days_required": 10.0,
+        "hours_required": 20.0,
+        "daily_min_minutes": 0,
+        "acu_required": None,
+        "qualification_note": "",
+        "requirements_text": "≥10天；≥20小时",
+        "name": "空花劳模奖 - 空花劳模奖",
+        "reward": 10000,
+        "value": 500.0
+      }
+    ]
+  },
+  {
+    "game": "魔兽世界：无限测试",
+    "name": "魔兽世界：无限测试激励计划",
+    "url": "https://www.bilibili.com/blackboard/era/rnPcegY5EU6yMHLh.html",
+    "period_start": "2026-10-06 00:00:00",
+    "period_end": "2026-11-04 23:59:59",
+    "tiers": [
+      {
+        "name": "直播赛道 - 勤奋主播奖（开播有效天数≥10天）",
         "days_required": 10,
         "hours_required": 20,
         "reward": 10000,
@@ -6093,89 +5951,34 @@ LIVE_DATA = [
     ]
   },
   {
-    "game": "植物大战僵尸2月球基地",
-    "name": "植物大战僵尸2月球基地激励计划",
-    "url": "https://cm.bilibili.com/adclue-template/pages/h5/activity-template?code=02oNqjn5emdGx9TZHY4KsA&actId=4070700",
-    "period_start": "2026-09-01 12:00:00",
-    "period_end": "2026-10-31 23:59:59",
-    "tiers": [
-      {
-        "name": "累计开播奖 - 基础档",
-        "days_required": 7,
-        "hours_required": 20,
-        "reward": 4000,
-        "value": 200.0
-      }
-    ]
-  },
-  {
-    "game": "伊莫公测",
-    "name": "伊莫公测激励计划",
-    "url": "https://www.bilibili.com/blackboard/era/CP8wLNpzNmOtEiD4.html",
-    "period_start": "2026-09-14 10:00:00",
-    "period_end": "2026-10-14 23:59:59",
-    "tiers": [
-      {
-        "name": "直播激励 - 基础瓜分档",
-        "days_required": 7,
-        "hours_required": 14,
-        "reward": 20000,
-        "value": 1428.57
-      }
-    ]
-  },
-  {
-    "game": "新生vlogger加载中",
-    "name": "新生vlogger加载中",
-    "url": "https://www.bilibili.com/blackboard/era/hACFcgVzBDTcOmf1.html",
-    "period_start": "2026-09-01 00:00:00",
-    "period_end": "2026-11-10 23:59:59",
-    "tiers": [
-      {
-        "name": "学生开直播享长期激励 - 10000元现金激励",
-        "days_required": 0,
-        "hours_required": 0,
-        "reward": 10000,
-        "value": 10000.0
-      }
-    ]
-  },
-  {
-    "game": "燕云十六声8月激励征稿",
-    "name": "燕云十六声8月激励征稿",
-    "url": "https://www.bilibili.com/blackboard/era/Ff3Sp3ITkKelQrBS.html",
-    "period_start": "2026-08-07 10:00:00",
-    "period_end": "2026-09-10 23:59:59",
-    "tiers": [
-      {
-        "name": "直播活动奖 - 开播瓜分奖-基础档",
-        "days_required": 5,
-        "hours_required": 15,
-        "reward": 20000,
-        "value": 1333.33
-      },
-      {
-        "name": "直播活动奖 - 开播瓜分奖-进阶档",
-        "days_required": 5,
-        "hours_required": 15,
-        "reward": 30000,
-        "value": 1200.0
-      }
-    ]
-  },
-  {
-    "game": "DNF米歇尔版本",
-    "name": "DNF米歇尔版本激励计划",
-    "url": "https://www.bilibili.com/blackboard/era/TkUNnDnQ4zX9QoQW.html",
-    "period_start": "2026-09-10 10:00:00",
-    "period_end": "2026-10-31 23:59:59",
+    "game": "DNF18周年",
+    "name": "DNF18周年激励计划",
+    "url": "https://www.bilibili.com/blackboard/era/KX932QVWJJB9jc9g.html",
+    "period_start": "2026-06-11 10:00:00",
+    "period_end": "2026-07-31 23:59:59",
     "tiers": [
       {
         "name": "直播赛道激励 - 开播瓜分奖",
         "days_required": 15,
         "hours_required": 15,
-        "reward": 20000,
-        "value": 1333.33
+        "reward": 30000,
+        "value": 2000.0
+      }
+    ]
+  },
+  {
+    "game": "逆水寒黄金周创作",
+    "name": "逆水寒黄金周创作激励计划",
+    "url": "https://www.bilibili.com/blackboard/era/d2izypXBabJGd1sv.html",
+    "period_start": "2026-09-24 12:00:00",
+    "period_end": "2026-10-29 23:59:59",
+    "tiers": [
+      {
+        "name": "直播赛道-先锋开播奖 - 基础档",
+        "days_required": 5,
+        "hours_required": 15,
+        "reward": 10000,
+        "value": 666.67
       }
     ]
   },
@@ -6210,18 +6013,214 @@ LIVE_DATA = [
     ]
   },
   {
-    "game": "蛋仔派对10月创作",
-    "name": "蛋仔派对10月创作激励计划",
-    "url": "https://www.bilibili.com/blackboard/era/sv685OUPE4oVITP1.html",
-    "period_start": "2026-10-01 00:00:00",
-    "period_end": "2026-10-31 23:59:59",
+    "game": "燕云十六声7月",
+    "name": "燕云十六声7月激励计划",
+    "url": "https://www.bilibili.com/blackboard/era/pTZAaKEoc2q8BLBJ.html",
+    "period_start": "2026-07-10 10:00:00",
+    "period_end": "2026-08-06 23:59:59",
     "tiers": [
       {
-        "name": "直播赛道—瓜分奖 - 基础档",
+        "name": "开播瓜分奖 - 基础档",
+        "days_required": 5,
+        "hours_required": 15,
+        "reward": 20000,
+        "value": 1333.33
+      },
+      {
+        "name": "开播瓜分奖 - 进阶档",
         "days_required": 10,
+        "hours_required": 25,
+        "reward": 30000,
+        "value": 1200.0
+      }
+    ]
+  },
+  {
+    "game": "APEX英雄x赛博朋克",
+    "name": "APEX英雄x赛博朋克创作者激励计划",
+    "url": "https://www.bilibili.com/blackboard/era/IvqWPCVe73VroD1l.html",
+    "period_start": "2026-07-15 00:00:00",
+    "period_end": "2026-08-05 23:59:59",
+    "tiers": [
+      {
+        "name": "库本布里斯克的委托-直播激励 - 基础瓜分赛道",
+        "days_required": 10,
+        "hours_required": 25,
+        "reward": 10000,
+        "value": 400.0
+      }
+    ]
+  },
+  {
+    "game": "伊莫握爪测试创作",
+    "name": "伊莫握爪测试创作激励计划",
+    "url": "https://www.bilibili.com/blackboard/era/50vJyRaHTEpddkiL.html",
+    "period_start": "2026-07-02 00:00:00",
+    "period_end": "2026-07-31 23:59:59",
+    "tiers": [
+      {
+        "name": "直播瓜分奖 - 基础档",
+        "days_required": 7,
+        "hours_required": 14,
+        "reward": 15000,
+        "value": 1071.43
+      }
+    ]
+  },
+  {
+    "game": "暗区端游9月",
+    "name": "暗区端游9月创作者激励计划",
+    "url": "https://cm.bilibili.com/adclue-template/pages/h5/activity-template?code=S5aksY_R2Zv6WTsqcBVYoQ&actId=4070825",
+    "period_start": "2026-09-01 00:00:00",
+    "period_end": "2026-09-30 23:59:59",
+    "tiers": [
+      {
+        "name": "直播激励-累计开播激励 - 第一档",
+        "days_required": 7,
         "hours_required": 20,
         "reward": 10000,
         "value": 500.0
+      },
+      {
+        "name": "直播激励-累计开播激励 - 第二档",
+        "days_required": 7,
+        "hours_required": 20,
+        "reward": 15000,
+        "value": 375.0
+      }
+    ]
+  },
+  {
+    "game": "我要当老祖",
+    "name": "我要当老祖 碧海仙踪版本UP主激励计划",
+    "url": "https://cm.bilibili.com/adclue-template/pages/h5/activity-template?code=6KO92ZfKqGbksWRZe1CEEw&actId=4069376",
+    "period_start": "2026-08-13 12:00:00",
+    "period_end": "2026-09-28 23:59:59",
+    "tiers": [
+      {
+        "name": "直播活动 - 开宗立派奖-基础档（7天14小时）",
+        "days_required": 7,
+        "hours_required": 14,
+        "reward": 5000,
+        "value": 357.14
+      },
+      {
+        "name": "直播活动 - 开宗立派奖-进阶档（14天28小时）",
+        "days_required": 7,
+        "hours_required": 14,
+        "reward": 5000,
+        "value": 178.57
+      }
+    ]
+  },
+  {
+    "game": "明日方舟",
+    "name": "明日方舟UP主应援计划 – 月行水上",
+    "url": "https://www.bilibili.com/blackboard/era/x4iXVNKx2bLSuqLR.html",
+    "period_start": "2026-09-04 12:00:00",
+    "period_end": "2026-10-08 23:59:59",
+    "tiers": [
+      {
+        "name": "直播激励赛道 - 直播基础奖",
+        "days_required": 5,
+        "hours_required": 10,
+        "reward": 60000,
+        "value": 6000.0
+      },
+      {
+        "name": "直播激励赛道 - 直播进阶奖",
+        "days_required": 5,
+        "hours_required": 10,
+        "reward": 20000,
+        "value": 800.0
+      }
+    ]
+  },
+  {
+    "game": "星际猎人up主",
+    "name": "星际猎人up主激励计划2.0",
+    "url": "https://www.bilibili.com/blackboard/era/i16iKJU2S7kYhx9J.html",
+    "period_start": "2026-08-12 12:00:00",
+    "period_end": "2026-10-13 23:59:59",
+    "tiers": [
+      {
+        "name": "直播激励-直播现金瓜分奖 - 基础档",
+        "days_required": 5,
+        "hours_required": 10,
+        "reward": 10000,
+        "value": 1000.0
+      }
+    ]
+  },
+  {
+    "game": "粒粒的小人国定格测试",
+    "name": "粒粒的小人国定格测试激励计划",
+    "url": "https://www.bilibili.com/blackboard/era/RgExXATHJQPFIkKa.html",
+    "period_start": "2026-09-22 10:00:00",
+    "period_end": "2026-10-31 23:59:59",
+    "tiers": [
+      {
+        "name": "直播赛道激励 - 基础档",
+        "days_required": 3,
+        "hours_required": 8,
+        "reward": 5000,
+        "value": 625.0
+      }
+    ]
+  },
+  {
+    "game": "遗忘之海创作",
+    "name": "遗忘之海创作激励计划",
+    "url": "https://www.bilibili.com/blackboard/era/hllqW7OhohIQN8LF.html",
+    "period_start": "2026-11-03 00:00:00",
+    "period_end": "2026-12-02 23:59:59",
+    "tiers": [
+      {
+        "days_required": 7.0,
+        "hours_required": 14.0,
+        "daily_min_minutes": 120.0,
+        "acu_required": 5.0,
+        "qualification_note": "ACU≥5，待平台核验；排期只验证时间要求",
+        "requirements_text": "累计有效开播天数≥7天；每日开播时长≥2小时且ACU≥5计为1天；累计≥14小时",
+        "name": "直播瓜分-基础瓜分 - 基础瓜分",
+        "reward": 18200,
+        "value": 1300.0
+      }
+    ]
+  },
+  {
+    "game": "王者万象棋S1",
+    "name": "王者万象棋S1创作激励",
+    "url": "https://www.bilibili.com/blackboard/era/xgHZArA6STAgAqVL.html",
+    "period_start": "2026-10-25 00:00:00",
+    "period_end": "2026-11-28 23:59:59",
+    "tiers": [
+      {
+        "days_required": 5.0,
+        "hours_required": 10.0,
+        "daily_min_minutes": 0,
+        "acu_required": None,
+        "qualification_note": "",
+        "requirements_text": "≥5天；≥10小时",
+        "name": "直播开播瓜分 - 累计开播≥5天且累计直播时长≥10小时",
+        "reward": 10000,
+        "value": 1000.0
+      }
+    ]
+  },
+  {
+    "game": "侠聚平湖共此月",
+    "name": "侠聚平湖共此月激励计划",
+    "url": "https://www.bilibili.com/blackboard/era/4KTttLlBdgrfJIkG.html",
+    "period_start": "2026-10-09 10:00:00",
+    "period_end": "2026-11-05 23:59:59",
+    "tiers": [
+      {
+        "name": "直播激励 - 基础档",
+        "days_required": 5,
+        "hours_required": 15,
+        "reward": 20000,
+        "value": 1333.33
       }
     ]
   }

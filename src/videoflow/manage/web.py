@@ -4489,8 +4489,8 @@ async function renderPlaybackQueue(){
   if(tasks.length === 0){
     html += '<div class="queue-empty"><div class="queue-empty-icon">📭</div><div>队列还是空的</div><div class="text-muted" style="margin-top:4px">添加 BV 或从活动规划导入任务后，就可以开始刷播。</div></div>';
     } else {
-    html += `<div class="table-wrap"><table id="queueTable" class="queue-table"><thead><tr><th style="width:36px"></th><th>任务 / 活动</th><th>到期日</th><th>目标</th><th>已完成</th><th>进度</th><th>状态</th><th style="width:130px">操作</th></tr></thead><tbody id="queueTableBody">`;
-    for(const task of tasks){
+    html += `<div class="table-wrap"><table id="queueTable" class="queue-table"><thead><tr><th style="width:36px"></th><th>任务 / 活动</th><th>到期日</th><th>目标</th><th>已完成</th><th>进度</th><th>状态</th><th style="width:180px">操作</th></tr></thead><tbody id="queueTableBody">`;
+    for(const [idx, task] of tasks.entries()){
       const progress = task.target > 0 ? Math.round((task.completed / task.target) * 100) : 0;
       const statusCls = {'pending':'badge-pending','running':'badge-running','done':'badge-done','stopped':'badge-stopped','rate_limited':'badge-stopped','expired':'badge-expired'}[task.status] || 'badge-pending';
       const statusTxt = {'pending':'等待','running':'运行中','done':'已完成','stopped':'已停止','rate_limited':'24小时限流','expired':'已过期'}[task.status] || task.status;
@@ -4499,13 +4499,16 @@ async function renderPlaybackQueue(){
       const unlockButton = task.status === 'rate_limited'
         ? `<button class="btn btn-sm queue-unlock-btn" style="background:#fff3e8;color:#b54708;margin-right:4px" onclick="manualUnlockRateLimit('${task.id}')">解除限流</button>`
         : '';
+      const pinButton = idx === 0
+        ? `<button class="btn btn-sm queue-pin-btn" style="background:#eef4ff;color:#1d4ed8;margin-right:4px;opacity:0.45;cursor:default" disabled title="已在列表最上方">置顶</button>`
+        : `<button class="btn btn-sm queue-pin-btn" style="background:#eef4ff;color:#1d4ed8;margin-right:4px" onclick="pinQueueTaskToTop('${task.id}')">置顶</button>`;
       html += `<tr draggable="true" data-id="${task.id}" ondragstart="onQueueDragStart(event)" ondragover="onQueueDragOver(event)" ondrop="onQueueDrop(event)" ondragend="onQueueDragEnd(event)" style="cursor:move">
         <td style="color:#98a2b3;font-size:18px">≡</td>
         <td><div class="queue-task-title" title="${task.activity_name||''}"><a href="https://www.bilibili.com/video/${task.bv}" target="_blank" style="color:#00a1d6">${task.bv}</a></div><div class="text-muted queue-task-title">${task.activity_name||'手动添加'}</div></td>
         <td style="${deadlineStyle}">${deadlineTxt}</td>
         <td>${task.target.toLocaleString()}</td><td>${task.completed.toLocaleString()}</td>
         <td class="queue-progress"><div class="queue-progress-track"><div class="queue-progress-bar" style="width:${Math.min(progress,100)}%;background:${progress>=100?'#12b76a':'#00a1d6'}"></div></div><span class="queue-progress-text text-muted" style="font-size:11px">${progress}%</span></td>
-        <td class="queue-status"><span class="badge ${statusCls}">${statusTxt}</span></td><td>${unlockButton}<button class="btn btn-sm btn-danger" onclick="removeFromQueue('${task.id}')">删除</button></td>
+        <td class="queue-status"><span class="badge ${statusCls}">${statusTxt}</span></td><td style="white-space:nowrap">${unlockButton}${pinButton}<button class="btn btn-sm btn-danger" onclick="removeFromQueue('${task.id}')">删除</button></td>
       </tr>`;
     }
     html += '</tbody></table></div>';
@@ -4639,6 +4642,12 @@ async function removeFromQueue(taskId){
   if(!confirm('确定删除该任务？')) return;
   await api('DELETE','/api/playback-queue/remove/'+taskId);
   renderPlaybackQueue();
+}
+
+async function pinQueueTaskToTop(taskId){
+  const r = await api('POST','/api/playback-queue/pin-top',{task_id:taskId});
+  if(!r.ok){ alert(r.error||'置顶失败'); return; }
+  await renderPlaybackQueue();
 }
 
 async function manualUnlockRateLimit(taskId){
@@ -9018,7 +9027,7 @@ def _posting_agent_llm_review_payload(plan: dict) -> dict:
             "daily_post_target": 8,
             "over_10_posts_is_high_workload_risk_not_a_hard_limit": True,
             "natural_views": 0,
-            "daily_playback_capacity": 1200,
+            "daily_playback_capacity": DAILY_PLAYBACK_CAPACITY,
             "playback_check": "only whether each requirement can be completed by its deadline; no per-day playback schedule review",
             "same_day_post_times_should_be_distributed_across_the_day": True,
             "today_slots_must_not_be_in_the_past": True,
@@ -11815,6 +11824,29 @@ def api_playback_queue_reorder():
 
     _save_playback_queue(queue)
     return jsonify({"ok": True})
+
+
+@app.route("/api/playback-queue/pin-top", methods=["POST"])
+def api_playback_queue_pin_top():
+    """将指定任务一键置顶到队列最上方，优先刷播。"""
+    data = request.get_json(force=True) or {}
+    task_id = str(data.get("task_id") or "").strip()
+    if not task_id:
+        return jsonify({"ok": False, "error": "缺少 task_id"}), 400
+
+    queue = _load_playback_queue()
+    tasks = queue.get("tasks", [])
+    target = next((t for t in tasks if t.get("id") == task_id), None)
+    if target is None:
+        return jsonify({"ok": False, "error": "任务不存在"}), 404
+
+    ordered = [target] + [t for t in tasks if t.get("id") != task_id]
+    for i, task in enumerate(ordered, 1):
+        task["priority"] = i
+    queue["tasks"] = ordered
+
+    _save_playback_queue(queue)
+    return jsonify({"ok": True, "task_id": task_id, "bv": target.get("bv", "")})
 
 
 @app.route("/api/playback-queue/sort-by-deadline", methods=["POST"])

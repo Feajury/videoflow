@@ -14,13 +14,14 @@ from dataclasses import dataclass, asdict
 from datetime import date, datetime, timedelta
 from typing import Any
 import hashlib
+import math
 import os
 import random
 import re
 import json
 
 
-DAILY_PLAYBACK_CAPACITY = 1200
+DAILY_PLAYBACK_CAPACITY = 1800
 # Preferred daily fill level.  It intentionally leaves later capacity for
 # newly added activities; this is not a hard limit.
 DAILY_POSTING_TARGET = 8
@@ -372,9 +373,68 @@ def _slot_time(
     return moment.isoformat(timespec="seconds")
 
 
+def _allocate_playback(
+    requirements: list[Requirement],
+    scheduled: list[dict[str, Any]],
+    had_uploaded_posts: dict[str, bool],
+    committed_first_day: dict[str, date],
+    today: date,
+    daily_playback_capacity: int,
+) -> tuple[list[dict[str, Any]], dict[str, int], list[dict[str, str]]]:
+    """Allocate daily playback in deadline order and report unmet view deficits."""
+    first_post_day: dict[str, date] = {}
+    for item in scheduled:
+        day = _date(item.get("date"))
+        if not day:
+            continue
+        for requirement_id in item.get("requirement_ids") or []:
+            previous = first_post_day.get(str(requirement_id))
+            if previous is None or day < previous:
+                first_post_day[str(requirement_id)] = day
+    playback: list[dict[str, Any]] = []
+    capacity: dict[date, int] = defaultdict(int)
+    unmet: dict[str, int] = {}
+    playback_issues: list[dict[str, str]] = []
+    for req in sorted(requirements, key=lambda r: (r.end, r.start, r.activity_id, r.topic_id, r.id)):
+        need = req.views_remaining
+        if not need:
+            continue
+        if had_uploaded_posts.get(req.id):
+            first_day = today
+        else:
+            fallback_day = today if req.posts_required == 0 else req.end
+            first_day = min(
+                first_post_day.get(req.id, fallback_day),
+                committed_first_day.get(req.id, fallback_day),
+            )
+        playback_start = max(today, req.start, first_day)
+        for day_offset in range(max(0, (req.end - playback_start).days) + 1):
+            day = playback_start + timedelta(days=day_offset)
+            take = min(need, daily_playback_capacity - capacity[day])
+            if take:
+                capacity[day] += take
+                need -= take
+                playback.append({
+                    "activity_id": req.activity_id, "activity_name": req.activity_name, "topic_id": req.topic_id,
+                    "requirement_id": req.id, "date": day.isoformat(), "views": take,
+                })
+            if not need:
+                break
+        if need:
+            unmet[req.id] = need
+            code = "force_join_infeasible" if req.policy == "force_join" else "playback_infeasible"
+            suffix = "强制参加，保留风险" if req.policy == "force_join" else "建议不参加"
+            playback_issues.append({
+                "activity_id": req.activity_id, "activity_name": req.activity_name, "code": code,
+                "message": f"{req.id} 到期前仍缺 {need} 播放；{suffix}",
+            })
+    return playback, unmet, playback_issues
+
+
 def plan_posting(
     activities: list[dict[str, Any]], saved_status: dict[str, Any], segments: list[dict[str, Any]],
     view_counts: dict[str, int], today: date | None = None,
+    *, daily_playback_capacity: int = DAILY_PLAYBACK_CAPACITY,
 ) -> dict[str, Any]:
     """Produce a deterministic, side-effect-free daily posting and playback plan."""
     today = today or date.today()
@@ -494,6 +554,32 @@ def plan_posting(
                      and other.topic_id == req.topic_id),
                     default=req.posts_remaining,
                 )
+                # Playback completion takes priority over the 8-post daily soft
+                # target: if placing the first post after `playback_deadline`
+                # would leave too few days to finish playback before `end`,
+                # restrict placement to `[earliest_day .. playback_deadline]`
+                # even when that requires exceeding 8 posts on a day.
+                effective_capacity = max(1, daily_playback_capacity)
+                latest_playback_first_days = []
+                for other in remaining:
+                    if (
+                        other.kind == "normal"
+                        and other.activity_id == req.activity_id
+                        and other.topic_id == req.topic_id
+                        and other.views_remaining > 0
+                        and not had_uploaded_posts.get(other.id)
+                    ):
+                        days_needed = math.ceil(other.views_remaining / effective_capacity)
+                        req_latest = other.end - timedelta(days=max(0, days_needed - 1))
+                        committed_day = committed_first_day.get(other.id)
+                        if committed_day is None or committed_day > req_latest:
+                            latest_playback_first_days.append(req_latest)
+                if latest_playback_first_days:
+                    playback_deadline = max(earliest_day, min(latest_playback_first_days))
+                    placement_window = [d for d in candidate_days if d <= playback_deadline] or candidate_days
+                else:
+                    placement_window = candidate_days
+
                 # Keep a normal activity's uploads as one chronological
                 # block.  Prefer the earliest day that can accommodate the
                 # *whole* block below the soft threshold.  Splitting across
@@ -501,14 +587,14 @@ def plan_posting(
                 # window; it must not be the default because another ordinary
                 # activity would otherwise land between the two halves.
                 whole_block_days = [
-                    candidate for candidate in candidate_days
+                    candidate for candidate in placement_window
                     if len(reserved_days[candidate]) + batch_posts <= DAILY_POSTING_TARGET
                 ]
                 late_count = batch_posts // 2
                 early_count = batch_posts - late_count
                 usable_pairs = [
-                    candidate for candidate in candidate_days
-                    if candidate + timedelta(days=1) in candidate_days
+                    candidate for candidate in placement_window
+                    if candidate + timedelta(days=1) in placement_window
                     and len(reserved_days[candidate]) + late_count <= DAILY_POSTING_TARGET
                     and len(reserved_days[candidate + timedelta(days=1)]) + early_count <= DAILY_POSTING_TARGET
                 ]
@@ -532,8 +618,8 @@ def plan_posting(
                     # visible as a risk, but it is preferable to a needless
                     # last-day spike.
                     all_pairs = [
-                        candidate for candidate in candidate_days
-                        if candidate + timedelta(days=1) in candidate_days
+                        candidate for candidate in placement_window
+                        if candidate + timedelta(days=1) in placement_window
                     ]
                     pair_candidates = usable_pairs or all_pairs
                     if pair_candidates and batch_posts > 1:
@@ -561,16 +647,16 @@ def plan_posting(
                         # when every available day in this activity window is
                         # already at it.
                         under_soft_limit = [
-                            candidate for candidate in candidate_days
+                            candidate for candidate in placement_window
                             if len(reserved_days[candidate]) < DAILY_POSTING_TARGET
                         ]
-                        placement_candidates = under_soft_limit or candidate_days
+                        placement_candidates = under_soft_limit or placement_window
                         first_day = min(
                             placement_candidates,
                             key=lambda candidate: (candidate if under_soft_limit else len(reserved_days[candidate]), candidate),
                         )
                         second_day = first_day + timedelta(days=1)
-                        if batch_posts > 1 and second_day in candidate_days:
+                        if batch_posts > 1 and second_day in placement_window:
                             normal_day_queues[batch_key] = (
                                 [(first_day, False)] * late_count
                                 + [(second_day, True)] * early_count
@@ -601,6 +687,54 @@ def plan_posting(
         # A requirement can still be open only for views.  It needs no more upload slots.
         if req in remaining and req.posts_remaining == 0:
             remaining.remove(req)
+
+    # Playback completion takes priority over the 8-post daily soft target.
+    # If global playback contention still leaves a requirement short of views
+    # before its deadline, pull its earliest movable slot earlier (breaking the
+    # 8-post soft limit if needed) whenever doing so reduces the view deficit.
+    _, unmet, _ = _allocate_playback(
+        requirements, scheduled, had_uploaded_posts, committed_first_day, today, daily_playback_capacity
+    )
+    if unmet:
+        for req in sorted(requirements, key=lambda r: (r.end, r.start, r.activity_id, r.topic_id, r.id)):
+            if req.id not in unmet or had_uploaded_posts.get(req.id):
+                continue
+            earliest_allowed = max(today, manual_calendar_anchor, req.start)
+            if live_today and earliest_allowed == today and today_not_before.date() > today:
+                earliest_allowed += timedelta(days=1)
+            req_slots = [s for s in scheduled if req.id in (s.get("requirement_ids") or [])]
+            if not req_slots:
+                continue
+            earliest_slot = min(req_slots, key=lambda s: str(s.get("date") or ""))
+            cur_day = _date(earliest_slot.get("date"))
+            if not cur_day or cur_day <= earliest_allowed:
+                continue
+            best_day: date | None = None
+            best_score: tuple[int, int, int, date] | None = None
+            cur_req_unmet = unmet.get(req.id, 0)
+            cur_total_unmet = sum(unmet.values())
+            for offset in range((cur_day - earliest_allowed).days):
+                cand = earliest_allowed + timedelta(days=offset)
+                earliest_slot["date"] = cand.isoformat()
+                _, trial_unmet, _ = _allocate_playback(
+                    requirements, scheduled, had_uploaded_posts, committed_first_day, today, daily_playback_capacity
+                )
+                trial_req_unmet = trial_unmet.get(req.id, 0)
+                trial_total_unmet = sum(trial_unmet.values())
+                if trial_req_unmet < cur_req_unmet and trial_total_unmet <= cur_total_unmet:
+                    score = (trial_req_unmet, trial_total_unmet, len(reserved_days[cand]), cand)
+                    if best_score is None or score < best_score:
+                        best_score = score
+                        best_day = cand
+            earliest_slot["date"] = cur_day.isoformat()
+            if best_day is not None:
+                if earliest_slot in reserved_days[cur_day]:
+                    reserved_days[cur_day].remove(earliest_slot)
+                earliest_slot["date"] = best_day.isoformat()
+                reserved_days[best_day].append(earliest_slot)
+                _, unmet, _ = _allocate_playback(
+                    requirements, scheduled, had_uploaded_posts, committed_first_day, today, daily_playback_capacity
+                )
 
     # Bind ready segments in numeric order.  No ready segment does not erase a
     # reservation: it remains a 72-hour production reminder candidate.
@@ -681,47 +815,12 @@ def plan_posting(
 
     # Allocate playback after the posting calendar is final.  Deadline order
     # is deliberate: a high reward or a historical score must not use today's
-    # 1200 capacity ahead of a nearer deadline.  Partial feasible allocation is
+    # capacity ahead of a nearer deadline.  Partial feasible allocation is
     # retained even when the remaining amount is reported as a risk.
-    first_post_day: dict[str, date] = {}
-    for item in scheduled:
-        day = _date(item.get("date"))
-        if not day:
-            continue
-        for requirement_id in item.get("requirement_ids") or []:
-            previous = first_post_day.get(str(requirement_id))
-            if previous is None or day < previous:
-                first_post_day[str(requirement_id)] = day
-    playback: list[dict[str, Any]] = []
-    capacity: dict[date, int] = defaultdict(int)
-    for req in sorted(requirements, key=lambda r: (r.end, r.start, r.activity_id, r.topic_id, r.id)):
-        need = req.views_remaining
-        if not need:
-            continue
-        if had_uploaded_posts.get(req.id):
-            first_day = today
-        else:
-            fallback_day = today if req.posts_required == 0 else req.end
-            first_day = min(
-                first_post_day.get(req.id, fallback_day),
-                committed_first_day.get(req.id, fallback_day),
-            )
-        playback_start = max(today, req.start, first_day)
-        for day_offset in range(max(0, (req.end - playback_start).days) + 1):
-            day = playback_start + timedelta(days=day_offset)
-            take = min(need, DAILY_PLAYBACK_CAPACITY - capacity[day])
-            if take:
-                capacity[day] += take
-                need -= take
-                playback.append({"activity_id": req.activity_id, "activity_name": req.activity_name, "topic_id": req.topic_id,
-                                 "requirement_id": req.id, "date": day.isoformat(), "views": take})
-            if not need:
-                break
-        if need:
-            code = "force_join_infeasible" if req.policy == "force_join" else "playback_infeasible"
-            suffix = "强制参加，保留风险" if req.policy == "force_join" else "建议不参加"
-            issues.append({"activity_id": req.activity_id, "activity_name": req.activity_name, "code": code,
-                           "message": f"{req.id} 到期前仍缺 {need} 播放；{suffix}"})
+    playback, _, playback_issues = _allocate_playback(
+        requirements, scheduled, had_uploaded_posts, committed_first_day, today, daily_playback_capacity
+    )
+    issues.extend(playback_issues)
 
     # `scheduled` is assembled requirement-by-requirement, while a normal
     # batch may insert its after-midnight half at the front of the next day.
@@ -901,9 +1000,9 @@ LLM_SCHEDULE_PROMPT = """你是 VideoFlow 投稿排期 Agent。请根据提供�
 1. 只安排今天及以后、且在活动 start_date 到 deadline（含首尾）的投稿。
 2. 普通档同一 topic_id 的奖励可以累积，但稿数条件取各自档位的最高要求；“单条/单稿/每条/均播 N”表示对应档位是 N 播放/稿，不要把无播放要求的稿数档乘上播放档的播放量。
 3. 周期档从 deadline 倒推，每个周期独立可选；每个周期的稿件必须落在该周期内。周期奖励按总 reward / period_count 计算。
-4. 默认每天按 8 稿装载并尽量优先填满更早日期，为后续新活动保留较晚日期的余量；每天可以超过 10，但要标记 high_workload 风险。你只需返回每天的稿数；系统会按全天均匀分布生成具体时间和随机分钟，并按稿件 number 顺序绑定 ready 稿件。
+4. 刷播完成优先级高于每天 8 稿上限：默认每天按 8 稿装载并尽量优先填满更早日期，但若按每天 8 稿会导致刷播无法在活动截止日前完成，允许提前投稿并突破每天 8 稿上限；每天超过 10 稿时标记 high_workload 风险。你只需返回每天的稿数；系统会按全天均匀分布生成具体时间和随机分钟，并按稿件 number 顺序绑定 ready 稿件。
 5. mandatory_requirements 是程序计算出的必须完成清单。你必须为其中每个未完成 requirement 安排足够投稿和刷播；不得基于奖励、工作量或主观判断跳过活动。
-6. 总刷播不超过每天 1200，必须在活动截止日前完成。没有 ready 稿件时可以输出待制作预留槽。
+6. 总刷播不超过每天 1800，必须在活动截止日前完成。没有 ready 稿件时可以输出待制作预留槽。
 7. missing topic_id、缺日期、已过期活动不要安排。只有输入明确标记为 excluded 的活动不需安排。
 
 为控制输出长度，不要展开每一条投稿槽，也不要返回 scheduled_at 或 segment_id。只返回 JSON，不要 Markdown：

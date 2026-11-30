@@ -323,3 +323,49 @@ def test_compact_llm_batches_expand_before_validation():
     assert len(expanded["posting_slots"]) == 2
     assert [slot["segment_id"] for slot in expanded["posting_slots"]] == ["s1", "s2"]
     assert validate_llm_schedule(expanded, _llm_context())["validation"]["ok"]
+
+
+def test_playback_completion_overrides_daily_eight_post_soft_limit():
+    # Earlier-deadline activities fill 2026-11-24..2026-11-28 to 8 posts/day.
+    # A 15-post, 7000-view activity ending 2026-11-30 needs 6 days of playback
+    # (1200/day), so its first post must land on or before 2026-11-25 even if
+    # that breaks the 8-post/day soft target.
+    activities = [
+        {"id": f"fill-{i}", "name": f"占位{i}", "start_time": "2026-11-24", "deadline": f"2026-11-{24 + i}"}
+        for i in range(5)
+    ] + [
+        {"id": "anqv", "name": "暗区端游", "start_time": "2026-11-01", "deadline": "2026-11-30"},
+    ]
+    status = {
+        f"fill-{i}": {"plan": [{"type": "normal", "topic_id": 100 + i, "posts": 8, "views": 0}]}
+        for i in range(5)
+    }
+    status["anqv"] = {"plan": [{"type": "normal", "topic_id": 999, "posts": 15, "views": 7000, "reward": 15000}]}
+    plan = plan_posting(activities, status, [], {}, date(2026, 11, 24), daily_playback_capacity=1200)
+    anqv_dates = sorted(slot["date"] for slot in plan["posting_slots"] if slot["activity_id"] == "anqv")
+    assert anqv_dates[0] <= "2026-11-25"
+    assert sum(pb["views"] for pb in plan["playback_calendar"] if pb["activity_id"] == "anqv") == 7000
+    assert not any(issue["code"] == "playback_infeasible" for issue in plan["issues"])
+
+
+def test_playback_contention_pulls_first_post_earlier_across_eight_post_limit():
+    # fill-0 fills 2026-11-25 with 8 posts (0 views).
+    # fill-1 fills 2026-11-26 with 8 posts and uses all 1200 playback on 2026-11-26.
+    # target ends 2026-11-28 and needs 2400 views (2 days). Starting on 2026-11-27
+    # only gives 2026-11-27..28 = 2400 views, wait - make target need 3600 views (3 days):
+    # 2026-11-25, 2026-11-27, 2026-11-28 = 3600 views, so target must pull a post to 2026-11-25!
+    activities = [
+        {"id": "fill-0", "name": "占位0", "start_time": "2026-11-25", "deadline": "2026-11-25"},
+        {"id": "fill-1", "name": "占位1", "start_time": "2026-11-26", "deadline": "2026-11-26"},
+        {"id": "target", "name": "高刷播", "start_time": "2026-11-25", "deadline": "2026-11-28"},
+    ]
+    status = {
+        "fill-0": {"plan": [{"type": "normal", "topic_id": 1, "posts": 8, "views": 0}]},
+        "fill-1": {"plan": [{"type": "normal", "topic_id": 2, "posts": 8, "views": 1200}]},
+        "target": {"plan": [{"type": "normal", "topic_id": 3, "posts": 2, "views": 3600}]},
+    }
+    plan = plan_posting(activities, status, [], {}, date(2026, 11, 25), daily_playback_capacity=1200)
+    target_dates = sorted(slot["date"] for slot in plan["posting_slots"] if slot["activity_id"] == "target")
+    assert target_dates[0] == "2026-11-25"
+    assert sum(pb["views"] for pb in plan["playback_calendar"] if pb["activity_id"] == "target") == 3600
+    assert not any(issue["code"] == "playback_infeasible" for issue in plan["issues"])
