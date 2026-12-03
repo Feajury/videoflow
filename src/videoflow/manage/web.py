@@ -84,7 +84,8 @@ def _refresh_postings_data():
         except Exception as exc:
             logger.exception(f"[投稿活动] 热加载活动数据失败: {exc}")
 from .posting_agent import (
-    DAILY_PLAYBACK_CAPACITY, _number, _segment_bvid, build_llm_schedule_context,
+    DAILY_PLAYBACK_CAPACITY, _number, _segment_bvid, _tier_required_posts,
+    _tier_required_views, build_llm_schedule_context,
     deterministic_review, expand_llm_schedule, plan_posting, resolve_upload_title,
     validate_llm_schedule, is_manual_scheduled, LLM_SCHEDULE_PROMPT,
 )
@@ -2926,11 +2927,9 @@ async function calcRemaining(){
       for(const [,g] of groups){
         let gMax = 0, gMaxViews = 0;
         g.tiers.forEach(t => {
-          const total = (t.type === 'daily' || t.type === 'periodic')
-            ? ((t.posts||0) * ((t.period_count||t.days||0)))
-            : (t.posts||0);
+          const total = _tierRequiredPosts(t);
           if(total > gMax) gMax = total;
-          gMaxViews = Math.max(gMaxViews, t.views || 0);
+          gMaxViews = Math.max(gMaxViews, _tierRequiredViews(t));
         });
         const topicVideos = _publishedVideos.filter(v => _isInTopic(v, g.topic_id, a));
         const gPosted = topicVideos.length;
@@ -3182,9 +3181,9 @@ function renderPlanBlock(plan, activity){
     }, 0);
 
     const lines = g.tiers.map(t => {
-      const isPeriodic = t.type === 'daily' || t.type === 'periodic';
-      const required = isPeriodic ? (t.posts || 0) * (t.period_count || t.days || 0) : (t.posts || 0);
-      const requiredViews = t.views || 0;
+      const isPeriodic = _isPeriodicTier(t);
+      const required = _tierRequiredPosts(t);
+      const requiredViews = _tierRequiredViews(t);
       const postsMet = required <= 0 || postedCount >= required;
       const viewsMet = requiredViews <= 0 || totalViews >= requiredViews;
       const isComplete = postsMet && viewsMet;
@@ -3198,12 +3197,13 @@ function renderPlanBlock(plan, activity){
         const color = isComplete ? '#155724' : '#666';
         let desc = `${isComplete?'✅':'⬜'} ${t.name||'档位'} / ${count}${unitLabel}×${t.posts||0}稿/${unitLabel}`;
         if(required) desc += ` (共${required}稿)`;
+        if(requiredViews) desc += ` / ${requiredViews.toLocaleString()}播放`;
         if(t.reward) desc += ` / ¥${(t.reward||0).toLocaleString()}`;
         desc += _renderPlanRemark(t);
         return `<div style="padding:3px 6px;border-radius:4px;background:${bg};color:${color};margin:1px 0">${desc}</div>`;
       }
       let desc = `${isComplete?'✅':'⬜'} ${t.name||'档位'} / ${t.posts||0}稿`;
-      if(t.views) desc += ` / ${t.views.toLocaleString()}播放`;
+      if(requiredViews) desc += ` / ${requiredViews.toLocaleString()}播放`;
       if(t.reward) desc += ` / ¥${(t.reward||0).toLocaleString()}`;
       desc += _renderPlanRemark(t);
       const bg = isComplete ? '#d4edda' : '#f8f9fa';
@@ -3219,8 +3219,8 @@ function renderPlanBlock(plan, activity){
       let maxPosts = 0;
       let hasPeriodic = false;
       g.tiers.forEach(t => {
-        const isPeriodic = t.type === 'daily' || t.type === 'periodic';
-        const total = isPeriodic ? (t.posts || 0) * (t.period_count || t.days || 0) : (t.posts || 0);
+        const isPeriodic = _isPeriodicTier(t);
+        const total = _tierRequiredPosts(t);
         if(total > maxPosts) maxPosts = total;
         if(isPeriodic) hasPeriodic = true;
       });
@@ -3279,12 +3279,19 @@ function renderPlanBlock(plan, activity){
               return pd && pd >= r.pS && pd < r.pE;
             });
             const n = pp.length;
-            const met = n >= ppp;
+            const perPost = _isPerPostViewTier(t);
+            const cycleViewsRequired = perPost ? ppp * _tierStoredViews(t) : 0;
+            const cycleViews = pp.reduce((sum, v) => {
+              const bvid = v.upload_result?.bvid;
+              return sum + (_publishedStats[bvid]?.view || 0);
+            }, 0);
+            const met = n >= ppp && (cycleViewsRequired <= 0 || cycleViews >= cycleViewsRequired);
             const bg = met ? '#d4edda' : n > 0 ? '#fff3cd' : '#f8f9fa';
             const bc = met ? '#28a745' : n > 0 ? '#ffc107' : '#dee2e6';
             html += `<div style="flex:1;min-width:70px;padding:6px 4px;background:${bg};border:1px solid ${bc};border-radius:6px;text-align:center;font-size:10px">
             <div style="font-weight:600;color:#555;margin-bottom:2px">第${i+1}${ul}</div>
             <div style="font-size:13px;font-weight:700;color:${met?'#28a745':n>0?'#e67e22':'#999'}">${n}/${ppp}</div>
+            ${cycleViewsRequired ? `<div style="font-size:9px;color:#888">${cycleViews.toLocaleString()}/${cycleViewsRequired.toLocaleString()}播放</div>` : ''}
             <div style="font-size:9px;color:#888">${met?'✅':'⬜'}</div>
           </div>`;
           });
@@ -3332,15 +3339,13 @@ function _isPostingConditionMet(activity, published){
   const plan = activity.plan || [];
   return plan.length > 0 && plan.every(t => {
     const matched = t.topic_id ? published.filter(v => _isInTopic(v, t.topic_id, activity)) : [];
-    const requiredPosts = (t.type === 'daily' || t.type === 'periodic')
-      ? (t.posts || 0) * (t.period_count || t.days || 0)
-      : (t.posts || 0);
+    const requiredPosts = _tierRequiredPosts(t);
     const totalViews = matched.reduce((sum, v) => {
       const bvid = v.upload_result?.bvid;
       return sum + (_publishedStats[bvid]?.view || 0);
     }, 0);
     return (requiredPosts <= 0 || matched.length >= requiredPosts)
-      && ((t.views || 0) <= 0 || totalViews >= t.views);
+      && (_tierRequiredViews(t) <= 0 || totalViews >= _tierRequiredViews(t));
   });
 }
 
@@ -3357,6 +3362,42 @@ function _isInTopic(v, topic_id, activity){
   return true;
 }
 
+function _isPeriodicTier(t){
+  const type = String(t?.type || 'normal').toLowerCase();
+  return type === 'periodic' || type === 'daily';
+}
+
+function _tierPeriodCount(t){
+  return _isPeriodicTier(t) ? Number(t?.period_count || t?.days || 0) : 1;
+}
+
+function _isPerPostViewTier(t){
+  const scope = String(t?.views_scope || '').toLowerCase();
+  if(scope === 'post') return true;
+  if(scope === 'tier') return false;
+  return /单稿|每稿|每条|单条|均播/.test(String(t?.remark || ''));
+}
+
+function _tierStoredViews(t){
+  const views = Number(t?.views || 0);
+  if(views > 0) return views;
+  const remark = String(t?.remark || '');
+  const perPostMatch = remark.match(/(?:单稿|每稿|每条|单条|均播)\s*(?:播放量?|播放)?\s*(\d+)/);
+  if(perPostMatch) return Number(perPostMatch[1]) || 0;
+  if(_isPerPostViewTier(t)) return 0;
+  const match = remark.match(/(?:总播放量?|累计播放量?|播放量?)\D{0,8}(\d+)/);
+  return match ? Number(match[1]) || 0 : 0;
+}
+
+function _tierRequiredPosts(t){
+  return Number(t?.posts || 0) * _tierPeriodCount(t);
+}
+
+function _tierRequiredViews(t){
+  const views = _tierStoredViews(t);
+  return _isPerPostViewTier(t) ? _tierRequiredPosts(t) * views : views;
+}
+
 // ── Side Postings: Planning Modal ──
 let _planningActivity = null;
 let _planningEditPlan = null;
@@ -3371,6 +3412,7 @@ function _suggestionTiers(suggestion){
         topic_id: t.topic_id || topic.topic_id || null,
         topic_name: topic.topic_name || topic.topic_keyword || '',
         remark,
+        views_scope: _isPeriodicTier(t) ? 'tier' : (t.views_scope || ''),
         source_evidence: evidence
       });
     });
@@ -3558,9 +3600,10 @@ function _renderAISuggestion(suggestion){
       html += ' <span class="text-muted">置信度 '+Math.round((topic.confidence || 0)*100)+'%</span></div>';
       html += '<div class="text-muted">建议搜索：'+(topic.topic_keyword || '无')+'；依据：'+(topic.evidence || '未提供')+'</div>';
       (topic.tiers || []).forEach(t => {
-        const requirement = t.type === 'periodic'
-          ? (t.period_count || 0)+(t.period_unit || 'day')+' × '+(t.posts || 0)+'稿'
-          : (t.posts || 0)+'稿 / '+(t.views || 0)+'播放';
+        const tierViews = _tierRequiredViews(t);
+        const requirement = _isPeriodicTier(t)
+          ? (t.period_count || 0)+(t.period_unit || 'day')+' × '+(t.posts || 0)+'稿'+(tierViews ? ' / '+tierViews.toLocaleString()+'播放' : '')
+          : (t.posts || 0)+'稿 / '+tierViews.toLocaleString()+'播放';
         html += '<div style="font-size:12px;color:#555;margin:3px 0">'+(t.name || '未命名档位')+'：'+requirement+(t.reward ? ' / ¥'+t.reward : '')+'</div>';
       });
       html += '</div>';
@@ -3751,6 +3794,8 @@ function addTierRowTo(groupEl, data){
   const sourceEvidence = data && data.source_evidence
     ? data.source_evidence
     : (data && data.remark && compactRemark !== data.remark ? data.remark : '');
+  const normalViews = data ? _tierRequiredViews(data) : 0;
+  const periodicViews = isPeriodic && data ? _tierRequiredViews(data) : 0;
   row.innerHTML = `
     <input class="tier-name" style="width:80px;padding:6px 8px;border:1px solid #d0d5dd;border-radius:4px;font-size:12px" placeholder="档位名称" value="${data&&data.name?data.name:''}">
     <select class="tier-type" onchange="onTierTypeChange(this)" style="padding:6px 8px;border:1px solid #d0d5dd;border-radius:4px;font-size:12px;background:#fff">
@@ -3760,7 +3805,7 @@ function addTierRowTo(groupEl, data){
     <span class="tier-fields-normal" style="display:${isPeriodic?'none':'flex'};gap:6px;align-items:center">
       <input class="tier-posts" type="number" min="0" style="width:52px;padding:6px 8px;border:1px solid #d0d5dd;border-radius:4px;font-size:12px" placeholder="稿数" oninput="updateTotalSummary()" value="${data&&!isPeriodic?data.posts||'':''}">
       <span style="font-size:11px;color:#888">稿</span>
-      <input class="tier-views" type="number" min="0" style="width:60px;padding:6px 8px;border:1px solid #d0d5dd;border-radius:4px;font-size:12px" placeholder="播放" oninput="updateTotalSummary()" value="${data&&!isPeriodic?data.views||'':''}">
+      <input class="tier-views" type="number" min="0" style="width:60px;padding:6px 8px;border:1px solid #d0d5dd;border-radius:4px;font-size:12px" placeholder="播放" oninput="updateTotalSummary()" value="${data&&!isPeriodic?normalViews||'':''}">
       <span style="font-size:11px;color:#888">播放</span>
     </span>
     <span class="tier-fields-periodic" style="display:${isPeriodic?'flex':'none'};gap:6px;align-items:center">
@@ -3769,6 +3814,8 @@ function addTierRowTo(groupEl, data){
       <select class="tier-period-unit" onchange="updateTotalSummary()" style="padding:6px 8px;border:1px solid #d0d5dd;border-radius:4px;font-size:12px;background:#fff">${unitOpts}</select>
       <input class="tier-posts" type="number" min="0" style="width:52px;padding:6px 8px;border:1px solid #d0d5dd;border-radius:4px;font-size:12px" placeholder="稿数" oninput="updateTotalSummary()" value="${isPeriodic?data.posts||'':''}">
       <span style="font-size:11px;color:#888">稿/周期</span>
+      <input class="tier-period-views" type="number" min="0" style="width:68px;padding:6px 8px;border:1px solid #d0d5dd;border-radius:4px;font-size:12px" placeholder="播放量" oninput="updateTotalSummary()" value="${periodicViews||''}">
+      <span style="font-size:11px;color:#888">播放</span>
     </span>
     <input class="tier-reward" type="number" min="0" style="width:70px;padding:6px 8px;border:1px solid #d0d5dd;border-radius:4px;font-size:12px" placeholder="瓜分金额" oninput="updateTotalSummary()" value="${data&&data.reward?data.reward:''}">
     <span style="font-size:11px;color:#888">¥</span>
@@ -3801,7 +3848,7 @@ function onTierTypeChange(sel){
 function updateTotalSummary(){
   const rows = document.querySelectorAll('.tier-row');
   let normalPosts = 0, normalViews = 0, normalReward = 0;
-  let periodicCount = 0, periodicPosts = 0, periodicReward = 0;
+  let periodicCount = 0, periodicPosts = 0, periodicViews = 0, periodicReward = 0;
   let periodicUnit = 'day';
   const unitLabels = {day:'天',week:'周',biweek:'双周',month:'月'};
   rows.forEach(r => {
@@ -3810,9 +3857,11 @@ function updateTotalSummary(){
     if(type === 'periodic'){
       const count = parseInt(r.querySelector('.tier-period-count').value) || 0;
       const posts = parseInt(r.querySelector('.tier-fields-periodic .tier-posts').value) || 0;
+      const views = parseInt(r.querySelector('.tier-period-views').value) || 0;
       const unit = r.querySelector('.tier-period-unit').value;
       periodicCount = Math.max(periodicCount, count);
       periodicPosts = Math.max(periodicPosts, posts);
+      periodicViews = Math.max(periodicViews, views);
       periodicReward += reward;
       periodicUnit = unit;
     } else {
@@ -3827,10 +3876,10 @@ function updateTotalSummary(){
   if(normalPosts || normalViews || normalReward){
     parts.push(`📄 ${normalPosts}稿 / ${normalViews}播放 / ¥${normalReward.toLocaleString()}`);
   }
-  if(periodicCount || periodicPosts || periodicReward){
+  if(periodicCount || periodicPosts || periodicViews || periodicReward){
     const unitLabel = unitLabels[periodicUnit] || '天';
     const total = periodicCount * periodicPosts;
-    parts.push(`📅 ${periodicCount}${unitLabel}×${periodicPosts}稿/${unitLabel}${total?` (共${total}稿)`:''} / ¥${periodicReward.toLocaleString()}`);
+    parts.push(`📅 ${periodicCount}${unitLabel}×${periodicPosts}稿/${unitLabel}${total?` (共${total}稿)`:''}${periodicViews?` / ${periodicViews.toLocaleString()}播放`:''} / ¥${periodicReward.toLocaleString()}`);
   }
   document.getElementById('totalSummary').innerHTML = parts.join('<br>') || '暂无档位';
 }
@@ -3929,6 +3978,7 @@ async function saveSidePostingPlan(){
         period_count = parseInt(r.querySelector('.tier-period-count').value) || 0;
         period_unit = r.querySelector('.tier-period-unit').value;
         posts = parseInt(r.querySelector('.tier-fields-periodic .tier-posts').value) || 0;
+        views = parseInt(r.querySelector('.tier-period-views').value) || 0;
         days = period_count;  // keep days for backward compat
       } else {
         posts = parseInt(r.querySelector('.tier-fields-normal .tier-posts').value) || 0;
@@ -3936,7 +3986,11 @@ async function saveSidePostingPlan(){
       }
       if(name || posts || views || period_count || reward){
         const source_evidence = r.dataset.sourceEvidence || '';
-        const tier = {name, type, posts, views, days: period_count, period_count, period_unit, reward, remark, topic_id, topic_name, mission_id};
+        const tier = {
+          name, type, posts, views, days: period_count, period_count, period_unit,
+          views_scope: type === 'periodic' ? 'tier' : '',
+          reward, remark, topic_id, topic_name, mission_id
+        };
         if(source_evidence) tier.source_evidence = source_evidence;
         tiers.push(tier);
       }
@@ -5754,15 +5808,8 @@ def _workbench_playback_candidates(activities: list[dict], saved_status: dict, s
         for topic_id in topic_ids:
             topic_tiers = [tier for tier in plan if tier.get("topic_id") == topic_id]
             topic_videos = [segment for segment in matched if segment.get("topic_id") == topic_id]
-            required_posts = max(
-                (
-                    int(tier.get("posts") or 0) * int(tier.get("period_count") or tier.get("days") or 0)
-                    if str(tier.get("type") or "") in {"daily", "periodic"}
-                    else int(tier.get("posts") or 0)
-                )
-                for tier in topic_tiers
-            )
-            required_views = max((int(tier.get("views") or 0) for tier in topic_tiers), default=0)
+            required_posts = max((_tier_required_posts(tier) for tier in topic_tiers), default=0)
+            required_views = max((_tier_required_views(tier) for tier in topic_tiers), default=0)
             views_done = sum(
                 view_counts.get(str(segment.get("upload_result", {}).get("bvid") or ""), 0)
                 for segment in topic_videos
@@ -5784,7 +5831,7 @@ def _workbench_playback_candidates(activities: list[dict], saved_status: dict, s
         ]
         if not missing:
             continue
-        target = max((int(item.get("views") or 0) for item in plan), default=0)
+        target = max((_tier_required_views(item) for item in plan), default=0)
         if target <= 0:
             continue
         group_items = []
@@ -9611,6 +9658,29 @@ def api_side_postings_plan():
     data = request.get_json(force=True) or {}
     activity_id = data.get("activity_id", "")
     tiers = data.get("tiers", [])
+    if not isinstance(tiers, list):
+        return jsonify({"ok": False, "error": "规划档位格式无效"}), 400
+    clean_tiers = []
+    for raw_tier in tiers:
+        if not isinstance(raw_tier, dict):
+            return jsonify({"ok": False, "error": "规划档位格式无效"}), 400
+        tier = dict(raw_tier)
+        tier_type = str(tier.get("type") or "normal").strip().lower()
+        tier["type"] = "periodic" if tier_type in {"daily", "periodic"} else "normal"
+        tier["posts"] = _number(tier.get("posts"))
+        tier["views"] = _number(tier.get("views"))
+        tier["reward"] = _number(tier.get("reward"))
+        if tier["type"] == "periodic":
+            tier["period_count"] = _number(tier.get("period_count") or tier.get("days"))
+            tier["days"] = tier["period_count"]
+            tier["period_unit"] = str(tier.get("period_unit") or "day")
+            tier["views_scope"] = "tier"
+        else:
+            tier["period_count"] = 0
+            tier["days"] = 0
+            tier["period_unit"] = "day"
+            tier.pop("views_scope", None)
+        clean_tiers.append(tier)
     game_type = str(data.get("game_type") or "").strip()
     if game_type and game_type != "__any__" and game_type not in load_game_types():
         return jsonify({"ok": False, "error": "关联游戏不存在，请刷新后重试"}), 400
@@ -9629,7 +9699,7 @@ def api_side_postings_plan():
             saved[activity_id] = {}
         if isinstance(saved[activity_id], str):
             saved[activity_id] = {"status": saved[activity_id]}
-        saved[activity_id]["plan"] = tiers
+        saved[activity_id]["plan"] = clean_tiers
         saved[activity_id]["game_type"] = game_type
         saved[activity_id]["type_id"] = type_id
         # A manual save takes ownership away from the bulk description matcher.
@@ -9799,8 +9869,9 @@ JSON 语法要求：字符串内部出现双引号时必须写成 \\\"；例如�
 2. 使用 activity_result 的结构化分析和 OCR 文本补充、校验，发现冲突就写入 conflicts。
 3. 不确定的数字填 0，并写入 uncertain_items，不能猜测。
 4. “每周/每日投稿”才转换为 periodic；收藏、评论、点赞、分享等非投稿任务放入 remark，不要伪装成 posts。
-5. 话题只输出名称和搜索关键词，不要编造 topic_id。
-6. remark 必须是短备注，只写结构化字段之外的额外执行要求，例如“单播”“指定分区”“必须带某 Tag”。posts/views 已经单独展示，严禁在 remark 重复写“X稿”“X播放”“累计播放量”等数量条件；也不要写奖励金额、奖池说明、档位解释或 OCR 原文。若没有额外要求，remark 返回空字符串。完整依据放在 evidence 字段。"""
+5. periodic 档位的 views 是整个档位在活动期的累计播放目标，不是每个周期都要重复的播放量；例如“5天×1稿/天，累计播放≥1000”应填写 period_count=5、posts=1、views=1000。
+6. 话题只输出名称和搜索关键词，不要编造 topic_id。
+7. remark 必须是短备注，只写结构化字段之外的额外执行要求，例如“单播”“指定分区”“必须带某 Tag”。posts/views 已经单独展示，严禁在 remark 重复写“X稿”“X播放”“累计播放量”等数量条件；也不要写奖励金额、奖池说明、档位解释或 OCR 原文。若没有额外要求，remark 返回空字符串。完整依据放在 evidence 字段。"""
 
 
 def _parse_llm_json(raw_text: str) -> dict:
@@ -11544,7 +11615,7 @@ def _calculate_playback_targets_from_plan(plan: dict | list, matched_videos: lis
     plan_by_topic = {}
     for item in plan_items:
         topic_id = str(item.get("topic_id") or "__all__")
-        views = max(0, int(item.get("views") or 0))
+        views = _tier_required_views(item)
         current = plan_by_topic.get(topic_id)
         if current is None or views > current.get("views", 0):
             plan_by_topic[topic_id] = {"topic_id": topic_id, "views": views}

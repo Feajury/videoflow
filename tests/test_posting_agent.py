@@ -44,6 +44,47 @@ def test_periodic_per_post_remark_supplies_view_target_when_saved_views_is_zero(
     assert requirement["views_required"] == 700
 
 
+def test_periodic_per_post_remark_accepts_playback_word_before_number():
+    status = {"a1": {"plan": [{
+        "type": "periodic", "topic_id": 1, "posts": 1, "period_count": 9,
+        "period_unit": "month", "views": 0, "remark": "单稿播放100", "reward": 1,
+    }]}}
+    plan = plan_posting([_activity()], status, [], {}, date(2026, 9, 13))
+    periodic = [item for item in plan["requirements"] if item["kind"] == "periodic"]
+    assert periodic
+    assert periodic[0]["views_required"] == 100
+
+
+def test_periodic_tier_views_are_cumulative_not_repeated_per_cycle():
+    activity = {**_activity(), "start_time": "2026-09-07", "deadline": "2026-09-11"}
+    status = {"a1": {"plan": [{
+        "type": "periodic", "topic_id": 1, "posts": 1, "period_count": 5,
+        "period_unit": "day", "views": 1000, "views_scope": "tier",
+        "reward": 10000,
+    }]}}
+    plan = plan_posting([activity], status, [], {}, date(2026, 9, 7))
+    periodic_posts = [item for item in plan["requirements"] if item["kind"] == "periodic"]
+    periodic_views = [item for item in plan["requirements"] if item["kind"] == "periodic_views"]
+    assert len(periodic_posts) == 5
+    assert all(item["views_required"] == 0 for item in periodic_posts)
+    assert len(periodic_views) == 1
+    assert periodic_views[0]["posts_required"] == 0
+    assert periodic_views[0]["views_required"] == 1000
+    assert sum(item["views"] for item in plan["playback_calendar"]) == 1000
+
+
+def test_legacy_periodic_total_view_remark_is_used_as_cumulative_target():
+    activity = {**_activity(), "start_time": "2026-09-07", "deadline": "2026-09-11"}
+    status = {"a1": {"plan": [{
+        "type": "periodic", "topic_id": 1, "posts": 1, "period_count": 5,
+        "period_unit": "day", "views": 0, "views_scope": "tier",
+        "remark": "总播放1000", "reward": 10000,
+    }]}}
+    plan = plan_posting([activity], status, [], {}, date(2026, 9, 7))
+    periodic_views = next(item for item in plan["requirements"] if item["kind"] == "periodic_views")
+    assert periodic_views["views_required"] == 1000
+
+
 def test_completed_early_periods_count_toward_selectable_period_target():
     activity = {**_activity(), "start_time": "2026-08-01", "deadline": "2026-09-15"}
     status = {"a1": {"plan": [{

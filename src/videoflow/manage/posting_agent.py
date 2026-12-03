@@ -83,6 +83,11 @@ def _policy(saved: dict[str, Any]) -> str:
 
 def _per_post_views(tier: dict[str, Any]) -> bool:
     """Only explicit, manually entered wording changes the default aggregate rule."""
+    scope = str(tier.get("views_scope") or "").strip().lower()
+    if scope == "post":
+        return True
+    if scope == "tier":
+        return False
     remark = str(tier.get("remark") or "")
     return any(word in remark for word in ("单稿", "每稿", "每条", "单条", "均播"))
 
@@ -90,12 +95,45 @@ def _per_post_views(tier: dict[str, Any]) -> bool:
 def _per_post_threshold(tier: dict[str, Any]) -> int:
     """Extract an explicit per-video target from the human-entered remark."""
     remark = str(tier.get("remark") or "")
-    match = re.search(r"(?:单稿|每稿|每条|单条|均播)\s*(\d+)", remark)
+    match = re.search(r"(?:单稿|每稿|每条|单条|均播)\s*(?:播放量?|播放)?\s*(\d+)", remark)
     if match:
         return _number(match.group(1))
     # Older manually entered plans may have marked the scope but omitted the
     # number in the remark; in that case keep the stored field as fallback.
     return _number(tier.get("views"))
+
+
+def _is_periodic_tier(tier: dict[str, Any]) -> bool:
+    return str(tier.get("type") or "normal").strip().lower() in {"periodic", "daily"}
+
+
+def _tier_period_count(tier: dict[str, Any]) -> int:
+    return _number(tier.get("period_count") or tier.get("days")) if _is_periodic_tier(tier) else 1
+
+
+def _tier_required_posts(tier: dict[str, Any]) -> int:
+    """Return the total post count represented by one saved tier."""
+    cycles = _tier_period_count(tier) if _is_periodic_tier(tier) else 1
+    return _number(tier.get("posts")) * cycles
+
+
+def _tier_required_views(tier: dict[str, Any]) -> int:
+    """Return the tier-level cumulative view target.
+
+    New periodic plans store ``views`` as the cumulative target for the whole
+    tier.  Legacy or explicitly scoped per-post plans multiply by the tier's
+    total post count.
+    """
+    if _per_post_views(tier):
+        return _tier_required_posts(tier) * _per_post_threshold(tier)
+    views = _number(tier.get("views"))
+    if views:
+        return views
+    # Preserve older manually saved plans which recorded a cumulative target
+    # in the remark before the dedicated periodic view field existed.
+    remark = str(tier.get("remark") or "")
+    match = re.search(r"(?:总播放量?|累计播放量?|播放量?)\D{0,8}(\d+)", remark)
+    return _number(match.group(1)) if match else 0
 
 
 def _period_days(unit: str) -> int:
@@ -238,6 +276,7 @@ def confirmed_requirements(
         ]
         for topic_id, tiers in by_topic.items():
             topic_name = next((str(t.get("topic_name") or "") for t in tiers if t.get("topic_name")), "")
+            periodic_view_target = 0
             # A ready video which already has a concrete future publish time
             # is a committed contribution, not an unplanned spare.  Count it
             # for post thresholds so a preview does not create duplicate slots
@@ -304,7 +343,9 @@ def confirmed_requirements(
                 # The human-entered remark is authoritative for an explicit
                 # per-video target.  Older saved plans often leave `views` at
                 # zero even though they say e.g. “单稿100”.
-                views = _per_post_threshold(tier) if per_post else _number(tier.get("views"))
+                views = _per_post_threshold(tier) if per_post else _tier_required_views(tier)
+                if not per_post:
+                    periodic_view_target = max(periodic_view_target, views)
                 for cycle in range(max(0, ((end - start).days // period) + 1)):
                     cycle_end = end - timedelta(days=period * cycle)
                     cycle_start = cycle_end - timedelta(days=period - 1)
@@ -312,9 +353,11 @@ def confirmed_requirements(
                         break
                     cycle_start = max(cycle_start, start)
                     videos = [s for s in topic_videos if cycle_start <= (_segment_date(s) or date.min) <= cycle_end]
-                    views_required = posts * views if per_post else views
-                    views_done = (sum(min(_view(s, view_counts), views) for s in videos) if per_post
-                                  else sum(_view(s, view_counts) for s in videos))
+                    views_required = posts * views if per_post else 0
+                    views_done = (
+                        sum(min(_view(s, view_counts), views) for s in videos)
+                        if per_post else 0
+                    )
                     all_cycles.append((cycle, cycle_start, cycle_end, videos, views_required, views_done))
 
                 completed_cycles = sum(
@@ -340,6 +383,27 @@ def confirmed_requirements(
                         kind="periodic", policy=policy, game_type=game_type, posts_done=len(videos), views_done=views_done,
                     ))
                     cycles_remaining -= 1
+            # An aggregate playback target applies across the tier's whole
+            # activity window, not separately to every posting cycle.  Keep it
+            # as a view-only requirement so the posting calendar is unchanged.
+            if periodic_view_target:
+                result.append(Requirement(
+                    id=f"{activity_id}:{topic_id}:periodic_views",
+                    activity_id=activity_id,
+                    activity_name=str(activity.get("name") or ""),
+                    topic_id=topic_id,
+                    topic_name=topic_name,
+                    start=start,
+                    end=end,
+                    posts_required=0,
+                    views_required=periodic_view_target,
+                    per_post_views=False,
+                    reward=0,
+                    kind="periodic_views",
+                    policy=policy,
+                    game_type=game_type,
+                    views_done=sum(_view(segment, view_counts) for segment in topic_videos),
+                ))
     return result, issues
 
 
@@ -920,6 +984,7 @@ def build_llm_schedule_context(
                 "topic_name": str(tier.get("topic_name") or ""),
                 "posts": _number(tier.get("posts")),
                 "views": _number(tier.get("views")),
+                "views_scope": str(tier.get("views_scope") or ""),
                 "period_count": _number(tier.get("period_count") or tier.get("days")),
                 "period_unit": str(tier.get("period_unit") or "day"),
                 "remark": str(tier.get("remark") or ""),
@@ -1000,10 +1065,11 @@ LLM_SCHEDULE_PROMPT = """你是 VideoFlow 投稿排期 Agent。请根据提供�
 1. 只安排今天及以后、且在活动 start_date 到 deadline（含首尾）的投稿。
 2. 普通档同一 topic_id 的奖励可以累积，但稿数条件取各自档位的最高要求；“单条/单稿/每条/均播 N”表示对应档位是 N 播放/稿，不要把无播放要求的稿数档乘上播放档的播放量。
 3. 周期档从 deadline 倒推，每个周期独立可选；每个周期的稿件必须落在该周期内。周期奖励按总 reward / period_count 计算。
-4. 刷播完成优先级高于每天 8 稿上限：默认每天按 8 稿装载并尽量优先填满更早日期，但若按每天 8 稿会导致刷播无法在活动截止日前完成，允许提前投稿并突破每天 8 稿上限；每天超过 10 稿时标记 high_workload 风险。你只需返回每天的稿数；系统会按全天均匀分布生成具体时间和随机分钟，并按稿件 number 顺序绑定 ready 稿件。
-5. mandatory_requirements 是程序计算出的必须完成清单。你必须为其中每个未完成 requirement 安排足够投稿和刷播；不得基于奖励、工作量或主观判断跳过活动。
-6. 总刷播不超过每天 1800，必须在活动截止日前完成。没有 ready 稿件时可以输出待制作预留槽。
-7. missing topic_id、缺日期、已过期活动不要安排。只有输入明确标记为 excluded 的活动不需安排。
+4. 周期档的 views 是该档位在整个活动期的累计播放目标，不按周期重复；kind=periodic_views 的 requirement 只安排刷播，不额外安排投稿。
+5. 刷播完成优先级高于每天 8 稿上限：默认每天按 8 稿装载并尽量优先填满更早日期，但若按每天 8 稿会导致刷播无法在活动截止日前完成，允许提前投稿并突破每天 8 稿上限；每天超过 10 稿时标记 high_workload 风险。你只需返回每天的稿数；系统会按全天均匀分布生成具体时间和随机分钟，并按稿件 number 顺序绑定 ready 稿件。
+6. mandatory_requirements 是程序计算出的必须完成清单。你必须为其中每个未完成 requirement 安排足够投稿和刷播；不得基于奖励、工作量或主观判断跳过活动。
+7. 总刷播不超过每天 1800，必须在活动截止日前完成。没有 ready 稿件时可以输出待制作预留槽。
+8. missing topic_id、缺日期、已过期活动不要安排。只有输入明确标记为 excluded 的活动不需安排。
 
 为控制输出长度，不要展开每一条投稿槽，也不要返回 scheduled_at 或 segment_id。只返回 JSON，不要 Markdown：
 {
