@@ -25,6 +25,126 @@ from bilibili_api.utils.picture import Picture
 from loguru import logger
 
 
+class BilibiliUploadError(RuntimeError):
+    """A stage-aware upload failure safe for user-facing notifications."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        stage: str,
+        event: str,
+        attempts: int,
+        submit_started: bool,
+    ):
+        super().__init__(message)
+        self.stage = stage
+        self.event = event
+        self.attempts = attempts
+        self.submit_started = submit_started
+
+
+class _UploadAttemptTracker:
+    """Record the last uploader event without exposing credentials or payloads."""
+
+    _STAGE_LABELS = {
+        "STARTING": "启动上传",
+        "PREUPLOAD": "获取上传信息",
+        "PREUPLOAD_FAILED": "获取上传信息",
+        "PRE_PAGE": "视频预上传",
+        "PRE_CHUNK": "上传视频分片",
+        "AFTER_CHUNK": "上传视频分片",
+        "CHUNK_FAILED": "上传视频分片",
+        "PRE_PAGE_SUBMIT": "合并视频分片",
+        "PAGE_SUBMIT_FAILED": "合并视频分片",
+        "AFTER_PAGE_SUBMIT": "视频分片已合并",
+        "AFTER_PAGE": "视频分片上传完成",
+        "PRE_COVER": "上传封面",
+        "AFTER_COVER": "封面上传完成",
+        "COVER_FAILED": "上传封面",
+        "PRE_SUBMIT": "提交稿件",
+        "SUBMIT_FAILED": "提交稿件",
+        "AFTER_SUBMIT": "稿件提交响应已收到",
+        "COMPLETE": "上传完成",
+        "FAILED": "上传失败",
+    }
+    _MILESTONES = {
+        "PREUPLOAD": "开始获取上传信息",
+        "PRE_PAGE": "视频预上传完成",
+        "PRE_PAGE_SUBMIT": "开始合并视频分片",
+        "AFTER_PAGE_SUBMIT": "视频分片合并完成",
+        "PRE_COVER": "开始上传封面",
+        "AFTER_COVER": "封面上传完成",
+        "PRE_SUBMIT": "开始提交稿件",
+        "AFTER_SUBMIT": "已收到稿件提交响应",
+        "COMPLETE": "上传完成",
+    }
+
+    def __init__(self, attempt: int, max_attempts: int):
+        self.attempt = attempt
+        self.max_attempts = max_attempts
+        self.event = "STARTING"
+        self.submit_started = False
+        self.chunks_ok = 0
+        self.chunks_failed = 0
+
+    def record(self, payload=None, *args) -> None:
+        # bilibili-api's __ALL__ event passes one
+        # {"name": ..., "data": (...)} dictionary. Keep the fallback form for
+        # callers that invoke the tracker directly in tests or tooling.
+        if isinstance(payload, dict) and "name" in payload:
+            name = payload.get("name")
+        else:
+            name = payload
+        event = str(name or "").upper()
+        if not event:
+            return
+        self.event = event
+        if event == "PRE_SUBMIT":
+            self.submit_started = True
+        elif event == "AFTER_CHUNK":
+            self.chunks_ok += 1
+        elif event == "CHUNK_FAILED":
+            self.chunks_failed += 1
+
+        if event in self._MILESTONES:
+            logger.info(
+                "[B站上传] attempt={}/{} event={} stage={}",
+                self.attempt,
+                self.max_attempts,
+                event,
+                self.stage_label,
+            )
+        elif event == "CHUNK_FAILED":
+            logger.warning(
+                "[B站上传] attempt={}/{} 分片失败 ok={} failed={}",
+                self.attempt,
+                self.max_attempts,
+                self.chunks_ok,
+                self.chunks_failed,
+            )
+
+    @property
+    def stage_label(self) -> str:
+        return self._STAGE_LABELS.get(self.event, self.event or "未知阶段")
+
+    def summary(self) -> str:
+        return (
+            f"event={self.event}, stage={self.stage_label}, "
+            f"submit_started={self.submit_started}, "
+            f"chunks_ok={self.chunks_ok}, chunks_failed={self.chunks_failed}"
+        )
+
+
+def _is_empty_json_response_error(exc: Exception) -> bool:
+    message = str(exc)
+    return (
+        isinstance(exc, TypeError)
+        and "NoneType" in message
+        and "not subscriptable" in message
+    )
+
+
 def _bilibili_space_headers(mid: int) -> dict[str, str]:
     return {
         "User-Agent": (
@@ -961,84 +1081,133 @@ async def upload_video(
     # Convert credential
     bili_cred = cred.to_bili_api()
 
-    # Build page list
-    page = video_uploader.VideoUploaderPage(
-        path=file_path,
-        title=page_title or os.path.splitext(os.path.basename(file_path))[0],
-        description=desc,
-    )
+    def build_uploader():
+        page = video_uploader.VideoUploaderPage(
+            path=file_path,
+            title=page_title or os.path.splitext(os.path.basename(file_path))[0],
+            description=desc,
+        )
 
-    # Build meta
-    if cover_path:
-        cover = cover_path
-    else:
-        cover = _default_cover()
-    meta = video_uploader.VideoMeta(
-        tid=tid,
-        title=title,
-        desc=desc or title,
-        cover=cover,
-        tags=tags,
-        topic=topic_id,
-        mission_id=mission_id,
-        original=original,
-        source=source or None,
-        recreate=recreate,
-        no_reprint=no_reprint,
-        open_elec=open_elec,
-        up_selection_reply=up_selection_reply,
-        up_close_danmu=up_close_danmu,
-        up_close_reply=up_close_reply,
-        lossless_music=lossless_music,
-        dolby=dolby,
-        dynamic=dynamic or None,
-        delay_time=delay_time,
-        watermark=watermark,
-    )
-    if neutral_mark:
-        meta.neutral_mark = neutral_mark
+        if cover_path:
+            cover = cover_path
+        else:
+            cover = _default_cover()
+        meta = video_uploader.VideoMeta(
+            tid=tid,
+            title=title,
+            desc=desc or title,
+            cover=cover,
+            tags=tags,
+            topic=topic_id,
+            mission_id=mission_id,
+            original=original,
+            source=source or None,
+            recreate=recreate,
+            no_reprint=no_reprint,
+            open_elec=open_elec,
+            up_selection_reply=up_selection_reply,
+            up_close_danmu=up_close_danmu,
+            up_close_reply=up_close_reply,
+            lossless_music=lossless_music,
+            dolby=dolby,
+            dynamic=dynamic or None,
+            delay_time=delay_time,
+            watermark=watermark,
+        )
+        if neutral_mark:
+            meta.neutral_mark = neutral_mark
 
-    # B站 v3 submit API uses human_type2 (type2 system) alongside tid.
-    # bilibili_api's VideoMeta.__dict__() only emits tid, not human_type2.
-    # Patch it to include human_type2 so the partition is correct.
-    if type_id is not None:
-        _orig_dict = type(meta).__dict__["__dict__"]
+        # B站 v3 submit API uses human_type2 (type2 system) alongside tid.
+        # bilibili_api's VideoMeta.__dict__() only emits tid, not human_type2.
+        if type_id is not None:
+            _orig_dict = type(meta).__dict__["__dict__"]
 
-        def _patched_dict(self) -> dict:
-            d = _orig_dict(self)
-            d["human_type2"] = type_id
-            return d
+            def _patched_dict(self) -> dict:
+                d = _orig_dict(self)
+                d["human_type2"] = type_id
+                return d
 
-        import types
-        meta.__dict__ = types.MethodType(_patched_dict, meta)
+            import types
+            meta.__dict__ = types.MethodType(_patched_dict, meta)
 
-    # Choose line
-    line = None
-    if line_name:
+        line = None
+        if line_name:
+            try:
+                line = video_uploader.Lines(line_name)
+            except ValueError:
+                pass
+
+        uploader = _FallbackVideoUploader(
+            pages=[page],
+            meta=meta,
+            credential=bili_cred,
+            line=line,
+        )
         try:
-            line = video_uploader.Lines(line_name)
-        except ValueError:
-            pass
+            payload = dict(meta.__dict__())
+            payload.pop("videos", None)
+            logger.info(
+                "[上传提交] type_id={} human_type2={} tid={}",
+                type_id,
+                payload.get("human_type2"),
+                payload.get("tid"),
+            )
+            logger.info("[上传提交] payload keys: {}", list(payload.keys()))
+        except Exception as exc:
+            logger.warning("[上传提交] 无法记录提交数据: {}", exc)
+        return uploader
 
-    # Create uploader and start
-    uploader = _FallbackVideoUploader(
-        pages=[page],
-        meta=meta,
-        credential=bili_cred,
-        line=line,
-    )
+    max_attempts = 2
+    last_exc: Exception | None = None
+    last_tracker: _UploadAttemptTracker | None = None
+    for attempt in range(1, max_attempts + 1):
+        tracker = _UploadAttemptTracker(attempt, max_attempts)
+        uploader = build_uploader()
+        uploader.add_event_listener("__ALL__", tracker.record)
+        try:
+            result = await uploader.start()
+            if not isinstance(result, dict) or not result.get("bvid"):
+                raise RuntimeError("B站稿件提交返回空结果或缺少 bvid")
+            return result
+        except Exception as exc:
+            last_exc = exc
+            last_tracker = tracker
+            logger.opt(exception=exc).error(
+                "[B站上传] attempt={}/{} 失败 {}",
+                attempt,
+                max_attempts,
+                tracker.summary(),
+            )
+            can_retry = (
+                attempt < max_attempts
+                and _is_empty_json_response_error(exc)
+                and not tracker.submit_started
+            )
+            if can_retry:
+                logger.warning(
+                    "[B站上传] {}阶段收到空响应，尚未提交稿件；"
+                    "丢弃本次上传会话并自动重试一次",
+                    tracker.stage_label,
+                )
+                await asyncio.sleep(2)
+                continue
+            break
 
-    # Log the submit payload for debugging
-    try:
-        payload = dict(meta.__dict__())
-        payload.pop("videos", None)  # remove bulky video list
-        logger.info(f"[上传提交] type_id={type_id} human_type2={payload.get('human_type2')} tid={payload.get('tid')}")
-        logger.info(f"[上传提交] payload keys: {list(payload.keys())}")
-    except Exception as e:
-        logger.warning(f"[上传提交] 无法记录提交数据: {e}")
-
-    result = await uploader.start()
-    return result
+    assert last_exc is not None and last_tracker is not None
+    if last_tracker.submit_started:
+        outcome = "投稿提交阶段结果不明，未自动重试以避免重复投稿"
+    elif _is_empty_json_response_error(last_exc):
+        outcome = "B站上传接口返回空响应，自动重试后仍失败"
+    else:
+        outcome = f"{type(last_exc).__name__}: {last_exc}"
+    raise BilibiliUploadError(
+        f"B站上传失败（阶段：{last_tracker.stage_label}，"
+        f"事件：{last_tracker.event}，尝试：{last_tracker.attempt} 次）：{outcome}",
+        stage=last_tracker.stage_label,
+        event=last_tracker.event,
+        attempts=last_tracker.attempt,
+        submit_started=last_tracker.submit_started,
+    ) from last_exc
 
 
 def upload_video_sync(

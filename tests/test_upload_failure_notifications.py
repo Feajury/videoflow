@@ -4,6 +4,7 @@ from datetime import datetime
 from pathlib import Path
 import re
 from types import SimpleNamespace
+import traceback
 import unittest
 from unittest.mock import Mock
 
@@ -26,7 +27,8 @@ class UploadFailureNotificationTests(unittest.TestCase):
         self.clock = Mock()
         self.clock.monotonic.return_value = 100.0
         self.env = {
-            "datetime": datetime, "time": self.clock, "re": re, "logger": Mock(),
+            "datetime": datetime, "time": self.clock, "re": re, "traceback": traceback,
+            "logger": Mock(),
             "_UPLOAD_FAILURE_NOTICES": {}, "_send_feishu": Mock(return_value=True),
             "_log_upload": Mock(), "app": self.app, "request": request, "jsonify": jsonify,
             "load_segments": Mock(side_effect=lambda: [self.segment]),
@@ -80,6 +82,10 @@ class UploadFailureNotificationTests(unittest.TestCase):
                 self.assertIsNone(self.segment["scheduled_at"])
                 self.assertNotIn("upload_started_at", self.segment)
                 self.env["save_segments"].assert_called()
+                self.assertTrue(any(
+                    "Traceback (most recent call last)" in str(call.args[0])
+                    for call in self.env["_log_upload"].call_args_list
+                ))
 
     def test_success_does_not_send_failure_notification(self):
         for source in ("manual", "scheduled"):
@@ -154,6 +160,7 @@ class UploadFailureNotificationTests(unittest.TestCase):
         for error, category in (
             ("Cookie missing", "登录凭证"), ("Request timed out", "超时"),
             ("HTTP 429", "限流"), ("Connection refused", "网络连接"),
+            ("B站上传接口返回空响应", "空响应"),
             ("code=-101 private details", "错误码：-101"),
         ):
             with self.subTest(error=error):

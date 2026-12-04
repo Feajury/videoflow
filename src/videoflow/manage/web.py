@@ -23,6 +23,7 @@ import sys
 import tempfile
 import threading
 import time
+import traceback
 import unicodedata
 import uuid
 from datetime import datetime, timedelta
@@ -31,7 +32,7 @@ from pathlib import Path
 import requests
 from flask import Flask, Response, jsonify, render_template_string, request
 from loguru import logger
-from .biliac_contract import validate_analysis_outputs, parse_runner_output
+from .biliac_contract import validate_analysis_outputs
 from .earnings import attribute_earnings, record_id
 
 from . import scanner, processor
@@ -96,6 +97,7 @@ _GOLIVE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."
 _BILIAC_ACTIVITY_LIST_PATH = os.path.join(_GOLIVE_DIR, "bilibili_activity_agent", "activity_list.json")
 _BILIAC_SYNC_JSON_PATH = os.path.join(_GOLIVE_DIR, "bilibili_activity_agent", "ai_analysis_reports", "side_data_sync.json")
 _BILIAC_LOG_PATH = os.path.join(_GOLIVE_DIR, "bilibili_activity_agent", "logs", "bilibili_activity_agent.log")
+_BILIAC_RUN_RECORD_PATH = os.path.join(_GOLIVE_DIR, "bilibili_activity_agent", ".videoflow-workbench-run.json")
 _SCREENSHOTS_DIR = os.path.join(DATA_DIR, "screenshots")
 _BILIBILI_COLLECTIONS_SCAN_PATH = os.path.join(DATA_DIR, "bilibili_collections_scan.json")
 _BILIBILI_COLLECTIONS_PLAN_PATH = os.path.join(DATA_DIR, "bilibili_collections_plan.json")
@@ -444,6 +446,8 @@ def _notify_upload_failure(
             reason = "上传或网络请求超时"
         elif "429" in error or "限流" in error or "频繁" in error:
             reason = "接口限流或操作过于频繁"
+        elif "空响应" in error or "empty response" in lowered:
+            reason = "B站上传接口返回空响应"
         elif any(word in lowered for word in ("connect", "network", "dns", "网络")):
             reason = "网络连接失败"
         else:
@@ -5903,6 +5907,9 @@ def _refresh_workbench_playback_views() -> int:
 _BILIAC_AGENT_LOCK = threading.Lock()
 _BILIAC_PYTHON = "/Users/springmac/miniconda3/envs/golive/bin/python"
 _BILIAC_RUNNER_PATH = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", "scripts", "run_biliac_agent.py"))
+_BILIAC_TOTAL_TIMEOUT_SECONDS = 60 * 60
+_BILIAC_HEARTBEAT_STALE_SECONDS = 10 * 60
+_BILIAC_START_GRACE_SECONDS = 20
 
 
 def _active_biliac_runner_pids() -> list[int]:
@@ -5927,6 +5934,182 @@ def _active_biliac_runner_pids() -> list[int]:
         if pid != current_pid:
             pids.append(pid)
     return pids
+
+
+def _biliac_datetime(value) -> datetime | None:
+    try:
+        parsed = datetime.fromisoformat(str(value or "").replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return None
+    return parsed if parsed.tzinfo else parsed.astimezone()
+
+
+def _load_biliac_run_record() -> dict:
+    try:
+        with open(_BILIAC_RUN_RECORD_PATH, encoding="utf-8") as run_file:
+            record = json.load(run_file)
+    except (OSError, ValueError, json.JSONDecodeError):
+        return {}
+    return record if isinstance(record, dict) else {}
+
+
+def _biliac_record_matches(state: dict, record: dict) -> bool:
+    token = str(state.get("biliac_run_token") or "")
+    return bool(token) and str(record.get("token") or "") == token
+
+
+def _classify_biliac_run(state: dict, record: dict, active_pids: list[int], now: datetime) -> dict:
+    """Decide whether a persisted running state is live, recoverable or stale."""
+    if state.get("biliac_status") != "running":
+        return {"action": "settled"}
+
+    record_matches = _biliac_record_matches(state, record)
+    started_at = _biliac_datetime(state.get("biliac_started_at"))
+    try:
+        state_pid = int(state.get("biliac_pid") or 0)
+    except (TypeError, ValueError):
+        state_pid = 0
+    try:
+        record_pid = int(record.get("pid") or 0) if record_matches else 0
+    except (TypeError, ValueError):
+        record_pid = 0
+    active = {int(pid) for pid in active_pids}
+    runner_pid = state_pid if state_pid in active else (record_pid if record_pid in active else 0)
+
+    if not runner_pid and active and not state_pid:
+        return {"action": "running", "pid": 0}
+    if runner_pid:
+        if started_at and now - started_at >= timedelta(seconds=_BILIAC_TOTAL_TIMEOUT_SECONDS):
+            return {"action": "timeout", "pid": runner_pid, "reason": "total"}
+        if record_matches:
+            heartbeat_at = _biliac_datetime(record.get("heartbeat_at"))
+            if heartbeat_at and now - heartbeat_at >= timedelta(seconds=_BILIAC_HEARTBEAT_STALE_SECONDS):
+                return {"action": "timeout", "pid": runner_pid, "reason": "heartbeat"}
+        return {"action": "running", "pid": runner_pid}
+
+    if record_matches and record.get("status") in {"success", "partial", "failed"}:
+        payload = record.get("payload")
+        if isinstance(payload, dict):
+            return {"action": "finalize", "payload": payload, "phase": record.get("phase") or state.get("biliac_phase")}
+        return {"action": "stale", "reason": "missing_payload"}
+    if not started_at or now - started_at >= timedelta(seconds=_BILIAC_START_GRACE_SECONDS):
+        return {"action": "stale", "reason": "runner_missing"}
+    return {"action": "starting"}
+
+
+def _stop_biliac_runner(pid: int) -> None:
+    """Stop one timed-out runner and any descendants it started."""
+    if not pid:
+        return
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        try:
+            os.killpg(int(pid), sig)
+        except (ProcessLookupError, PermissionError, ValueError, OSError):
+            try:
+                os.kill(int(pid), sig)
+            except (ProcessLookupError, PermissionError, ValueError, OSError):
+                return
+        if sig == signal.SIGTERM:
+            deadline = time.time() + 5
+            while time.time() < deadline and _pid_alive(pid):
+                time.sleep(0.2)
+
+
+def _apply_biliac_agent_payload(payload: dict, phase: str) -> None:
+    """Validate and commit one Biliac protocol payload."""
+    finished_at = datetime.now().astimezone().isoformat(timespec="seconds")
+    status = payload.get("status")
+    if status != "success":
+        error = payload.get("error") or {}
+        _set_biliac_state(
+            biliac_status="partial" if status == "partial" else "failed",
+            biliac_run_id=payload.get("trace_id", ""),
+            biliac_phase=phase,
+            biliac_summary=payload.get("summary") or "Biliac 任务未完成",
+            biliac_error=str(error.get("message") or payload.get("summary") or "未知错误"),
+            biliac_pid=0,
+            biliac_heartbeat_at="",
+            biliac_finished_at=finished_at,
+        )
+        return
+
+    summary = payload.get("summary") or "Biliac 任务完成"
+    if phase == "analyze":
+        validation_error = validate_analysis_outputs(payload, os.path.dirname(_BILIAC_SYNC_JSON_PATH))
+        if validation_error:
+            _set_biliac_state(
+                biliac_status="partial", biliac_phase=phase,
+                biliac_run_id=payload.get("trace_id", ""), biliac_summary=summary,
+                biliac_error=validation_error,
+                biliac_pid=0, biliac_heartbeat_at="", biliac_finished_at=finished_at,
+            )
+            return
+        sync_result = _run_side_postings_sync(dry_run=True)
+        if not sync_result.get("ok"):
+            _set_biliac_state(
+                biliac_status="failed", biliac_phase=phase,
+                biliac_summary=summary, biliac_error=sync_result.get("error", "同步失败"),
+                biliac_pid=0, biliac_heartbeat_at="", biliac_finished_at=finished_at,
+            )
+            return
+        _set_biliac_state(
+            sync_delta=_parse_sync_delta(sync_result.get("output", "")),
+            sync_run_id=payload.get("trace_id", ""),
+            sync_applied_at="",
+        )
+    _set_biliac_state(
+        biliac_status="success", biliac_phase=phase,
+        biliac_run_id=payload.get("trace_id", ""),
+        biliac_artifacts=payload.get("artifacts", []),
+        biliac_tool_results=payload.get("tool_results", []),
+        biliac_summary=summary, biliac_error="",
+        biliac_pid=0, biliac_heartbeat_at="", biliac_finished_at=finished_at,
+    )
+
+
+def _reconcile_biliac_state() -> dict:
+    """Recover a runner result or close a stale running state after restarts."""
+    with _WORKBENCH_STATE_LOCK:
+        state = _load_workbench_state()
+    if state.get("biliac_status") != "running":
+        return state
+
+    record = _load_biliac_run_record()
+    decision = _classify_biliac_run(
+        state, record, _active_biliac_runner_pids(), datetime.now().astimezone(),
+    )
+    action = decision.get("action")
+    if action in {"running", "starting", "settled"}:
+        return state
+    if action == "finalize":
+        phase = str(decision.get("phase") or state.get("biliac_phase") or "analyze")
+        _apply_biliac_agent_payload(decision["payload"], phase)
+        logger.info("[工作台] 已从持久化 runner 结果恢复 Biliac 状态 phase={}", phase)
+        with _WORKBENCH_STATE_LOCK:
+            return _load_workbench_state()
+
+    reason = str(decision.get("reason") or "")
+    if action == "timeout":
+        _stop_biliac_runner(int(decision.get("pid") or 0))
+        error = (
+            "Biliac 心跳超过 10 分钟，已停止执行进程，请重新运行分析。"
+            if reason == "heartbeat"
+            else "Biliac 运行超过 60 分钟，已停止执行进程，请重新运行分析。"
+        )
+    elif reason == "missing_payload":
+        error = "Biliac runner 已结束，但没有可恢复的结果回执，请重新运行分析。"
+    else:
+        error = "Biliac 执行进程已中断：管理后台重启后未找到 runner，请重新运行分析。"
+    _set_biliac_state(
+        biliac_status="failed",
+        biliac_error=error,
+        biliac_pid=0,
+        biliac_heartbeat_at="",
+        biliac_finished_at=datetime.now().astimezone().isoformat(timespec="seconds"),
+    )
+    logger.warning("[工作台] Biliac 运行状态已失联并自动回收：action={} reason={}", action, reason)
+    with _WORKBENCH_STATE_LOCK:
+        return _load_workbench_state()
 
 
 def _load_biliac_activity_list() -> list[dict]:
@@ -5988,78 +6171,62 @@ def _workbench_sync_detail_names() -> dict[str, list[str]]:
         return {"new_postings": [], "expired_live": []}
 
 
-def _run_biliac_agent_task(objective: str, phase: str, allowed_tools: list[str]) -> None:
-    """Run the installed Biliac runtime and then import its exported plan."""
+def _run_biliac_agent_task(process, phase: str, run_token: str) -> None:
+    """Wait for one runner and reconcile its persisted result."""
+    timed_out = False
+    stdout = stderr = ""
     try:
-        result = subprocess.run(
-            [_BILIAC_PYTHON, _BILIAC_RUNNER_PATH, "--objective", objective, "--allowed-tools", json.dumps(allowed_tools)],
-            capture_output=True, text=True, timeout=3600, cwd=_GOLIVE_DIR,
-        )
-        payload = parse_runner_output(result.stdout)
-        if payload is None:
+        try:
+            stdout, stderr = process.communicate(timeout=_BILIAC_TOTAL_TIMEOUT_SECONDS)
+        except subprocess.TimeoutExpired:
+            timed_out = True
+            _stop_biliac_runner(process.pid)
+            try:
+                stdout, stderr = process.communicate(timeout=2)
+            except subprocess.TimeoutExpired:
+                stdout, stderr = "", ""
+
+        if timed_out:
             _set_biliac_state(
-                biliac_status="failed", biliac_phase=phase, biliac_summary="",
-                biliac_error="Biliac 未返回有效任务结果：" + (result.stderr or result.stdout or "无输出")[-1200:],
-                biliac_finished_at=datetime.now().astimezone().isoformat(timespec="seconds"),
-            )
-            return
-        status = payload.get("status")
-        if result.returncode != 0 or status != "success":
-            error = payload.get("error") or {}
-            _set_biliac_state(
-                biliac_status="partial" if status == "partial" else "failed",
-                biliac_run_id=payload.get("trace_id", ""),
+                biliac_status="failed",
                 biliac_phase=phase,
-                biliac_summary=payload.get("summary") or "Biliac 任务未完成",
-                biliac_error=str(error.get("message") or result.stderr.strip() or payload.get("summary") or "未知错误"),
+                biliac_error="Biliac 运行超过 60 分钟，已停止执行进程，请重新运行分析。",
+                biliac_pid=0,
+                biliac_heartbeat_at="",
                 biliac_finished_at=datetime.now().astimezone().isoformat(timespec="seconds"),
             )
             return
 
-        summary = payload.get("summary") or "Biliac 任务完成"
-        if phase == "analyze":
-            validation_error = validate_analysis_outputs(payload, os.path.dirname(_BILIAC_SYNC_JSON_PATH))
-            if validation_error:
-                _set_biliac_state(
-                    biliac_status="partial", biliac_phase=phase,
-                    biliac_run_id=payload.get("trace_id", ""), biliac_summary=summary,
-                    biliac_error=validation_error,
-                    biliac_finished_at=datetime.now().astimezone().isoformat(timespec="seconds"),
-                )
-                return
-            sync_result = _run_side_postings_sync(dry_run=True)
-            if not sync_result.get("ok"):
-                _set_biliac_state(
-                    biliac_status="failed", biliac_phase=phase,
-                    biliac_summary=summary, biliac_error=sync_result.get("error", "同步失败"),
-                    biliac_finished_at=datetime.now().astimezone().isoformat(timespec="seconds"),
-                )
-                return
+        _reconcile_biliac_state()
+        with _WORKBENCH_STATE_LOCK:
+            state = _load_workbench_state()
+        if state.get("biliac_status") == "running" and state.get("biliac_run_token") == run_token:
+            detail = (stderr or stdout or "无输出").strip()[-1200:]
             _set_biliac_state(
-                sync_delta=_parse_sync_delta(sync_result.get("output", "")),
-                sync_run_id=payload.get("trace_id", ""),
-                sync_applied_at="",
+                biliac_status="failed",
+                biliac_phase=phase,
+                biliac_error="Biliac runner 已退出，但未写回有效结果：" + detail,
+                biliac_pid=0,
+                biliac_heartbeat_at="",
+                biliac_finished_at=datetime.now().astimezone().isoformat(timespec="seconds"),
             )
-        _set_biliac_state(
-            biliac_status="success", biliac_phase=phase,
-            biliac_run_id=payload.get("trace_id", ""),
-            biliac_artifacts=payload.get("artifacts", []),
-            biliac_tool_results=payload.get("tool_results", []),
-            biliac_summary=summary, biliac_error="",
-            biliac_finished_at=datetime.now().astimezone().isoformat(timespec="seconds"),
-        )
     except Exception as exc:
-        logger.exception("[工作台] Biliac 任务失败：{}", exc)
-        _set_biliac_state(
-            biliac_status="failed", biliac_phase=phase,
-            biliac_summary="", biliac_error=f"{type(exc).__name__}: {exc}",
-            biliac_finished_at=datetime.now().astimezone().isoformat(timespec="seconds"),
-        )
+        logger.exception("[工作台] Biliac 任务协调失败：{}", exc)
+        with _WORKBENCH_STATE_LOCK:
+            state = _load_workbench_state()
+        if state.get("biliac_status") == "running" and state.get("biliac_run_token") == run_token:
+            _set_biliac_state(
+                biliac_status="failed", biliac_phase=phase,
+                biliac_summary="", biliac_error=f"{type(exc).__name__}: {exc}",
+                biliac_pid=0, biliac_heartbeat_at="",
+                biliac_finished_at=datetime.now().astimezone().isoformat(timespec="seconds"),
+            )
     finally:
         _BILIAC_AGENT_LOCK.release()
 
 
 def _start_biliac_agent_task(*, phase: str) -> bool:
+    _reconcile_biliac_state()
     if not _BILIAC_AGENT_LOCK.acquire(blocking=False):
         return False
     active_pids = _active_biliac_runner_pids()
@@ -6079,22 +6246,48 @@ def _start_biliac_agent_task(*, phase: str) -> bool:
             "bili_fetch_activities", "bili_mark_expired", "bili_analyze_activity",
             "bili_analyze_tougao", "bili_analyze_zhibo", "bili_generate_execution_plan",
         ]
+    run_token = uuid.uuid4().hex
+    started_at = datetime.now().astimezone().isoformat(timespec="seconds")
     _set_biliac_state(
         biliac_status="running", biliac_phase=phase, biliac_error="",
         biliac_summary="", biliac_run_id="", biliac_artifacts=[], biliac_tool_results=[],
         sync_delta={}, sync_run_id="", sync_applied_at="",
-        biliac_started_at=datetime.now().astimezone().isoformat(timespec="seconds"),
-        biliac_finished_at="",
+        biliac_started_at=started_at, biliac_finished_at="",
+        biliac_run_token=run_token, biliac_pid=0, biliac_heartbeat_at=started_at,
     )
+    command = [
+        _BILIAC_PYTHON, _BILIAC_RUNNER_PATH,
+        "--objective", objective,
+        "--allowed-tools", json.dumps(allowed_tools),
+        "--phase", phase,
+        "--run-token", run_token,
+        "--run-state-path", _BILIAC_RUN_RECORD_PATH,
+    ]
+    try:
+        process = subprocess.Popen(
+            command, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True, cwd=_GOLIVE_DIR, start_new_session=True,
+        )
+    except Exception as exc:
+        _set_biliac_state(
+            biliac_status="failed", biliac_phase=phase,
+            biliac_error=f"无法启动 Biliac runner：{type(exc).__name__}: {exc}",
+            biliac_pid=0, biliac_heartbeat_at="",
+            biliac_finished_at=datetime.now().astimezone().isoformat(timespec="seconds"),
+        )
+        _BILIAC_AGENT_LOCK.release()
+        return False
+    _set_biliac_state(biliac_pid=process.pid)
     threading.Thread(
         target=_run_biliac_agent_task,
-        args=(objective, phase, allowed_tools),
+        args=(process, phase, run_token),
         name=f"biliac-{phase}", daemon=True,
     ).start()
     return True
 
 
 def _workbench_snapshot() -> dict:
+    _reconcile_biliac_state()
     _refresh_postings_data()
     activities = [dict(activity) for activity in POSTINGS_DATA]
     saved_status = _load_side_postings_status()
@@ -6242,6 +6435,7 @@ def api_workbench():
 
 @app.route("/api/workbench/activity-log")
 def api_workbench_activity_log():
+    _reconcile_biliac_state()
     with _WORKBENCH_STATE_LOCK:
         state = _load_workbench_state()
     lines = []
@@ -6268,6 +6462,10 @@ def api_workbench_refresh(card):
         return jsonify({"ok": False, "error": "未知工作台卡片"}), 400
     if card == "activity":
         if not _start_biliac_agent_task(phase="analyze"):
+            with _WORKBENCH_STATE_LOCK:
+                state = _load_workbench_state()
+            if state.get("biliac_status") == "failed" and state.get("biliac_error"):
+                return jsonify({"ok": False, "error": state["biliac_error"]}), 500
             return jsonify({"ok": False, "error": "Biliac Agent 正在运行，请稍候"}), 409
         return jsonify({"ok": True, "started": True, **_workbench_snapshot()}), 202
     return jsonify({"ok": True, **_workbench_snapshot()})
@@ -7973,8 +8171,12 @@ def api_upload():
         seg["scheduled_at"] = None  # 清空定时，避免调度器无限重试
         seg.pop("upload_started_at", None)
         save_segments(segs)
-        _log_upload(f"[手动上传] 失败 segment={segment_id}: {e}", level="error")
-        logger.error(f"[上传] 失败 segment={segment_id}: {e}")
+        stack = traceback.format_exc()
+        _log_upload(
+            f"[手动上传] 失败 segment={segment_id}: {e}\n{stack}",
+            level="error",
+        )
+        logger.opt(exception=e).error(f"[上传] 失败 segment={segment_id}: {e}")
         _notify_upload_failure(segment_id, str(e), "手动上传", failed_segment)
         return jsonify({"ok": False, "error": str(e)})
 
@@ -8727,6 +8929,9 @@ def _load_workbench_state() -> dict:
             "biliac_error": "",
             "biliac_started_at": "",
             "biliac_finished_at": "",
+            "biliac_run_token": "",
+            "biliac_pid": 0,
+            "biliac_heartbeat_at": "",
             "sync_delta": {"postings_added": 0, "postings_updated": 0, "live_added": 0, "expired": 0},
             "sync_applied_at": "",
         }
@@ -8748,6 +8953,9 @@ def _load_workbench_state() -> dict:
     state.setdefault("biliac_error", "")
     state.setdefault("biliac_started_at", "")
     state.setdefault("biliac_finished_at", "")
+    state.setdefault("biliac_run_token", "")
+    state.setdefault("biliac_pid", 0)
+    state.setdefault("biliac_heartbeat_at", "")
     state.setdefault("sync_delta", {"postings_added": 0, "postings_updated": 0, "live_added": 0, "expired": 0})
     state.setdefault("sync_applied_at", "")
     return state
@@ -13901,6 +14109,7 @@ def _workbench_activity_sync_loop():
     last_run_date = str(_load_workbench_state().get("biliac_started_at") or "")[:10]
     while True:
         try:
+            _reconcile_biliac_state()
             now = datetime.now()
             today = now.date().isoformat()
             if now.hour >= 6 and last_run_date != today:
@@ -14034,8 +14243,12 @@ def _trigger_scheduled_upload(segment_id: str):
         seg["scheduled_at"] = None  # 清空定时，避免调度器无限重试
         seg.pop("upload_started_at", None)
         save_segments(segs)
-        _log_upload(f"[定时调度] 失败 segment={segment_id}: {e}", level="error")
-        logger.error(f"[定时] 上传失败 segment={segment_id}: {e}")
+        stack = traceback.format_exc()
+        _log_upload(
+            f"[定时调度] 失败 segment={segment_id}: {e}\n{stack}",
+            level="error",
+        )
+        logger.opt(exception=e).error(f"[定时] 上传失败 segment={segment_id}: {e}")
         _notify_upload_failure(segment_id, str(e), "定时上传", failed_segment)
 
 
