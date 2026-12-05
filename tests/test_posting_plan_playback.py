@@ -35,3 +35,49 @@ def test_periodic_views_use_one_tier_level_target_for_playback_queue():
     assert result["videos"] == [{"bv": "BV1TEST", "target": 800}]
     assert "目标 1,000" in result["reasoning"]
 
+
+def test_per_post_views_allocates_exact_deficit_per_video():
+    calculate = _load_playback_target_calculator()
+    plan = [{
+        "type": "normal",
+        "topic_id": 22,
+        "posts": 5,
+        "views": 0,
+        "per_post_views": 200,
+        "views_scope": "tier",
+    }]
+    videos = [
+        {"topic_id": 22, "upload_result": {"bvid": f"BV{i}"}}
+        for i in range(1, 6)
+    ]
+    current = {"BV1": 203, "BV2": 199, "BV3": 198, "BV4": 205, "BV5": 190}
+    result = calculate(plan, videos, current)
+    by_bv = {item["bv"]: item["target"] for item in result["videos"]}
+    assert by_bv == {"BV1": 0, "BV2": 1, "BV3": 2, "BV4": 0, "BV5": 10}
+    assert "单稿≥200" in result["reasoning"]
+
+
+def test_per_post_views_combined_with_higher_total_views():
+    calculate = _load_playback_target_calculator()
+    plan = [{
+        "type": "normal",
+        "topic_id": 33,
+        "posts": 3,
+        "views": 1000,
+        "per_post_views": 200,
+        "views_scope": "tier",
+    }]
+    videos = [
+        {"topic_id": 33, "upload_result": {"bvid": "BV1"}},
+        {"topic_id": 33, "upload_result": {"bvid": "BV2"}},
+        {"topic_id": 33, "upload_result": {"bvid": "BV3"}},
+    ]
+    # BV1=500, BV2=100 (+100->200), BV3=50 (+150->200) => projected=900, remaining=100 => ceil(100/3)=34 each
+    current = {"BV1": 500, "BV2": 100, "BV3": 50}
+    result = calculate(plan, videos, current)
+    by_bv = {item["bv"]: item["target"] for item in result["videos"]}
+    assert by_bv == {"BV1": 34, "BV2": 134, "BV3": 184}
+    # After allocation every video >= 200 and total >= 1000
+    assert all(current[bv] + by_bv[bv] >= 200 for bv in current)
+    assert sum(current[bv] + by_bv[bv] for bv in current) >= 1000
+

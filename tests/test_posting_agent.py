@@ -222,8 +222,49 @@ def test_large_normal_batch_continues_into_the_next_adjacent_date():
     status = {"a1": {"plan": [{"type": "normal", "topic_id": 1, "posts": 11, "views": 0, "reward": 1}]}}
     activity = {**_activity(), "start_time": "2026-09-13", "deadline": "2026-09-14"}
     plan = plan_posting([activity], status, [], {}, date(2026, 9, 13))
-    assert [slot["date"] for slot in plan["posting_slots"]].count("2026-09-13") == 5
-    assert [slot["date"] for slot in plan["posting_slots"]].count("2026-09-14") == 6
+    assert [slot["date"] for slot in plan["posting_slots"]].count("2026-09-13") == 8
+    assert [slot["date"] for slot in plan["posting_slots"]].count("2026-09-14") == 3
+
+
+def test_normal_batch_fills_remaining_today_capacity_and_carries_over_contiguously():
+    activities = [
+        {"id": "periodic", "name": "周期活动", "start_time": "2026-12-06", "deadline": "2026-12-06"},
+        {"id": "early", "name": "早到期5稿", "start_time": "2026-12-01", "deadline": "2026-12-24"},
+        {"id": "later", "name": "晚到期3稿", "start_time": "2026-12-01", "deadline": "2026-12-31"},
+    ]
+    status = {
+        "periodic": {"plan": [{"type": "periodic", "topic_id": 10, "posts": 1, "period_count": 1, "period_unit": "day", "views": 0}]},
+        "early": {"plan": [{"type": "normal", "topic_id": 20, "posts": 5, "views": 0}]},
+        "later": {"plan": [{"type": "normal", "topic_id": 30, "posts": 3, "views": 0}]},
+    }
+    segments = [{
+        "id": f"pub-{i}", "status": "uploaded", "topic_id": 99,
+        "upload_result": {"uploaded_at": f"2026-12-05T0{i}:00:00"},
+    } for i in range(4)]
+    plan = plan_posting(activities, status, segments, {}, date(2026, 12, 5))
+    slots = plan["posting_slots"]
+    day1 = [s for s in slots if s["date"] == "2026-12-05"]
+    day2 = [s for s in slots if s["date"] == "2026-12-06"]
+    assert [s["activity_id"] for s in day1] == ["early"] * 4
+    assert [s["activity_id"] for s in day2] == ["early", "periodic", "later", "later", "later"]
+
+
+def test_normal_activities_stay_contiguous_across_days_in_deadline_order():
+    activities = [
+        {"id": "a1", "name": "活动1", "start_time": "2026-12-05", "deadline": "2026-12-20"},
+        {"id": "a2", "name": "活动2", "start_time": "2026-12-05", "deadline": "2026-12-25"},
+        {"id": "a3", "name": "活动3", "start_time": "2026-12-05", "deadline": "2026-12-30"},
+    ]
+    status = {
+        "a1": {"plan": [{"type": "normal", "topic_id": 1, "posts": 5, "views": 0}]},
+        "a2": {"plan": [{"type": "normal", "topic_id": 2, "posts": 8, "views": 0}]},
+        "a3": {"plan": [{"type": "normal", "topic_id": 3, "posts": 3, "views": 0}]},
+    }
+    plan = plan_posting(activities, status, [], {}, date(2026, 12, 5))
+    slots = plan["posting_slots"]
+    assert [s["date"] for s in slots].count("2026-12-05") == 8
+    assert [s["date"] for s in slots].count("2026-12-06") == 8
+    assert [s["activity_id"] for s in slots] == ["a1"] * 5 + ["a2"] * 8 + ["a3"] * 3
 
 
 def test_posting_order_prioritizes_earlier_deadline():
@@ -251,6 +292,61 @@ def test_post_only_tier_does_not_multiply_single_post_view_tier():
     requirement = next(item for item in plan["requirements"] if item["kind"] == "normal")
     assert requirement["posts_required"] == 15
     assert requirement["views_required"] == 600
+
+
+def test_normal_tier_explicit_views_overrides_per_post_remark():
+    status = {"a1": {"game_type": "__any__", "plan": [
+        {"type": "normal", "topic_id": 1, "posts": 2, "views": 4000, "remark": "单稿1000", "reward": 20000},
+        {"type": "normal", "topic_id": 1, "posts": 5, "views": 8000, "remark": "单稿1000", "reward": 30000},
+    ]}}
+    plan = plan_posting([_activity()], status, [], {}, date(2026, 9, 13))
+    requirement = next(item for item in plan["requirements"] if item["kind"] == "normal")
+    assert requirement["posts_required"] == 5
+    assert requirement["views_required"] == 8000
+    assert requirement["per_post_views"] is False
+
+
+def test_normal_tier_structured_per_post_views_tracks_per_video_deficit():
+    status = {"a1": {"game_type": "__any__", "plan": [
+        {"type": "normal", "topic_id": 1, "posts": 5, "views": 0, "per_post_views": 200, "views_scope": "tier"},
+    ]}}
+    segments = [
+        {"id": f"s{i}", "status": "uploaded", "topic_id": 1,
+         "upload_result": {"bvid": f"BV{i}", "uploaded_at": "2026-09-13T08:00:00"}}
+        for i in range(1, 6)
+    ]
+    # Total is 1005 >= 1000, yet BV2/BV3/BV5 are below 200 (deficit = 1 + 2 + 10 = 13)
+    view_counts = {"BV1": 213, "BV2": 199, "BV3": 198, "BV4": 205, "BV5": 190}
+    plan = plan_posting([_activity()], status, segments, view_counts, date(2026, 9, 13))
+    requirement = next(item for item in plan["requirements"] if item["kind"] == "normal")
+    assert requirement["views_required"] == 1000
+    assert requirement["views_remaining"] == 13
+    assert requirement["per_post_views"] is True
+
+
+def test_title_prefix_and_suffix_apply_without_duplication():
+    from videoflow.manage.posting_agent import resolve_upload_title
+    seg = {"id": "s1", "number": 1, "status": "ready", "game_type": "原神", "title": "深渊满星"}
+    title, _ = resolve_upload_title(seg, title_prefix="【活动】", title_suffix="【B站笑点大赛】")
+    assert title == "【活动】原神01：深渊满星【B站笑点大赛】"
+
+    # Already having the same prefix/suffix must not duplicate them.
+    seg_dup = {
+        "id": "s2", "number": 2, "status": "ready", "title_source": "manual_confirmed",
+        "full_name": "【活动】深渊满星【B站笑点大赛】",
+    }
+    title2, _ = resolve_upload_title(seg_dup, title_prefix="【活动】", title_suffix="【B站笑点大赛】")
+    assert title2 == "【活动】深渊满星【B站笑点大赛】"
+
+    # Calendar preview from plan_posting also reflects activity title_prefix/title_suffix.
+    status = {"a1": {
+        "game_type": "原神",
+        "title_prefix": "【前缀】",
+        "title_suffix": "【后缀】",
+        "plan": [{"type": "normal", "topic_id": 1, "posts": 1, "views": 0}],
+    }}
+    plan = plan_posting([_activity()], status, [seg], {}, date(2026, 9, 13))
+    assert plan["posting_slots"][0]["segment_title"] == "【前缀】原神01：深渊满星【后缀】"
 
 
 def test_activity_game_binding_only_uses_matching_ready_segments():

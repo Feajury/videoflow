@@ -82,18 +82,31 @@ def _policy(saved: dict[str, Any]) -> str:
 
 
 def _per_post_views(tier: dict[str, Any]) -> bool:
-    """Only explicit, manually entered wording changes the default aggregate rule."""
+    """Whether a tier enforces a per-video minimum view threshold.
+
+    Explicit ``per_post_views`` > 0 always enables per-post enforcement.
+    Otherwise, ``views_scope='post'`` enables it, ``views_scope='tier'`` or a
+    normal tier with an explicit total ``views`` disables remark inference, and
+    legacy records with ``views == 0`` fall back to remark wording.
+    """
+    if _number(tier.get("per_post_views")) > 0:
+        return True
     scope = str(tier.get("views_scope") or "").strip().lower()
     if scope == "post":
         return True
     if scope == "tier":
+        return False
+    if not _is_periodic_tier(tier) and _number(tier.get("views")) > 0:
         return False
     remark = str(tier.get("remark") or "")
     return any(word in remark for word in ("单稿", "每稿", "每条", "单条", "均播"))
 
 
 def _per_post_threshold(tier: dict[str, Any]) -> int:
-    """Extract an explicit per-video target from the human-entered remark."""
+    """Return the per-video minimum view threshold for one tier."""
+    explicit = _number(tier.get("per_post_views"))
+    if explicit > 0:
+        return explicit
     remark = str(tier.get("remark") or "")
     match = re.search(r"(?:单稿|每稿|每条|单条|均播)\s*(?:播放量?|播放)?\s*(\d+)", remark)
     if match:
@@ -120,15 +133,17 @@ def _tier_required_posts(tier: dict[str, Any]) -> int:
 def _tier_required_views(tier: dict[str, Any]) -> int:
     """Return the tier-level cumulative view target.
 
-    New periodic plans store ``views`` as the cumulative target for the whole
-    tier.  Legacy or explicitly scoped per-post plans multiply by the tier's
-    total post count.
+    A tier may specify a total ``views`` target, a ``per_post_views`` floor, or
+    both; the effective cumulative target is the larger of the explicit total
+    and ``posts * per_post_views``.
     """
-    if _per_post_views(tier):
-        return _tier_required_posts(tier) * _per_post_threshold(tier)
-    views = _number(tier.get("views"))
-    if views:
-        return views
+    explicit_total = _number(tier.get("views"))
+    per_post_total = (
+        _tier_required_posts(tier) * _per_post_threshold(tier)
+        if _per_post_views(tier) else 0
+    )
+    if explicit_total or per_post_total:
+        return max(explicit_total, per_post_total)
     # Preserve older manually saved plans which recorded a cumulative target
     # in the remark before the dedicated periodic view field existed.
     remark = str(tier.get("remark") or "")
@@ -152,13 +167,33 @@ def _view(segment: dict[str, Any], view_counts: dict[str, int]) -> int:
     return _number(view_counts.get(_segment_bvid(segment)))
 
 
-def resolve_upload_title(segment: dict[str, Any]) -> tuple[str, str]:
+def apply_title_affixes(title: str, prefix: str = "", suffix: str = "") -> str:
+    """Prepend/append optional activity title prefix and suffix without duplicating."""
+    result = str(title or "").strip()
+    clean_prefix = str(prefix or "").strip()
+    clean_suffix = str(suffix or "").strip()
+    if clean_prefix and not result.startswith(clean_prefix):
+        result = f"{clean_prefix}{result}"
+    if clean_suffix and not result.endswith(clean_suffix):
+        result = f"{result}{clean_suffix}"
+    return result
+
+
+def resolve_upload_title(
+    segment: dict[str, Any],
+    *,
+    title_prefix: str = "",
+    title_suffix: str = "",
+) -> tuple[str, str]:
     """Return the timed-upload title and its source, preserving human choices."""
+    prefix = str(title_prefix or segment.get("title_prefix") or "").strip()
+    suffix = str(title_suffix or segment.get("title_suffix") or "").strip()
+
     source = str(segment.get("title_source") or "").strip()
     if source in {"manual", "manual_confirmed"}:
         title = str(segment.get("full_name") or segment.get("title") or "").strip()
         if title:
-            return title, "人工确认"
+            return apply_title_affixes(title, prefix, suffix), "人工确认"
 
     suggestions = segment.get("title_suggestions")
     if isinstance(suggestions, list):
@@ -167,7 +202,7 @@ def resolve_upload_title(segment: dict[str, Any]) -> tuple[str, str]:
             game_type = str(segment.get("game_type") or "").strip()
             number = _number(segment.get("number"))
             title = f"{game_type}{number:02d}：{suggestion}" if game_type and number else suggestion
-            return title, "大模型推荐"
+            return apply_title_affixes(title, prefix, suffix), "大模型推荐"
 
     file_name = str(segment.get("file_name") or segment.get("file_path") or "untitled")
     clip_title = str(segment.get("title") or "").strip()
@@ -175,7 +210,7 @@ def resolve_upload_title(segment: dict[str, Any]) -> tuple[str, str]:
     game_type = str(segment.get("game_type") or "").strip()
     number = _number(segment.get("number"))
     title = f"{game_type}{number:02d}：{clip_title}" if game_type and number else clip_title
-    return title, "剪辑文件名"
+    return apply_title_affixes(title, prefix, suffix), "剪辑文件名"
 
 
 @dataclass
@@ -300,19 +335,34 @@ def confirmed_requirements(
                 posts = max((_number(t.get("posts")) for t in normal), default=0)
                 per_post_tiers = [t for t in normal if _per_post_views(t)]
                 per_post = bool(per_post_tiers)
+                total_views_required = max((_number(t.get("views")) for t in normal), default=0)
+                total_views_done = sum(_view(s, view_counts) for s in topic_videos)
+                total_deficit = max(0, total_views_required - total_views_done)
                 if per_post:
-                    # Do not multiply a post-only higher tier into a lower
-                    # single-video-view tier.  E.g. 15 posts + (6 posts, each
-                    # 100 views) means 15 posts and only 6×100 views, not
-                    # 15×600 views.
-                    per_post_count = max((_number(t.get("posts")) for t in per_post_tiers), default=0)
-                    per_post_view = max((_per_post_threshold(t) for t in per_post_tiers), default=0)
-                    views_required = per_post_count * per_post_view
-                    views_done = sum(sorted((min(_view(s, view_counts), per_post_view) for s in topic_videos), reverse=True)[:per_post_count])
+                    # Evaluate per-video floors on the highest-view videos so a
+                    # post-only higher tier is not multiplied by a lower tier's
+                    # per-video threshold, while still honouring any explicit
+                    # total-view requirement alongside the per-video floor.
+                    sorted_views = sorted((_view(s, view_counts) for s in topic_videos), reverse=True)
+                    max_per_post_count = max((_number(t.get("posts")) for t in per_post_tiers), default=0)
+                    slot_floors = [0] * max_per_post_count
+                    for t in per_post_tiers:
+                        cnt = _number(t.get("posts"))
+                        floor = _per_post_threshold(t)
+                        for idx in range(cnt):
+                            if floor > slot_floors[idx]:
+                                slot_floors[idx] = floor
+                    per_post_required = sum(slot_floors)
+                    per_post_deficit = sum(
+                        max(0, floor - (sorted_views[idx] if idx < len(sorted_views) else 0))
+                        for idx, floor in enumerate(slot_floors)
+                    )
+                    views_required = max(total_views_required, per_post_required)
+                    views_remaining = max(total_deficit, per_post_deficit)
+                    views_done = max(0, views_required - views_remaining)
                 else:
-                    views = max((_number(t.get("views")) for t in normal), default=0)
-                    views_done = sum(_view(s, view_counts) for s in topic_videos)
-                    views_required = views
+                    views_required = total_views_required
+                    views_done = total_views_done
                 result.append(Requirement(
                     id=f"{activity_id}:{topic_id}:normal", activity_id=activity_id,
                     activity_name=str(activity.get("name") or ""), topic_id=topic_id,
@@ -572,32 +622,62 @@ def plan_posting(
     # than the actual first post date, so computing it up front would retain a
     # stale calendar whenever posting order changes.
     #
-    # Normal (non-periodic) contributions are deliberately batched by
-    # activity/topic into adjacent chronological publishing slots.  A batch may
-    # cross midnight; it is not a "same calendar day" rule.  Periodic
-    # requirements must retain their own windows and continue to be distributed
-    # inside those windows.
+    # Periodic requirements are placed first inside their own independent
+    # windows so their fixed-window slots are accounted for in daily capacity
+    # (and automatically credit any same-activity/topic normal requirement).
+    # Normal requirements then stream sequentially in deadline order across
+    # remaining daily capacity (<= DAILY_POSTING_TARGET), flowing continuously
+    # across midnight rather than jumping ahead to hunt for a single-day whole
+    # block.  Carryover slots are placed at the front of the next day so
+    # adjacent posts belong to the same activity without unnecessary switching.
     # Playback-only requirements will later enter the playback calendar but do not need
     # another upload reservation.  In particular, a fully committed set of
     # scheduled posts may still need views after publication.
     remaining = [r for r in requirements if r.posts_remaining > 0]
-    # Each normal activity/topic receives one contiguous chronological block.
-    # Its day queue deliberately crosses midnight when possible: the first
-    # half takes late slots on day D and the second half takes early slots on
-    # D+1.  That is closer to a production batch than spreading every post
-    # over a full calendar day.
-    normal_day_queues: dict[tuple[str, int], list[tuple[date, bool]]] = {}
-    while remaining:
-        # Posting order is deadline-first.  Reward and playback efficiency are
-        # useful for playback allocation, but must not push a near-expiry
-        # activity behind one that ends later.
+    carryover_insert_pos: dict[date, int] = defaultdict(int)
+
+    def _earliest_day_for(req: Requirement) -> date:
+        earliest = max(today, manual_calendar_anchor, req.start)
+        if live_today and earliest == today and today_not_before.date() > today:
+            earliest += timedelta(days=1)
+        return earliest
+
+    def _record_slot(req: Requirement, day: date, *, is_carryover: bool = False) -> None:
+        entry = {
+            "activity_id": req.activity_id, "activity_name": req.activity_name, "topic_id": req.topic_id,
+            "topic_name": req.topic_name, "date": day.isoformat(), "segment_id": None, "status": "待制作投稿",
+            "requirement_ids": [req.id], "game_type": req.game_type,
+        }
+        if is_carryover:
+            pos = carryover_insert_pos[day]
+            reserved_days[day].insert(pos, entry)
+            carryover_insert_pos[day] = pos + 1
+        else:
+            reserved_days[day].append(entry)
+        scheduled.append(entry)
+        for other in list(remaining):
+            if other.activity_id == req.activity_id and other.topic_id == req.topic_id and other.start <= day <= other.end:
+                other.posts_done += 1
+                if other.id != req.id:
+                    entry["requirement_ids"].append(other.id)
+                if other.posts_remaining == 0:
+                    remaining.remove(other)
+        if req in remaining and req.posts_remaining == 0:
+            remaining.remove(req)
+
+    # Pass 1: Periodic requirements stay spread inside their exact independent
+    # windows.  Placing them first ensures normal streaming respects periodic
+    # capacity usage and avoids over-scheduling when an activity has both a
+    # periodic tier and a normal tier on the same topic.
+    while True:
+        periodic_remaining = [r for r in remaining if r.kind != "normal"]
+        if not periodic_remaining:
+            break
         req = min(
-            remaining,
+            periodic_remaining,
             key=lambda r: (r.end, r.start, r.activity_id, r.topic_id, r.id),
         )
-        earliest_day = max(today, manual_calendar_anchor, req.start)
-        if live_today and earliest_day == today and today_not_before.date() > today:
-            earliest_day += timedelta(days=1)
+        earliest_day = _earliest_day_for(req)
         candidate_days = ([] if earliest_day > req.end else [
             earliest_day + timedelta(days=i)
             for i in range((req.end - earliest_day).days + 1)
@@ -606,151 +686,108 @@ def plan_posting(
             issues.append({"activity_id": req.activity_id, "activity_name": req.activity_name, "code": "expired_requirement", "message": f"{req.id} 已无可投稿自然日"})
             remaining.remove(req)
             continue
-        if req.kind == "normal":
-            batch_key = (req.activity_id, req.topic_id)
-            if batch_key not in normal_day_queues:
-                # One upload can fulfil every normal requirement for the same
-                # activity/topic, so use the largest remaining count as the
-                # number of physical posts in this batch.
-                batch_posts = max(
-                    (other.posts_remaining for other in remaining
-                     if other.kind == "normal" and other.activity_id == req.activity_id
-                     and other.topic_id == req.topic_id),
-                    default=req.posts_remaining,
-                )
-                # Playback completion takes priority over the 8-post daily soft
-                # target: if placing the first post after `playback_deadline`
-                # would leave too few days to finish playback before `end`,
-                # restrict placement to `[earliest_day .. playback_deadline]`
-                # even when that requires exceeding 8 posts on a day.
-                effective_capacity = max(1, daily_playback_capacity)
-                latest_playback_first_days = []
-                for other in remaining:
-                    if (
-                        other.kind == "normal"
-                        and other.activity_id == req.activity_id
-                        and other.topic_id == req.topic_id
-                        and other.views_remaining > 0
-                        and not had_uploaded_posts.get(other.id)
-                    ):
-                        days_needed = math.ceil(other.views_remaining / effective_capacity)
-                        req_latest = other.end - timedelta(days=max(0, days_needed - 1))
-                        committed_day = committed_first_day.get(other.id)
-                        if committed_day is None or committed_day > req_latest:
-                            latest_playback_first_days.append(req_latest)
-                if latest_playback_first_days:
-                    playback_deadline = max(earliest_day, min(latest_playback_first_days))
-                    placement_window = [d for d in candidate_days if d <= playback_deadline] or candidate_days
-                else:
-                    placement_window = candidate_days
+        day = min(candidate_days, key=lambda candidate: (len(reserved_days[candidate]), candidate))
+        _record_slot(req, day)
 
-                # Keep a normal activity's uploads as one chronological
-                # block.  Prefer the earliest day that can accommodate the
-                # *whole* block below the soft threshold.  Splitting across
-                # midnight is a fallback for a large block or a crowded
-                # window; it must not be the default because another ordinary
-                # activity would otherwise land between the two halves.
-                whole_block_days = [
-                    candidate for candidate in placement_window
-                    if len(reserved_days[candidate]) + batch_posts <= DAILY_POSTING_TARGET
-                ]
-                late_count = batch_posts // 2
-                early_count = batch_posts - late_count
-                usable_pairs = [
-                    candidate for candidate in placement_window
-                    if candidate + timedelta(days=1) in placement_window
-                    and len(reserved_days[candidate]) + late_count <= DAILY_POSTING_TARGET
-                    and len(reserved_days[candidate + timedelta(days=1)]) + early_count <= DAILY_POSTING_TARGET
-                ]
-                # A completely blank day near the deadline must not win over
-                # an earlier two-day block that is equally below capacity.
-                # Compare completion dates, so a same-day full block still
-                # wins when it is genuinely earlier.
-                if whole_block_days and (not usable_pairs or whole_block_days[0] <= usable_pairs[0] + timedelta(days=1)):
-                    normal_day_queues[batch_key] = [(whole_block_days[0], False)] * batch_posts
-                else:
-                    # When a full-day block cannot fit, prefer the earliest
-                    # adjacent pair that keeps *both* halves under the same
-                    # soft threshold.  This is the normal path for a 10-post
-                    # activity beside already committed work: waiting until
-                    # its deadline for a completely empty day is not a
-                    # sensible trade-off.
-                    # There is intentionally no hard daily post cap.  When
-                    # every adjacent pair is already above the soft marker,
-                    # choose the least-loaded pair instead of deferring a
-                    # normal batch to its deadline.  The overload will remain
-                    # visible as a risk, but it is preferable to a needless
-                    # last-day spike.
-                    all_pairs = [
-                        candidate for candidate in placement_window
-                        if candidate + timedelta(days=1) in placement_window
-                    ]
-                    pair_candidates = usable_pairs or all_pairs
-                    if pair_candidates and batch_posts > 1:
-                        # Within the normal 8-slot target, fill the earliest
-                        # usable pair.  Only an already-overloaded fallback is
-                        # balanced by load first.
-                        first_day = (usable_pairs[0] if usable_pairs else min(
-                            pair_candidates,
-                            key=lambda candidate: (
-                                max(len(reserved_days[candidate]) + late_count,
-                                    len(reserved_days[candidate + timedelta(days=1)]) + early_count),
-                                len(reserved_days[candidate]) + len(reserved_days[candidate + timedelta(days=1)]),
-                                candidate,
-                            ),
-                        ))
-                        second_day = first_day + timedelta(days=1)
-                        normal_day_queues[batch_key] = (
-                            [(first_day, False)] * late_count
-                            + [(second_day, True)] * early_count
-                        )
-                    else:
-                        # Requirements arrive in earliest-deadline order.
-                        # Fill the earliest day still below the normal target
-                        # before looking farther ahead; only exceed it
-                        # when every available day in this activity window is
-                        # already at it.
-                        under_soft_limit = [
-                            candidate for candidate in placement_window
-                            if len(reserved_days[candidate]) < DAILY_POSTING_TARGET
-                        ]
-                        placement_candidates = under_soft_limit or placement_window
-                        first_day = min(
-                            placement_candidates,
-                            key=lambda candidate: (candidate if under_soft_limit else len(reserved_days[candidate]), candidate),
-                        )
-                        second_day = first_day + timedelta(days=1)
-                        if batch_posts > 1 and second_day in placement_window:
-                            normal_day_queues[batch_key] = (
-                                [(first_day, False)] * late_count
-                                + [(second_day, True)] * early_count
-                            )
-                        else:
-                            normal_day_queues[batch_key] = [(first_day, False)] * batch_posts
-            day, insert_early = normal_day_queues[batch_key].pop(0)
-        else:
-            # Periodic requirements stay spread inside their exact independent
-            # windows, rather than being pulled into a normal-post batch.
-            day = min(candidate_days, key=lambda candidate: (len(reserved_days[candidate]), candidate))
-        entry = {"activity_id": req.activity_id, "activity_name": req.activity_name, "topic_id": req.topic_id,
-                 "topic_name": req.topic_name, "date": day.isoformat(), "segment_id": None, "status": "待制作投稿",
-                 "requirement_ids": [req.id], "game_type": req.game_type}
-        if req.kind == "normal" and insert_early:
-            # This is the after-midnight half of a normal batch, so place it
-            # before other work already assigned on that natural day.
-            reserved_days[day].insert(0, entry)
-        else:
-            reserved_days[day].append(entry)
-        scheduled.append(entry)
-        for other in list(remaining):
-            if other.activity_id == req.activity_id and other.topic_id == req.topic_id and other.start <= day <= other.end:
-                other.posts_done += 1
-                entry["requirement_ids"].append(other.id) if other.id != req.id else None
-                if other.posts_remaining == 0:
-                    remaining.remove(other)
-        # A requirement can still be open only for views.  It needs no more upload slots.
-        if req in remaining and req.posts_remaining == 0:
+    # Pass 2: Normal requirements stream sequentially in deadline order.
+    # Each activity/topic fills remaining daily slots (< DAILY_POSTING_TARGET)
+    # continuously across adjacent days so posts stay contiguous without
+    # bouncing between activities.
+    while remaining:
+        req = min(
+            remaining,
+            key=lambda r: (r.end, r.start, r.activity_id, r.topic_id, r.id),
+        )
+        earliest_day = _earliest_day_for(req)
+        candidate_days = ([] if earliest_day > req.end else [
+            earliest_day + timedelta(days=i)
+            for i in range((req.end - earliest_day).days + 1)
+        ])
+        if not candidate_days:
+            issues.append({"activity_id": req.activity_id, "activity_name": req.activity_name, "code": "expired_requirement", "message": f"{req.id} 已无可投稿自然日"})
             remaining.remove(req)
+            continue
+
+        # One upload can fulfil every normal requirement for the same
+        # activity/topic, so use the largest remaining count as the number of
+        # physical posts in this batch.
+        batch_posts = max(
+            (other.posts_remaining for other in remaining
+             if other.kind == "normal" and other.activity_id == req.activity_id
+             and other.topic_id == req.topic_id),
+            default=req.posts_remaining,
+        )
+        # Playback completion takes priority over the 8-post daily soft target:
+        # if placing the first post after `playback_deadline` would leave too
+        # few days to finish playback before `end`, anchor the first post in
+        # `[earliest_day .. playback_deadline]` even if that exceeds 8 posts.
+        effective_capacity = max(1, daily_playback_capacity)
+        latest_playback_first_days = []
+        for other in remaining:
+            if (
+                other.kind == "normal"
+                and other.activity_id == req.activity_id
+                and other.topic_id == req.topic_id
+                and other.views_remaining > 0
+                and not had_uploaded_posts.get(other.id)
+            ):
+                days_needed = math.ceil(other.views_remaining / effective_capacity)
+                req_latest = other.end - timedelta(days=max(0, days_needed - 1))
+                committed_day = committed_first_day.get(other.id)
+                if committed_day is None or committed_day > req_latest:
+                    latest_playback_first_days.append(req_latest)
+        if latest_playback_first_days:
+            playback_deadline = max(earliest_day, min(latest_playback_first_days))
+            first_post_window = [d for d in candidate_days if d <= playback_deadline] or candidate_days
+        else:
+            first_post_window = candidate_days
+
+        under_soft_in_first = [d for d in first_post_window if len(reserved_days[d]) < DAILY_POSTING_TARGET]
+        planned_days: list[date] = []
+        posts_left = batch_posts
+
+        if under_soft_in_first:
+            start_day = under_soft_in_first[0]
+        else:
+            # Every day before playback_deadline (or in the whole window) is
+            # already at/above the soft target.  Anchor at least one post on
+            # the least-loaded day in `first_post_window` so playback starts on
+            # time, then continue streaming into remaining days.
+            start_day = min(first_post_window, key=lambda d: (len(reserved_days[d]), d))
+            planned_days.append(start_day)
+            posts_left -= 1
+
+        stream_window = [d for d in candidate_days if d >= start_day]
+        # Track tentative load so multi-day streaming and overload balancing
+        # account for slots already assigned within this batch.
+        projected_load = {d: len(reserved_days[d]) for d in stream_window}
+        for d in planned_days:
+            projected_load[d] += 1
+
+        for d in stream_window:
+            if posts_left <= 0:
+                break
+            free = max(0, DAILY_POSTING_TARGET - projected_load[d])
+            take = min(posts_left, free)
+            if take > 0:
+                planned_days.extend([d] * take)
+                projected_load[d] += take
+                posts_left -= take
+
+        # No hard daily post cap: if the window's remaining <8 capacity is
+        # exhausted, balance the leftover posts across `stream_window` by
+        # lowest load (tie-break earliest date) so the batch stays contiguous
+        # without an unnecessary last-day spike.
+        while posts_left > 0:
+            day_pick = min(stream_window, key=lambda d: (projected_load[d], d))
+            planned_days.append(day_pick)
+            projected_load[day_pick] += 1
+            posts_left -= 1
+
+        planned_days.sort()
+        first_batch_day = planned_days[0]
+        for day in planned_days:
+            _record_slot(req, day, is_carryover=(day > first_batch_day))
 
     # Playback completion takes priority over the 8-post daily soft target.
     # If global playback contention still leaves a requirement short of views
@@ -816,8 +853,17 @@ def plan_posting(
         # reloading the whole segment library.  Match the timed uploader's
         # exact title-selection priority, rather than always showing the
         # older clip title.
+        saved_entry = saved_status.get(str(item.get("activity_id") or ""))
+        prefix = str(saved_entry.get("title_prefix") or "").strip() if isinstance(saved_entry, dict) else ""
+        suffix = str(saved_entry.get("title_suffix") or "").strip() if isinstance(saved_entry, dict) else ""
         item["segment_name"] = str(segment.get("file_name") or segment.get("id") or "")
-        item["segment_title"], item["segment_title_source"] = resolve_upload_title(segment)
+        item["segment_title"], item["segment_title_source"] = resolve_upload_title(
+            segment, title_prefix=prefix, title_suffix=suffix,
+        )
+        if prefix:
+            item["title_prefix"] = prefix
+        if suffix:
+            item["title_suffix"] = suffix
         item["file_path"] = str(segment.get("file_path") or "")
         item["status"] = "ready"
 
