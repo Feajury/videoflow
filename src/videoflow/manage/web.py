@@ -5890,8 +5890,8 @@ def _workbench_playback_candidates(activities: list[dict], saved_status: dict, s
             continue
         # 投稿页按话题结算播放目标：同一话题多个档位同时校验总播放与单稿最低播放。
         calculated_gap = _calculate_playback_targets_from_plan(plan, matched, view_counts)
-        has_playback_gap = any(int(v.get("target") or 0) > 0 for v in calculated_gap.get("videos", []))
-        if not has_playback_gap:
+        views_remaining = sum(int(v.get("target") or 0) for v in calculated_gap.get("videos", []))
+        if views_remaining <= 0:
             continue
         missing = [
             segment for segment in matched
@@ -5922,7 +5922,7 @@ def _workbench_playback_candidates(activities: list[dict], saved_status: dict, s
             "posts_required": sum(required for required, _, _, _ in topic_stats),
             "views_done": sum(done for _, _, _, done in topic_stats),
             "views_required": sum(required for _, _, required, _ in topic_stats),
-            "views_remaining": sum(view_gaps),
+            "views_remaining": views_remaining,
         })
     return result, groups
 
