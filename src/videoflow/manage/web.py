@@ -646,6 +646,44 @@ _HTML = r"""<!DOCTYPE html>
   .stat-card.clickable:hover{transform:translateY(-2px);box-shadow:0 4px 12px rgba(0,0,0,.12);border-color:#00a1d6}
   .card{background:#fff;border-radius:8px;padding:20px;box-shadow:0 1px 3px rgba(0,0,0,.08);margin-bottom:16px}
   .card h2{font-size:15px;font-weight:600;margin-bottom:12px}
+  .wb-page-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:16px;flex-wrap:wrap}
+  .wb-page-head h1{font-size:24px;line-height:1.2;color:#101828;letter-spacing:-.02em}
+  .wb-page-head p{color:#667085;font-size:12px;margin-top:5px}
+  .wb-activity{position:relative;overflow:hidden;border:1px solid #e4e7ec;border-radius:14px;padding:0;background:#fff;box-shadow:0 2px 10px rgba(16,24,40,.05);margin-bottom:16px}
+  .wb-activity::before{content:"";position:absolute;inset:0 auto 0 0;width:5px;background:linear-gradient(180deg,#00a1d6,#7f56d9)}
+  .wb-activity-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:20px 22px 18px 26px;border-bottom:1px solid #eef2f6}
+  .wb-activity-title{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .wb-activity-title h2{margin:0;font-size:17px;color:#101828}
+  .wb-activity-sub{color:#667085;font-size:12px;margin-top:6px}
+  .wb-activity-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+  .wb-status{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;padding:5px 9px;border-radius:999px;background:#f2f4f7;color:#475467;font-size:11px;font-weight:600}
+  .wb-status::before{content:"";width:7px;height:7px;border-radius:50%;background:#98a2b3}
+  .wb-status.running{background:#fffaeb;color:#b54708}
+  .wb-status.running::before{background:#f79009;box-shadow:0 0 0 3px #fef0c7}
+  .wb-status.success{background:#ecfdf3;color:#087443}
+  .wb-status.success::before{background:#12b76a}
+  .wb-status.danger{background:#fef3f2;color:#b42318}
+  .wb-status.danger::before{background:#f04438}
+  .wb-activity-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:#eef2f6}
+  .wb-activity-metric{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;width:100%;min-height:126px;padding:22px 24px 20px 26px;border:0;background:#fff;color:inherit;font:inherit;text-align:left;text-decoration:none;cursor:pointer;transition:background .15s}
+  .wb-activity-metric:hover{background:#f8fbff}
+  .wb-activity-metric-label{display:block;color:#475467;font-size:13px;font-weight:600}
+  .wb-activity-metric-hint{display:block;color:#98a2b3;font-size:11px;margin-top:7px;line-height:1.5}
+  .wb-activity-number{font-size:42px;line-height:1;font-weight:750;letter-spacing:-.04em;color:#101828;white-space:nowrap}
+  .wb-activity-number.accent{color:#0086b3}
+  .wb-activity-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 20px 11px 26px;background:#fafbfc;border-top:1px solid #eef2f6;flex-wrap:wrap}
+  .wb-activity-foot-links{display:flex;gap:6px;flex-wrap:wrap}
+  .wb-link{display:inline-flex;align-items:center;gap:3px;border:0;background:transparent;color:#475467;text-decoration:none;font-size:12px;font-weight:600;cursor:pointer;padding:4px 2px}
+  .wb-link:hover{color:#0086b3}
+  .wb-alert{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin:0 20px 16px 26px;padding:11px 12px;border:1px solid #fedf89;background:#fffaeb;color:#93370d;border-radius:9px;font-size:12px;line-height:1.55}
+  .wb-alert.danger{border-color:#fecdca;background:#fef3f2;color:#912018}
+  .wb-support-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-bottom:16px}
+  .wb-support-grid>.card{margin:0;border:1px solid #e4e7ec;border-radius:12px;box-shadow:0 1px 4px rgba(16,24,40,.04)}
+  .wb-section-label{display:flex;align-items:center;gap:8px;color:#98a2b3;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;margin:24px 0 10px}
+  .wb-section-label::after{content:"";height:1px;flex:1;background:#e4e7ec}
+  .plan-ai-suggestion summary::-webkit-details-marker{display:none}
+  .plan-ai-suggestion summary::after{content:"展开 ▾";float:right;color:#0086b3;font-weight:500}
+  .plan-ai-suggestion[open] summary::after{content:"收起 ▴"}
   table{width:100%;border-collapse:collapse;font-size:13px}
   th,td{padding:8px 10px;text-align:left;border-bottom:1px solid #eee}
   th{font-weight:600;color:#555;font-size:12px}
@@ -752,6 +790,17 @@ _HTML = r"""<!DOCTYPE html>
     .stat-card .num{font-size:22px}
     .card{padding:14px;overflow-x:auto}
     .card h2{font-size:14px}
+    .wb-page-head{align-items:flex-start;margin-bottom:12px}
+    .wb-page-head h1{font-size:20px}
+    .wb-activity-head{padding:16px 14px 14px 18px;flex-direction:column;gap:12px}
+    .wb-activity-actions{justify-content:flex-start;width:100%}
+    .wb-activity-grid{grid-template-columns:1fr}
+    .wb-activity-metric{min-height:104px;padding:16px 16px 14px 18px}
+    .wb-activity-number{font-size:34px}
+    .wb-activity-foot{padding:10px 14px 10px 18px}
+    .wb-alert{margin:0 12px 12px 18px}
+    .wb-support-grid{grid-template-columns:1fr;gap:12px;margin-bottom:12px}
+    .wb-section-label{margin-top:20px}
     table{font-size:12px}
     th,td{padding:6px 8px}
     .table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
@@ -890,6 +939,7 @@ let _workbenchPlaybackItems = [];
 let _workbenchPlaybackGroups = [];
 let _workbenchActivityDetails = {new_postings:[], expired_live:[]};
 let _workbenchPendingNames = [];
+let _workbenchTodayNewNames = [];
 let _workbenchLogTimer = null;
 
 async function renderDashboard(){
@@ -902,56 +952,63 @@ async function renderDashboard(){
   _workbenchPlaybackGroups = wb.playback?.groups || [];
   _workbenchActivityDetails = wb.activity?.detail_names || {new_postings:[], expired_live:[]};
   _workbenchPendingNames = wb.activity?.pending_analysis_names || [];
-  const activityRefreshButton = wb.activity.agent_status==='running'
-    ? '<button class="btn btn-sm" disabled style="opacity:.65;cursor:wait">⏳ Biliac 分析中…</button>'
-    : `<button class="btn btn-sm" onclick="refreshWorkbenchCard('activity')">${['failed','partial'].includes(wb.activity.agent_status)?'↻ 重试 Biliac 分析':'↻ 刷新'}</button>`;
-  const activityLogButton = '<button class="btn btn-sm" onclick="showWorkbenchActivityLog()">📋 查看日志</button>';
+  _workbenchTodayNewNames = wb.activity?.today_new_names || [];
+  const agentStatus=wb.activity.agent_status||'idle';
+  const agentRunning=agentStatus==='running';
+  const agentFailed=['failed','partial'].includes(agentStatus);
+  const agentError=wb.activity.agent_error||(agentFailed?'Biliac 查询未完成，请手动重试或查看日志。':'');
+  const statusText=agentRunning?'Biliac 查询中':agentStatus==='success'?'今日查询已完成':agentFailed?'Biliac 查询异常':agentStatus==='idle'?'每日 06:00 自动查询':'Biliac 状态待确认';
+  const statusClass=agentRunning?'running':agentStatus==='success'?'success':agentFailed?'danger':'';
+  const activityRefreshButton = agentRunning
+    ? '<button class="btn btn-sm btn-primary" disabled>⏳ 查询中…</button>'
+    : `<button class="btn btn-sm btn-primary" onclick="refreshWorkbenchCard('activity',this)">${agentFailed?'↻ 重新查询':'↻ 手动查询'}</button>`;
+  const activityLogButton = agentFailed ? '<button class="btn btn-sm" onclick="showWorkbenchActivityLog()">查看日志</button>' : '';
   if(_workbenchTimer) clearInterval(_workbenchTimer);
   render(`
-    <div class="page-title">工作台</div>
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;gap:12px;flex-wrap:wrap">
-      <span class="text-muted">每张卡片可单独刷新；工作台每 5 分钟自动刷新</span>
-      <button class="btn btn-sm" onclick="renderDashboard()">↻ 全部刷新</button>
+    <div class="wb-page-head">
+      <div>
+        <h1>工作台</h1>
+        <p>每日自动查询活动，Biliac 分析通过后直接加入投稿活动列表</p>
+      </div>
+      <button class="btn btn-sm" onclick="renderDashboard()">↻ 刷新页面</button>
     </div>
-    <div class="stats">
-      <div class="stat-card"><div class="num">${wb.activity.new_count}</div><div class="label">同步新增投稿活动</div></div>
-      <div class="stat-card"><div class="num">${wb.activity.planning_ready}</div><div class="label">待规划活动</div></div>
-      <div class="stat-card"><div class="num">${wb.materials.count}</div><div class="label">素材缺口</div></div>
-      <div class="stat-card"><div class="num">${wb.playback.count}</div><div class="label">待加入刷播</div></div>
-    </div>
-    <div class="stats" style="align-items:stretch">
-      <div class="card" style="flex:1;min-width:280px;margin:0;border-left:4px solid #00a1d6">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 style="margin:0">活动</h2><div style="display:flex;gap:6px">${activityRefreshButton}${activityLogButton}</div></div>
-        <p style="margin:10px 0">Biliac：<b>${wb.activity.agent_status==='running'?'运行中':wb.activity.agent_status==='success'?'已完成':wb.activity.agent_status==='partial'?'部分完成':wb.activity.agent_status==='failed'?'失败':'未运行'}</b>；当前列表 <b>${wb.activity.fetched_count||0}</b> 个活动。</p>
-        <p style="margin:10px 0;color:#667085;font-size:12px">${wb.activity.sync_available ? `本次同步：新增投稿活动 <b>${wb.activity.new_count}</b> 个；过期活动 <b>${wb.activity.expired_count}</b> 个 <button class="btn btn-sm" onclick="showWorkbenchActivityDetails('new_postings')">新增详情</button> <button class="btn btn-sm" onclick="showWorkbenchActivityDetails('expired_live')">过期详情</button>` : '本次同步统计未就绪，不使用旧结果。'}</p>
-        ${!wb.activity.sync_available && wb.activity.previous_sync_delta ? `<p class="text-muted">上次同步预览：新增投稿 ${wb.activity.previous_sync_delta.postings_added||0} 个，过期 ${wb.activity.previous_sync_delta.expired||0} 个（非本次结果）。</p>` : ''}
-        ${wb.activity.agent_error ? '<div class="msg msg-danger" style="margin:8px 0">'+wb.activity.agent_error+'</div>' : ''}
-        <div class="text-muted" style="font-size:12px">上次刷新：${fmtDate(wb.activity.last_refresh)}</div>
-        <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
-          ${wb.activity.sync_pending ? '<button class="btn btn-primary btn-sm" onclick="confirmWorkbenchActivities()">确认查看并加入投稿活动</button>' : ''}
-          ${wb.activity.planning_ready ? '<button class="btn btn-sm" style="background:#e8f4fd;color:#005c8a" onclick="location.href=\'/side-postings\'">进入投稿活动</button>' : ''}
+    <section class="wb-activity">
+      <div class="wb-activity-head">
+        <div>
+          <div class="wb-activity-title"><h2>活动与投稿排期</h2><span class="wb-status ${statusClass}">${statusText}</span></div>
+          <div class="wb-activity-sub">Biliac 通过后自动进入活动列表，无需人工确认</div>
         </div>
+        <div class="wb-activity-actions">${activityRefreshButton}${activityLogButton}</div>
       </div>
-      <div class="card" style="flex:1;min-width:280px;margin:0;border-left:4px solid #f79009">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 style="margin:0">投稿与排期</h2><button class="btn btn-sm" onclick="refreshWorkbenchCard('posting',this)">↻ 刷新</button></div>
-        <p style="margin:10px 0">待规划活动 <b>${wb.posting.planning_ready}</b> 个；待审核排期 <b>${wb.posting.schedule_pending?'有':'无'}</b>。</p>
-        <p style="margin:10px 0;color:#667085;font-size:12px">投稿规划 AI：分析中 <b>${wb.posting.ai_running||0}</b> 个；排队 <b>${wb.posting.ai_pending||0}</b> 个；已完成 <b>${wb.posting.ai_done||0}</b> 个；失败 <b>${wb.posting.ai_failed||0}</b> 个。</p>
-        <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-sm" style="background:#e8f4fd;color:#005c8a" onclick="location.href='/side-postings'">投稿活动</button><button class="btn btn-sm" onclick="location.href='/posting-agent'">查看排期</button></div>
+      <div class="wb-activity-grid">
+        <button type="button" class="wb-activity-metric" onclick="showWorkbenchNewActivityNames()">
+          <span><span class="wb-activity-metric-label">本日新增活动</span><span class="wb-activity-metric-hint">已自动加入活动列表</span></span>
+          <strong class="wb-activity-number accent">${wb.activity.today_new_count||0}</strong>
+        </button>
+        <button type="button" class="wb-activity-metric" onclick="location.href='/side-postings?filter=planning'">
+          <span><span class="wb-activity-metric-label">待规划活动</span><span class="wb-activity-metric-hint">等待制定投稿规划</span></span>
+          <strong class="wb-activity-number">${wb.posting.planning_ready||0}</strong>
+        </button>
       </div>
-    </div>
-    <div class="stats" style="align-items:stretch">
-      <div class="card" style="flex:1;min-width:280px;margin:0;border-left:4px solid #12b76a">
+      ${agentError ? `<div class="wb-alert ${agentFailed?'danger':''}"><span>${_agentText(agentError)}</span>${agentFailed?'<button class="btn btn-sm" onclick="showWorkbenchActivityLog()">查看日志</button>':''}</div>` : ''}
+      <div class="wb-activity-foot">
+        <span class="text-muted">${agentRunning?'正在查询新活动，页面会自动更新':'工作台每 5 分钟自动刷新'}</span>
+      </div>
+    </section>
+    <div class="wb-support-grid">
+      <div class="card" style="border-left:4px solid #12b76a">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 style="margin:0">素材准备</h2><button class="btn btn-sm" onclick="refreshWorkbenchCard('materials')">↻ 刷新</button></div>
         <p style="margin:10px 0">当前排期有 <b>${wb.materials.count}</b> 条素材缺口。</p>
         ${wb.materials.details?.length ? '<div style="max-height:170px;overflow:auto;font-size:12px;border-top:1px solid #eef0f3;border-bottom:1px solid #eef0f3;padding:4px 0">'+wb.materials.details.map(item=>'<div style="display:flex;justify-content:space-between;gap:8px;padding:4px 0"><span><b>'+_agentText(item.date)+'</b>｜'+_agentText(item.game)+'</span><b style="white-space:nowrap">'+item.count+'稿</b></div>').join('')+'</div>' : '<div class="text-muted" style="font-size:12px">暂无缺口</div>'}
         ${wb.materials.count ? '<div style="margin-top:12px"><button class="btn btn-sm" onclick="location.href=\'/raw-videos\'">查看待剪辑</button></div>' : ''}
       </div>
-      <div class="card" style="flex:1;min-width:280px;margin:0;border-left:4px solid #7f56d9">
+      <div class="card" style="border-left:4px solid #7f56d9">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 style="margin:0">刷播准备</h2><div style="display:flex;gap:6px"><button class="btn btn-sm" onclick="refreshWorkbenchPlaybackViews(this)">🔄 刷新播放量</button><button class="btn btn-sm" onclick="refreshWorkbenchCard('playback',this)">↻ 刷新</button></div></div>
         <p style="margin:10px 0">投稿数量已完成、播放量仍不足且未加入刷播：<b>${wb.playback.count}</b> 个活动。</p>
         ${wb.playback.count ? '<div style="max-height:130px;overflow:auto;font-size:12px">'+_workbenchPlaybackGroups.map(g=>'<div style="padding:4px 0"><b>'+(g.activity_name||'-')+'</b>：已投稿 '+g.posts_done+'/'+g.posts_required+'，播放 '+Number(g.views_done||0).toLocaleString()+'/'+Number(g.views_required||0).toLocaleString()+'，待加入 '+g.video_count+' 条视频</div>').join('')+'</div><div style="margin-top:12px;display:flex;gap:8px"><button class="btn btn-primary btn-sm" onclick="confirmWorkbenchPlayback()">确认加入刷播</button><button class="btn btn-sm" onclick="location.href=\'/playback-queue\'">查看队列</button></div>' : '<div class="text-muted">暂无缺口</div>'}
       </div>
     </div>
+    <div class="wb-section-label">视频进度</div>
     <div class="stats">
       <div class="stat-card"><div class="num">${d.raw_pending}</div><div class="label">待剪辑</div></div>
       <div class="stat-card"><div class="num">${d.raw_processing}</div><div class="label">剪辑中</div></div>
@@ -959,6 +1016,7 @@ async function renderDashboard(){
       <div class="stat-card"><div class="num">${d.seg_scheduled}</div><div class="label">定时发布</div></div>
       <div class="stat-card"><div class="num">${d.seg_uploaded}</div><div class="label">已发布</div></div>
     </div>
+    <div class="wb-section-label">投稿概况</div>
     <div class="stats">
       <div class="stat-card"><div class="num">${pa.pending}</div><div class="label">待参加</div></div>
       <div class="stat-card"><div class="num">${pa.posted}</div><div class="label">已投稿</div></div>
@@ -966,16 +1024,7 @@ async function renderDashboard(){
       <div class="stat-card" title="关联收益累计金额大于 0 的活动，包含已过期活动"><div class="num">${pa.with_earnings}</div><div class="label">有收益的活动</div></div>
       <div class="stat-card" title="已投稿且已过期，关联收益累计金额尚未大于 0"><div class="num">${pa.expired_without_earnings}</div><div class="label">已投稿已过期但无收益</div></div>
     </div>
-    <div class="card">
-      <h2>快速操作</h2>
-      <div class="flex">
-        <button class="btn btn-primary" onclick="scanAndRefresh()">📂 扫描待剪辑</button>
-        <button class="btn btn-success" onclick="location.href='/raw-videos'">✂️ 开始剪辑</button>
-        <button class="btn btn-primary" onclick="location.href='/segments'">📤 去发布</button>
-        <button class="btn" style="background:#e8f4fd;color:#005c8a" onclick="location.href='/side-postings'">📝 投稿活动</button>
-      </div>
-      <div id="scanResult" class="mt-12"></div>
-    </div>
+    <div class="wb-section-label">最近记录</div>
     <div class="card">
       <h2>最近剪辑</h2>
       <div id="recentRaw">${renderRecentRaw(d.raw_recent)}</div>
@@ -1028,6 +1077,20 @@ async function showWorkbenchActivityLog(){
     if(d.status==='running')_workbenchLogTimer=setTimeout(update,5000);
   };
   update();
+}
+function showWorkbenchNewActivityNames(){
+  const names=_workbenchTodayNewNames||[];
+  const count=Number(document.querySelector('.wb-activity-number.accent')?.textContent||names.length||0);
+  const list=names.length
+    ? '<ol style="line-height:1.8;padding-left:24px">'+names.map(name=>'<li>'+_agentText(name)+'</li>').join('')+'</ol>'
+    : '<div class="text-muted">'+(count?'该批次产生于名称明细记录上线前，暂无可用名称。':'今日暂无新增活动。')+'</div>';
+  const missing=count>names.length ? `<div class="text-muted" style="margin-top:8px">另有 ${count-names.length} 个活动暂无名称记录。</div>` : '';
+  const m=document.getElementById('gameModal');
+  m.innerHTML='<div class="modal" style="max-width:620px;width:calc(100vw - 32px)">'+
+    '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2>本日新增活动（'+count+'）</h2><button class="btn btn-sm" onclick="closeGameModal()">关闭</button></div>'+
+    '<div style="max-height:60vh;overflow:auto;margin-top:10px">'+list+missing+'</div>'+
+    '</div>';
+  m.classList.add('open');
 }
 function showWorkbenchActivityDetails(kind){
   const titles={new_postings:'新增投稿活动',expired_live:'过期活动',pending_analysis:'待分析活动'};
@@ -1347,11 +1410,13 @@ async function renderGameTypes(){
         <button class="btn btn-primary" onclick="showAddGame()">+ 添加游戏</button>
       </div>
       <table>
-        <thead><tr><th>游戏名称</th><th>默认标签</th><th>当前编号</th><th>操作</th></tr></thead>
+        <thead><tr><th>游戏名称</th><th>平台</th><th>简介</th><th>推荐 Tag</th><th>当前编号</th><th>操作</th></tr></thead>
         <tbody>
           ${list.map(g=>`<tr>
-            <td><strong>${g.name}</strong></td>
-            <td><div class="tag-list">${(g.default_tags||[]).map(t=>`<span class="tag">${t}</span>`).join('')}</div></td>
+            <td><strong>${_escapeHtml(g.name)}</strong></td>
+            <td>${_escapeHtml(g.platform||'待确认')}</td>
+            <td style="max-width:320px;color:#667085">${_escapeHtml(g.description||'-')}</td>
+            <td><div class="tag-list">${(g.default_tags||[]).map(t=>`<span class="tag">${_escapeHtml(t)}</span>`).join('')}</div></td>
             <td>${g.last_number}</td>
             <td><button class="btn btn-primary btn-sm" onclick="editGame('${g.name}')">编辑</button></td>
           </tr>`).join('')}
@@ -1362,16 +1427,58 @@ async function renderGameTypes(){
   `);
 }
 
+function _gameMetadataFieldsHTML(prefix, info={}){
+  const platform=String(info.platform||'待确认');
+  const platformOptions=['端游','手游','端游/手游','待确认'].map(value=>
+    `<option value="${value}" ${platform===value?'selected':''}>${value}</option>`
+  ).join('');
+  return `
+    <div class="field"><label>游戏名称</label><input id="${prefix}Name" placeholder="如 明日方舟" value="${_escapeHtml(info.name||'')}"></div>
+    <div class="field">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:3px">
+        <label style="margin:0">平台 / 简介 / 推荐 Tag</label>
+        <button class="btn btn-sm" id="${prefix}AnalyzeBtn" type="button" style="background:#e8f4fd;color:#005c8a" onclick="analyzeGameForm('${prefix}')">✨ AI 分析</button>
+      </div>
+      <div id="${prefix}Status" class="text-muted" style="font-size:12px;margin-bottom:8px">填写游戏名称后点击 AI 分析，自动生成平台、简介和最多 6 个推荐 Tag。</div>
+    </div>
+    <div class="field"><label>平台</label><select id="${prefix}Platform">${platformOptions}</select></div>
+    <div class="field"><label>游戏简介</label><textarea id="${prefix}Description" placeholder="AI 分析后自动填写，也可以手动修改">${_escapeHtml(info.description||'')}</textarea></div>
+    <div class="field"><label>推荐 Tag（英文逗号分隔，最多 6 个）</label><input id="${prefix}Tags" placeholder="游戏中文名,EnglishName,玩法机制,风格特征" value="${_escapeHtml((info.default_tags||[]).join(','))}"></div>
+    <div class="field"><label>起始编号</label><input id="${prefix}Number" type="number" value="${Number(info.last_number||0)}"></div>`;
+}
+
+async function analyzeGameForm(prefix){
+  const name=(document.getElementById(prefix+'Name')?.value||'').trim();
+  const status=document.getElementById(prefix+'Status');
+  const button=document.getElementById(prefix+'AnalyzeBtn');
+  if(!name){alert('请先填写游戏名称');return}
+  if(button){button.disabled=true;button.textContent='⏳ 分析中…'}
+  if(status)status.textContent='正在调用 LLM 分析游戏平台、简介和推荐 Tag…';
+  try{
+    const r=await api('POST','/api/game-types/analyze',{name});
+    if(!r.ok)throw new Error(r.error||'分析失败');
+    const platform=document.getElementById(prefix+'Platform');
+    if(platform && ['端游','手游','端游/手游','待确认'].includes(r.platform))platform.value=r.platform;
+    const description=document.getElementById(prefix+'Description');
+    if(description)description.value=r.description||'';
+    const tags=document.getElementById(prefix+'Tags');
+    if(tags)tags.value=(r.tags||[]).join(',');
+    if(status)status.innerHTML='<span style="color:#087443">AI 分析完成：平台、简介和推荐 Tag 已自动填写，请核对后保存。</span>';
+  }catch(e){
+    if(status)status.innerHTML='<span style="color:#b42318">分析失败：'+_escapeHtml(e.message||e)+'</span>';
+  }finally{
+    if(button){button.disabled=false;button.textContent='✨ AI 分析'}
+  }
+}
+
 function showAddGame(){
   const m=document.getElementById('gameModal');
   m.innerHTML=`
     <div class="modal">
       <h2>添加游戏</h2>
-      <div class="field"><label>游戏名称</label><input id="gameName" placeholder="如 明日方舟"></div>
-      <div class="field"><label>默认标签（英文逗号分隔）</label><input id="gameTags" placeholder="标签1,标签2,标签3"></div>
-      <div class="field"><label>起始编号</label><input id="gameNumber" type="number" value="0"></div>
+      ${_gameMetadataFieldsHTML('game')}
       <div class="flex" style="margin-top:16px">
-        <button class="btn btn-primary" onclick="saveGame()">保存</button>
+        <button class="btn btn-primary" onclick="saveGame()">保存游戏</button>
         <button class="btn" style="background:#eee" onclick="closeGameModal()">取消</button>
       </div>
     </div>
@@ -1386,9 +1493,7 @@ function editGame(name){
     m.innerHTML=`
       <div class="modal">
         <h2>编辑游戏</h2>
-        <div class="field"><label>游戏名称</label><input id="gameName" value="${name}"></div>
-        <div class="field"><label>默认标签（英文逗号分隔）</label><input id="gameTags" value="${(info.default_tags||[]).join(',')}"></div>
-        <div class="field"><label>当前编号</label><input id="gameNumber" type="number" value="${info.last_number}"></div>
+        ${_gameMetadataFieldsHTML('game',{...info,name})}
         <div class="flex" style="margin-top:16px">
           <button class="btn btn-primary" onclick="saveGame('${name}')">保存</button>
           <button class="btn btn-danger" onclick="deleteGame('${name}')">删除</button>
@@ -1412,8 +1517,11 @@ async function saveGame(oldName){
   const name=document.getElementById('gameName').value.trim();
   const tags=document.getElementById('gameTags').value.split(',').map(s=>s.trim()).filter(Boolean);
   const number=parseInt(document.getElementById('gameNumber').value)||0;
+  const platform=document.getElementById('gamePlatform').value||'待确认';
+  const description=(document.getElementById('gameDescription').value||'').trim();
   if(!name){alert('请输入游戏名称');return}
-  await api('POST','/api/game-types',{old_name:oldName||'',name,tags,last_number:number});
+  const r=await api('POST','/api/game-types',{old_name:oldName||'',name,tags,last_number:number,platform,description});
+  if(!r.ok){alert(r.error||'保存失败');return}
   closeGameModal();
   renderGameTypes();
 }
@@ -2847,6 +2955,9 @@ const _todayStr = (()=>{const d=new Date();return `${d.getFullYear()}-${String(d
 let _statsSyncing = false;  // 同步状态锁
 
 async function renderSidePostings(){
+  if(new URLSearchParams(location.search).get('filter')==='planning'){
+    _sidePostingsShowPlanning=true;
+  }
   const [postings, published, gameTypes, zones] = await Promise.all([
     api('GET','/api/side-postings'),
     api('GET','/api/published'),
@@ -3621,7 +3732,7 @@ async function analyzeSidePostingPlan(id){
   const r = await api('POST','/api/side-postings/plan/analyze',{activity_id:a.id});
   if(!r.ok){ alert('AI辅助分析失败：'+(r.error||'未知错误')); closeGameModal(); return; }
   a.ai_suggestion = r.suggestion;
-  showSidePostingPlan(a.id, true);
+  await showSidePostingPlan(a.id, true);
 }
 
 function _renderAISuggestion(suggestion){
@@ -3629,46 +3740,82 @@ function _renderAISuggestion(suggestion){
   const topics = suggestion.topics || [];
   const source = suggestion.source || {};
   const warnings = (suggestion.conflicts || []).concat(suggestion.uncertain_items || []);
-  let html = '<div class="msg msg-info" style="font-size:12px;text-align:left;margin-bottom:8px">';
-  html += '<div style="font-weight:600;margin-bottom:5px">🤖 AI建议（仅供参考，未写入正式规划）</div>';
-  html += '<div>'+(suggestion.reasoning || '基于 Biliac 投稿筛选结果和 OCR 整理')+'</div>';
-  if(warnings.length) html += '<div style="margin-top:5px;color:#856404">'+warnings.map(x=>'⚠️ '+x).join('<br>')+'</div>';
+  const game = String(suggestion.suggested_game || '').trim();
+  let html = '<details class="plan-ai-suggestion" style="font-size:12px;text-align:left;margin-bottom:8px;border:1px solid #b7e3fa;border-radius:6px;background:#f5fbff;overflow:hidden">';
+  html += '<summary style="cursor:pointer;padding:9px 11px;font-weight:600;color:#005c8a">🤖 AI建议';
+  html += '<span style="font-weight:400;color:#667085"> · 仅供参考'+(game?' · 建议关联游戏：'+_escapeHtml(game):'')+'</span></summary>';
+  html += '<div style="padding:0 11px 10px">';
+  html += '<div style="color:#344054">'+_escapeHtml(suggestion.reasoning || '基于 Biliac 投稿筛选结果和 OCR 整理')+'</div>';
+  if(warnings.length) html += '<div style="margin-top:5px;color:#856404">'+warnings.map(x=>'⚠️ '+_escapeHtml(x)).join('<br>')+'</div>';
   if(!topics.length){
     html += '<div class="text-muted" style="margin-top:5px">AI没有识别出可直接转换的投稿规划，请继续手动填写。</div>';
   } else {
     topics.forEach(topic => {
       html += '<div style="margin:6px 0;padding:7px;background:#fff;border:1px solid #e3e8ef;border-radius:5px">';
-      html += '<div style="font-weight:600">'+(topic.topic_name || topic.topic_keyword || '未识别明确话题');
+      html += '<div style="font-weight:600">'+_escapeHtml(topic.topic_name || topic.topic_keyword || '未识别明确话题');
       html += ' <span class="text-muted">置信度 '+Math.round((topic.confidence || 0)*100)+'%</span></div>';
-      html += '<div class="text-muted">建议搜索：'+(topic.topic_keyword || '无')+'；依据：'+(topic.evidence || '未提供')+'</div>';
+      html += '<div class="text-muted">建议搜索：'+_escapeHtml(topic.topic_keyword || '无')+'；依据：'+_escapeHtml(topic.evidence || '未提供')+'</div>';
       (topic.tiers || []).forEach(t => {
         const tierViews = _tierRequiredViews(t);
         const requirement = _isPeriodicTier(t)
           ? (t.period_count || 0)+(t.period_unit || 'day')+' × '+(t.posts || 0)+'稿'+(tierViews ? ' / '+tierViews.toLocaleString()+'播放' : '')
           : (t.posts || 0)+'稿 / '+tierViews.toLocaleString()+'播放';
-        html += '<div style="font-size:12px;color:#555;margin:3px 0">'+(t.name || '未命名档位')+'：'+requirement+(t.reward ? ' / ¥'+t.reward : '')+'</div>';
+        html += '<div style="font-size:12px;color:#555;margin:3px 0">'+_escapeHtml(t.name || '未命名档位')+'：'+requirement+(t.reward ? ' / ¥'+t.reward : '')+'</div>';
       });
       html += '</div>';
     });
   }
-  html += '<div class="text-muted" style="margin-top:5px">Biliac分析时间：'+(source.screened_at || source.analyzed_at || '未知')+'</div>';
-  html += '<button class="btn btn-sm" style="margin-top:6px;background:#dff3ff;color:#005c8a" onclick="applyAISuggestion()">复制建议到编辑区</button>';
-  return html+'</div>';
+  html += '<div class="text-muted" style="margin-top:5px">Biliac分析时间：'+_escapeHtml(source.screened_at || source.analyzed_at || '未知')+'</div>';
+  return html+'</div></details>';
 }
 
-function showSidePostingPlan(id, keepEdit=false){
+async function showSidePostingPlan(id, forceSuggestion=false){
   const a = _sidePostings.find(x=>x.id===id);
   if(!a) return;
   _planningActivity = a;
-  if(!keepEdit || !_planningEditPlan) _planningEditPlan = JSON.parse(JSON.stringify(a.plan || []));
-  const plan = _planningEditPlan;
+  const hasSavedPlan = Boolean((a.plan || []).length);
+  const useSuggestion = Boolean(a.ai_suggestion && (forceSuggestion || !hasSavedPlan));
+  let selectedGame = a.game_type || '';
+  let suggestionApplied = false;
+  let suggestionNotice = '';
   const m = document.getElementById('gameModal');
+  if(useSuggestion){
+    m.innerHTML = '<div class="modal"><h2>📋 投稿规划</h2><div class="msg msg-info">正在整理 AI 建议并填入编辑区，请稍候…</div></div>';
+    m.classList.add('open');
+  }
+  if(a.ai_suggestion && !a.ai_suggestion.suggested_game){
+    try{
+      const gameResult = await api('POST','/api/side-postings/plan/suggested-game',{activity_id:a.id});
+      if(gameResult.ok && gameResult.game_type){
+        a.ai_suggestion.suggested_game = gameResult.game_type;
+        a.ai_suggestion.suggested_game_source = gameResult.source || '';
+      }
+    }catch(e){}
+  }
+  if(useSuggestion){
+    const unresolved = await _resolveAISuggestionTopics(a.ai_suggestion);
+    const suggested = _suggestionTiers(a.ai_suggestion);
+    if(suggested.length){
+      _planningEditPlan = suggested;
+      suggestionApplied = true;
+      selectedGame = String(a.game_type || a.ai_suggestion.suggested_game || '');
+    }else{
+      _planningEditPlan = JSON.parse(JSON.stringify(a.plan || []));
+    }
+    if(unresolved.length){
+      suggestionNotice = '以下话题未能唯一匹配，请在编辑区手动选择：'+unresolved.join('、');
+    }
+  }else{
+    _planningEditPlan = JSON.parse(JSON.stringify(a.plan || []));
+  }
+  const plan = _planningEditPlan;
   m.innerHTML = `
     <div class="modal" style="max-width:680px">
       <h2>📋 投稿规划</h2>
       <div class="msg msg-info" style="font-size:13px">${a.name}</div>
       ${_renderAISuggestion(a.ai_suggestion)}
-      <div class="msg" style="font-size:12px;margin-bottom:8px">${a.ai_suggestion?'AI建议仅供参考，点击“复制建议到编辑区”后才会填入。':'先「添加话题」，再在每个话题下「添加档位」。一个活动可关联多个话题。'}</div>
+      ${suggestionNotice ? `<div class="msg msg-error" style="font-size:12px;margin-bottom:8px">${_escapeHtml(suggestionNotice)}</div>` : ''}
+      <div class="msg" style="font-size:12px;margin-bottom:8px">${suggestionApplied?'AI建议已自动填入编辑区，请核对后保存。':a.ai_suggestion?'现有正式规划已保留；AI建议默认折叠，可展开核对。':'先「添加话题」，再在每个话题下「添加档位」。一个活动可关联多个话题。'}</div>
       <div id="planTopicGroups">
       </div>
       <div style="margin-bottom:12px">
@@ -3677,8 +3824,11 @@ function showSidePostingPlan(id, keepEdit=false){
       <div class="msg msg-info" style="font-size:13px;text-align:center" id="totalSummary">暂无档位</div>
       <div class="row" style="margin-top:14px">
         <div class="field" style="margin:0;flex:1">
-          <label>关联游戏</label>
-          ${gamePickerHTML('planningGameType', {}, a.game_type || '', {emptyLabel:'加载游戏列表中…', allowAny:true, disabled:true, placeholder:'输入游戏名搜索'})}
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:3px">
+            <label style="margin:0">关联游戏</label>
+            <button class="btn btn-sm" type="button" style="background:#e8f4fd;color:#005c8a" onclick="togglePlanningAddGame()">＋ 新增游戏</button>
+          </div>
+          ${gamePickerHTML('planningGameType', {}, selectedGame, {emptyLabel:'加载游戏列表中…', allowAny:true, disabled:true, placeholder:'输入游戏名搜索'})}
           <div class="text-muted" style="font-size:12px;margin-top:3px">“无要求”表示不限制游戏。</div>
         </div>
         <div class="field" style="margin:0;flex:1">
@@ -3687,6 +3837,14 @@ function showSidePostingPlan(id, keepEdit=false){
             <option value="">-- 未设置 --</option>
             ${_sidePostingZones.map(z=>`<option value="${z.type_id}" ${Number(a.type_id)===Number(z.type_id)?'selected':''}>${_escapeHtml(z.name)}</option>`).join('')}
           </select>
+        </div>
+      </div>
+      <div id="planningAddGamePanel" style="display:none;margin-top:10px;padding:12px;border:1px solid #d6e4f0;border-radius:8px;background:#f8fbff">
+        <div style="font-size:13px;font-weight:600;color:#344054;margin-bottom:8px">新增游戏</div>
+        ${_gameMetadataFieldsHTML('planningNewGame')}
+        <div class="flex" style="margin-top:4px">
+          <button class="btn btn-primary btn-sm" type="button" onclick="savePlanningNewGame()">保存并选用</button>
+          <button class="btn btn-sm" type="button" style="background:#eee" onclick="togglePlanningAddGame(false)">收起</button>
         </div>
       </div>
       <div class="row" style="margin-top:10px">
@@ -3708,7 +3866,7 @@ function showSidePostingPlan(id, keepEdit=false){
     </div>
   `;
   m.classList.add('open');
-  loadPlanningGameOptions(a.game_type || '');
+  loadPlanningGameOptions(selectedGame);
   // 按话题分组恢复已保存的规划，再展开成「话题组 + 档位」结构
   const groups = new Map();
   plan.forEach(t => {
@@ -3734,6 +3892,7 @@ async function loadPlanningGameOptions(selectedGame){
   if(!picker) return;
   try{
     const games = await api('GET','/api/game-types');
+    _sidePostingGameTypes = games || {};
     setGamePickerOptions('planningGameType', games || {}, selectedGame, {emptyLabel:'-- 请选择关联游戏 --', allowAny:true});
   }catch(e){
     setGamePickerOptions('planningGameType', {}, selectedGame, {emptyLabel:'-- 请选择关联游戏 --', allowAny:true});
@@ -3742,18 +3901,38 @@ async function loadPlanningGameOptions(selectedGame){
   if(input) input.disabled = false;
 }
 
-function applyAISuggestion(){
-  const a = _planningActivity;
-  if(!a || !a.ai_suggestion) return;
-  _resolveAISuggestionTopics(a.ai_suggestion).then(unresolved => {
-    const suggested = _suggestionTiers(a.ai_suggestion);
-    if(!suggested.length){ alert('AI没有生成可复制的投稿档位，请继续手动填写。'); return; }
-    _planningEditPlan = suggested;
-    showSidePostingPlan(a.id, true);
-    if(unresolved.length){
-      alert('以下话题未能唯一匹配，请在编辑区手动选择：\n'+unresolved.join('\n'));
-    }
+function refreshAllGamePickers(games, preferredPickerId='', preferredValue=''){
+  const normalized = games || {};
+  document.querySelectorAll('.game-picker').forEach(wrap => {
+    const pickerId = wrap.dataset.pickerId;
+    if(!pickerId) return;
+    const hidden = wrap.querySelector('input[type="hidden"]');
+    const selected = pickerId === preferredPickerId ? preferredValue : (hidden?.value || '');
+    setGamePickerOptions(pickerId, normalized, selected, {});
   });
+}
+
+function togglePlanningAddGame(show){
+  const panel=document.getElementById('planningAddGamePanel');
+  if(!panel)return;
+  const visible=typeof show==='boolean'?show:panel.style.display==='none';
+  panel.style.display=visible?'block':'none';
+  if(visible)setTimeout(()=>document.getElementById('planningNewGameName')?.focus(),0);
+}
+
+async function savePlanningNewGame(){
+  const name=(document.getElementById('planningNewGameName')?.value||'').trim();
+  const tags=(document.getElementById('planningNewGameTags')?.value||'').split(',').map(s=>s.trim()).filter(Boolean);
+  const number=parseInt(document.getElementById('planningNewGameNumber')?.value||'0')||0;
+  const platform=document.getElementById('planningNewGamePlatform')?.value||'待确认';
+  const description=(document.getElementById('planningNewGameDescription')?.value||'').trim();
+  if(!name){alert('请输入游戏名称');return}
+  const r=await api('POST','/api/game-types',{name,tags,last_number:number,platform,description});
+  if(!r.ok){alert(r.error||'新增游戏失败');return}
+  const games=await api('GET','/api/game-types');
+  _sidePostingGameTypes=games||{};
+  refreshAllGamePickers(_sidePostingGameTypes,'planningGameType',name);
+  togglePlanningAddGame(false);
 }
 
 function _normalizeTopicName(value){
@@ -5568,7 +5747,10 @@ function renderEarnTable(){
               <input class="game-picker-input" aria-label="关联活动" value="${_escapeHtml(x.linked_activity_name || (x.linked_activity_id?'活动已移除：'+x.linked_activity_id:''))}" placeholder="未关联，输入关键词搜索活动" autocomplete="off" onfocus="openEarnPicker(this)" oninput="filterEarnPicker(this)">
               <span class="game-picker-arrow">▾</span>
             </div>
-            <span class="text-muted" style="font-size:11px">${x.match_source==='manual'?'手动选择':x.match_source==='auto'?'关键词自动匹配':'未匹配'}</span>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:4px">
+              <span class="text-muted" style="font-size:11px">${x.match_source==='manual'?'手动选择':x.match_source==='auto'?'关键词自动匹配':'未匹配'}</span>
+              ${_earnActivityLink(x)}
+            </div>
           </td>
           <td>${fmtDate(new Date(x.time*1000))}</td>
           <td style="font-weight:600;color:#28a745">${fmtMoney(x.amount)}</td>
@@ -5577,6 +5759,16 @@ function renderEarnTable(){
     </table>
     ${items.length===0?'<div class="text-muted" style="padding:12px 0">暂无数据</div>':''}
   `;
+}
+
+function _earnActivityLink(item){
+  try{
+    const url=new URL(String(item.linked_activity_url||''));
+    if(!['http:','https:'].includes(url.protocol)) return '';
+    return `<a href="${_escapeHtml(url.href)}" target="_blank" rel="noopener noreferrer" style="color:#0086b3;font-size:11px;font-weight:600;text-decoration:none;white-space:nowrap">打开 B站活动 ↗</a>`;
+  }catch(e){
+    return '';
+  }
 }
 
 function closeEarnPicker(){
@@ -6108,7 +6300,8 @@ def _apply_biliac_agent_payload(payload: dict, phase: str) -> None:
                 biliac_pid=0, biliac_heartbeat_at="", biliac_finished_at=finished_at,
             )
             return
-        sync_result = _run_side_postings_sync(dry_run=True)
+        new_posting_names = _workbench_sync_detail_names().get("new_postings", [])
+        sync_result = _run_side_postings_sync(dry_run=False)
         if not sync_result.get("ok"):
             _set_biliac_state(
                 biliac_status="failed", biliac_phase=phase,
@@ -6116,10 +6309,24 @@ def _apply_biliac_agent_payload(payload: dict, phase: str) -> None:
                 biliac_pid=0, biliac_heartbeat_at="", biliac_finished_at=finished_at,
             )
             return
+        sync_delta = _parse_sync_delta(sync_result.get("output", ""))
+        try:
+            applied_at = _record_workbench_activity_apply(
+                sync_delta, posting_names=new_posting_names,
+            )
+        except Exception as exc:
+            logger.exception("[工作台] Biliac 结果已通过校验，但活动同步状态记录失败")
+            _set_biliac_state(
+                biliac_status="failed", biliac_phase=phase,
+                biliac_summary=summary,
+                biliac_error=f"活动已同步，但工作台状态记录失败：{type(exc).__name__}: {exc}",
+                biliac_pid=0, biliac_heartbeat_at="", biliac_finished_at=finished_at,
+            )
+            return
         _set_biliac_state(
-            sync_delta=_parse_sync_delta(sync_result.get("output", "")),
+            sync_delta=sync_delta,
             sync_run_id=payload.get("trace_id", ""),
-            sync_applied_at="",
+            sync_applied_at=applied_at,
         )
     _set_biliac_state(
         biliac_status="success", biliac_phase=phase,
@@ -6191,6 +6398,20 @@ def _load_biliac_activity_list() -> list[dict]:
 def _set_biliac_state(**updates) -> None:
     with _WORKBENCH_STATE_LOCK:
         state = _load_workbench_state()
+        if not state.get("activity_sync_history") and state.get("sync_applied_at"):
+            delta = state.get("sync_delta") or {}
+            try:
+                postings_added = max(int(delta.get("postings_added") or 0), 0)
+            except (TypeError, ValueError):
+                postings_added = 0
+            state["activity_sync_history"] = [{
+                "applied_at": state["sync_applied_at"],
+                "postings_added": postings_added,
+                "expired": 0,
+                "posting_names": _activity_sync_posting_names_for_date(
+                    str(state["sync_applied_at"])[:10], postings_added,
+                ),
+            }]
         if updates.get("biliac_status") == "running" and state.get("sync_delta"):
             state["previous_sync_delta"] = state["sync_delta"]
         state.update(updates)
@@ -6233,6 +6454,33 @@ def _workbench_sync_detail_names() -> dict[str, list[str]]:
         return {"new_postings": new_postings, "expired_live": expired_live}
     except (OSError, ValueError, TypeError):
         return {"new_postings": [], "expired_live": []}
+
+
+def _activity_sync_posting_names_for_date(date_text: str, limit: int = 50) -> list[str]:
+    """Read synced posting names for a date, used to recover legacy daily counts."""
+    if not date_text or limit <= 0 or not os.path.isfile(_BILIAC_SYNC_JSON_PATH):
+        return []
+    try:
+        with open(_BILIAC_SYNC_JSON_PATH, encoding="utf-8") as f:
+            incoming = json.load(f)
+        postings = incoming.get("postings", []) if isinstance(incoming, dict) else []
+        names = []
+        seen = set()
+        for posting in postings:
+            if not isinstance(posting, dict):
+                continue
+            if str(posting.get("start_time") or "")[:10] != date_text:
+                continue
+            name = str(posting.get("name") or "").strip()
+            if not name or name in seen:
+                continue
+            seen.add(name)
+            names.append(name)
+            if len(names) >= limit:
+                break
+        return names
+    except (OSError, ValueError, TypeError, json.JSONDecodeError):
+        return []
 
 
 def _run_biliac_agent_task(process, phase: str, run_token: str) -> None:
@@ -6368,8 +6616,9 @@ def _workbench_snapshot() -> dict:
     ]
     with _WORKBENCH_STATE_LOCK:
         state = _load_workbench_state()
-        previous_ids = {str(item) for item in state.get("activity_ids", [])}
         previous_fetched_ids = {str(item) for item in state.get("activity_list_ids", [])}
+        today_new_count = _today_workbench_activity_count(state)
+        today_new_names = _today_workbench_activity_names(state, today_new_count)
     new_ids = [activity_id for activity_id in fetched_ids if activity_id not in previous_fetched_ids]
     sync_available = bool(state.get("sync_run_id")) and state.get("sync_run_id") == state.get("biliac_run_id")
     sync_delta = (state.get("sync_delta") or {}) if sync_available else {}
@@ -6444,7 +6693,9 @@ def _workbench_snapshot() -> dict:
     playback_candidates, playback_groups = _workbench_playback_candidates(activities, saved_status, segments)
     return {
         "activity": {
-            "new_count": int(sync_delta.get("postings_added") or 0),
+            "new_count": today_new_count,
+            "today_new_count": today_new_count,
+            "today_new_names": today_new_names,
             "expired_count": int(sync_delta.get("expired") or 0),
             "detail_names": sync_details,
             "pending_analysis_names": pending_analysis_names,
@@ -6463,6 +6714,7 @@ def _workbench_snapshot() -> dict:
             "analysis_done": analysis_done,
             "planning_ready": planning_ready,
             "last_refresh": state.get("last_activity_sync_at", ""),
+            "auto_schedule": {"time": "06:00", "enabled": True},
             "new_ids": pending_analysis_ids,
         },
         "posting": {
@@ -6561,16 +6813,15 @@ def api_workbench_confirm_activities():
     }, os.path.dirname(_BILIAC_SYNC_JSON_PATH))
     if validation_error:
         return jsonify({"ok": False, "error": validation_error}), 400
+    new_posting_names = _workbench_sync_detail_names().get("new_postings", [])
     sync_result = _run_side_postings_sync(dry_run=False)
     if not sync_result.get("ok"):
         return jsonify({"ok": False, "error": sync_result.get("error", "同步活动失败")}), 500
-    fetched_ids = [str(activity.get("id") or activity.get("activity_id") or "") for activity in _load_biliac_activity_list()]
-    with _WORKBENCH_STATE_LOCK:
-        state = _load_workbench_state()
-        state["activity_list_ids"] = fetched_ids
-        state["sync_applied_at"] = datetime.now().astimezone().isoformat(timespec="seconds")
-        _save_workbench_state(state)
-    _record_workbench_activity_sync()
+    sync_delta = _parse_sync_delta(sync_result.get("output", ""))
+    applied_at = _record_workbench_activity_apply(
+        sync_delta, posting_names=new_posting_names,
+    )
+    _set_biliac_state(sync_delta=sync_delta, sync_applied_at=applied_at)
     return jsonify({
         "ok": True,
         "confirmed_count": int((activity.get("new_count") or 0)),
@@ -8411,6 +8662,90 @@ def api_topics():
 
 # ── API: Game Types ─────────────────────────────────────────────────
 
+_GAME_TAG_BLOCKLIST = {"游戏vlog", "老三带你玩", "游戏实况"}
+
+
+def _normalize_game_analysis_payload(name: str, payload: dict) -> dict:
+    """Normalize LLM game metadata and enforce the B站 tag generation rules."""
+    raw_platform = str(payload.get("platform") or "").strip().lower()
+    has_pc = any(term in raw_platform for term in ("端游", "pc", "客户端", "电脑"))
+    has_mobile = any(term in raw_platform for term in ("手游", "mobile", "手机"))
+    if has_pc and has_mobile:
+        platform = "端游/手游"
+    elif has_mobile:
+        platform = "手游"
+    elif has_pc:
+        platform = "端游"
+    else:
+        platform = "待确认"
+
+    description = re.sub(r"\s+", " ", str(payload.get("description") or "")).strip()
+    if len(description) > 300:
+        description = description[:297].rstrip() + "…"
+
+    raw_tags = payload.get("tags") or []
+    if isinstance(raw_tags, str):
+        raw_tags = re.split(r"[,，]", raw_tags)
+    tags = []
+    seen = set()
+    for raw_tag in raw_tags if isinstance(raw_tags, list) else []:
+        tag = str(raw_tag or "").strip().lstrip("#＃").strip()
+        normalized = re.sub(r"\s+", "", tag).lower()
+        if not tag or not normalized or normalized in _GAME_TAG_BLOCKLIST or normalized in seen:
+            continue
+        seen.add(normalized)
+        tags.append(tag)
+        if len(tags) >= 6:
+            break
+    if not tags and name:
+        tags = [name]
+    return {"platform": platform, "description": description, "tags": tags}
+
+
+def _analyze_game_metadata(name: str) -> dict:
+    """Ask the configured LLM for platform, introduction and B站 video tags."""
+    if _LLM_CALLER_SRC not in sys.path:
+        sys.path.insert(0, _LLM_CALLER_SRC)
+    from llm_caller import call_text_llm, load_config
+
+    prompt = f"""请分析游戏「{name}」，并生成适用于 B 站游戏 Vlog 的视频 Tag。
+
+Tag 生成规则：
+1. 总数严格控制在 6 个以内。
+2. 纯文本，不带 #，每个 Tag 单独返回，不能包含逗号，末尾不加标点。
+3. 禁止生成：游戏Vlog、老三带你玩、游戏实况。这三项已经作为默认全局 Tag，不要重复。
+4. 前置位置根据具体游戏动态提取，包含游戏中文名、英文名，以及核心类型、玩法机制或风格特征（如 PvPvE、搜打撤、黑暗奇幻）。
+5. 示例：输入「雾影猎人」，可输出 ["雾影猎人","MistfallHunter","PvPvE","搜打撤","黑暗奇幻"]。
+
+同时判断游戏平台，只能是「端游」「手游」「端游/手游」「待确认」之一；并给出不超过 120 字的中文游戏简介。
+只返回严格合法的 JSON，不要 Markdown、代码块或解释：
+{{"platform":"端游|手游|端游/手游|待确认","description":"游戏简介","tags":["Tag1","Tag2"]}}"""
+    result = call_text_llm(
+        [{"role": "user", "content": prompt}],
+        load_config(),
+        temperature=0.1,
+        max_tokens=800,
+    )
+    if not result.get("success"):
+        raise RuntimeError(f"LLM调用失败: {result.get('fail_reasons', [])}")
+    parsed = _parse_llm_json(str(result.get("text") or ""))
+    return _normalize_game_analysis_payload(name, parsed)
+
+
+@app.route("/api/game-types/analyze", methods=["POST"])
+def api_game_types_analyze():
+    data = request.get_json(force=True) or {}
+    name = str(data.get("name") or "").strip()
+    if not name:
+        return jsonify({"ok": False, "error": "请先填写游戏名称"}), 400
+    try:
+        analysis = _analyze_game_metadata(name)
+        return jsonify({"ok": True, "name": name, **analysis})
+    except Exception as exc:
+        logger.exception("[游戏管理] LLM 分析失败 name={}", name)
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
 @app.route("/api/game-types", methods=["GET", "POST", "DELETE"])
 def api_game_types():
     if request.method == "GET":
@@ -8428,11 +8763,22 @@ def api_game_types():
             return jsonify({"ok": False, "error": "名称不能为空"})
 
         types = load_game_types()
+        existing = {}
         if old_name and old_name != name:
-            types.pop(old_name, None)
-        types[name] = {"default_tags": tags, "last_number": last_number}
+            existing = types.pop(old_name, {}) or {}
+        existing = {**existing, **(types.get(name) or {})}
+        entry = {
+            **existing,
+            "default_tags": tags,
+            "last_number": last_number,
+        }
+        if "platform" in data:
+            entry["platform"] = str(data.get("platform") or "").strip()
+        if "description" in data:
+            entry["description"] = str(data.get("description") or "").strip()
+        types[name] = entry
         save_game_types(types)
-        return jsonify({"ok": True})
+        return jsonify({"ok": True, "game": entry})
 
     if request.method == "DELETE":
         name = data.get("name", "")
@@ -8998,6 +9344,7 @@ def _load_workbench_state() -> dict:
             "biliac_heartbeat_at": "",
             "sync_delta": {"postings_added": 0, "postings_updated": 0, "live_added": 0, "expired": 0},
             "sync_applied_at": "",
+            "activity_sync_history": [],
         }
     try:
         with open(_WORKBENCH_STATE_PATH, encoding="utf-8") as f:
@@ -9022,6 +9369,7 @@ def _load_workbench_state() -> dict:
     state.setdefault("biliac_heartbeat_at", "")
     state.setdefault("sync_delta", {"postings_added": 0, "postings_updated": 0, "live_added": 0, "expired": 0})
     state.setdefault("sync_applied_at", "")
+    state.setdefault("activity_sync_history", [])
     return state
 
 
@@ -9033,6 +9381,126 @@ def _save_workbench_state(state: dict) -> None:
         f.flush()
         os.fsync(f.fileno())
     os.replace(tmp, _WORKBENCH_STATE_PATH)
+
+
+def _record_workbench_activity_apply(
+    delta: dict, *, applied_at: str = "", posting_names: list[str] | None = None,
+) -> str:
+    """Persist one successful automatic activity sync for daily workbench counts."""
+    applied_at = applied_at or datetime.now().astimezone().isoformat(timespec="seconds")
+    _refresh_postings_data()
+    with _WORKBENCH_STATE_LOCK:
+        state = _load_workbench_state()
+        history = [
+            dict(entry) for entry in state.get("activity_sync_history", [])
+            if isinstance(entry, dict)
+        ][-99:]
+        if not history and state.get("sync_applied_at"):
+            legacy_delta = state.get("sync_delta") or {}
+            try:
+                legacy_added = max(int(legacy_delta.get("postings_added") or 0), 0)
+            except (TypeError, ValueError):
+                legacy_added = 0
+            history.append({
+                "applied_at": state["sync_applied_at"],
+                "postings_added": legacy_added,
+                "expired": 0,
+                "posting_names": _activity_sync_posting_names_for_date(
+                    str(state["sync_applied_at"])[:10], legacy_added,
+                ),
+            })
+        try:
+            postings_added = max(int(delta.get("postings_added") or 0), 0)
+        except (TypeError, ValueError):
+            postings_added = 0
+        try:
+            expired = max(int(delta.get("expired") or 0), 0)
+        except (TypeError, ValueError):
+            expired = 0
+        if posting_names is None:
+            posting_names = _activity_sync_posting_names_for_date(
+                applied_at[:10], postings_added,
+            )
+        normalized_names = []
+        seen_names = set()
+        for raw_name in posting_names:
+            name = str(raw_name or "").strip()
+            if not name or name in seen_names:
+                continue
+            seen_names.add(name)
+            normalized_names.append(name)
+            if len(normalized_names) >= postings_added:
+                break
+        history.append({
+            "applied_at": applied_at,
+            "postings_added": postings_added,
+            "expired": expired,
+            "posting_names": normalized_names,
+        })
+        state["activity_sync_history"] = history
+        state["sync_applied_at"] = applied_at
+        state["last_activity_sync_at"] = applied_at
+        state["activity_list_ids"] = [
+            str(activity.get("id") or activity.get("activity_id") or "")
+            for activity in _load_biliac_activity_list()
+            if activity.get("id") or activity.get("activity_id")
+        ]
+        if not state.get("activity_ids"):
+            state["activity_ids"] = [str(activity.get("id")) for activity in POSTINGS_DATA if activity.get("id")]
+        _save_workbench_state(state)
+    return applied_at
+
+
+def _today_workbench_activity_count(state: dict, *, now: datetime | None = None) -> int:
+    """Return activities added by Biliac today, including multiple manual runs."""
+    today = (now or datetime.now().astimezone()).date().isoformat()
+    history = state.get("activity_sync_history", [])
+    if isinstance(history, list) and history:
+        total = 0
+        for entry in history:
+            if not isinstance(entry, dict) or str(entry.get("applied_at") or "")[:10] != today:
+                continue
+            try:
+                total += max(int(entry.get("postings_added") or 0), 0)
+            except (TypeError, ValueError):
+                continue
+        return total
+
+    # Compatibility for state written before the daily history was introduced.
+    if str(state.get("sync_applied_at") or "")[:10] == today:
+        delta = state.get("sync_delta") or {}
+        try:
+            return max(int(delta.get("postings_added") or 0), 0)
+        except (TypeError, ValueError):
+            return 0
+    return 0
+
+
+def _today_workbench_activity_names(
+    state: dict, count: int, *, now: datetime | None = None,
+) -> list[str]:
+    """Return names for today's newly synced activities, including legacy recovery."""
+    if count <= 0:
+        return []
+    today = (now or datetime.now().astimezone()).date().isoformat()
+    names = []
+    seen = set()
+    history = state.get("activity_sync_history", [])
+    if isinstance(history, list):
+        for entry in history:
+            if not isinstance(entry, dict) or str(entry.get("applied_at") or "")[:10] != today:
+                continue
+            for raw_name in entry.get("posting_names", []) if isinstance(entry.get("posting_names"), list) else []:
+                name = str(raw_name or "").strip()
+                if name and name not in seen:
+                    seen.add(name)
+                    names.append(name)
+    if len(names) < count:
+        for name in _activity_sync_posting_names_for_date(today, count):
+            if name and name not in seen and len(names) < count:
+                seen.add(name)
+                names.append(name)
+    return names[:count]
 
 
 def _record_workbench_activity_sync() -> None:
@@ -10114,12 +10582,49 @@ def _match_activity_game(activity: dict, game_names: set[str]) -> tuple[str, str
     return (candidates[0], "matched") if len(candidates) == 1 else ("", "ambiguous")
 
 
-def _build_posting_plan_prompt(activity: dict, biliac: dict) -> str:
+def _canonical_suggested_game(value: object, game_names: set[str]) -> str:
+    """Validate a model-suggested game without accepting a list-external value."""
+    raw = str(value or "").strip()
+    if not raw or raw == "__any__":
+        return ""
+    if raw in game_names:
+        return raw
+    normalized = _normalize_game_match_text(raw)
+    matches = [
+        name for name in game_names
+        if _normalize_game_match_text(name) == normalized
+        or any(_normalize_game_match_text(alias) == normalized
+               for alias in _GAME_MATCH_ALIASES.get(name, ()))
+    ]
+    return matches[0] if len(matches) == 1 else ""
+
+
+def _enrich_posting_plan_suggestion(activity: dict, suggestion: dict) -> dict:
+    """Add one validated linked game to a posting-plan suggestion."""
+    enriched = dict(suggestion or {})
+    game_names = set(load_game_types())
+    for key in ("suggested_game", "game_type"):
+        game = _canonical_suggested_game(enriched.get(key), game_names)
+        if game:
+            enriched["suggested_game"] = game
+            enriched["suggested_game_source"] = "ai"
+            return enriched
+    game, reason = _match_activity_game(activity, game_names)
+    enriched["suggested_game"] = game
+    enriched["suggested_game_source"] = "biliac_description" if game else reason
+    return enriched
+
+
+def _build_posting_plan_prompt(
+    activity: dict, biliac: dict, game_names: list[str] | set[str] | None = None,
+) -> str:
+    available_games = sorted(game_names if game_names is not None else load_game_types())
     source = {
         "activity": {k: activity.get(k) for k in ("id", "activity_id", "name", "url", "value", "start_time", "deadline")},
         "tougao_screening": biliac.get("tougao_screening", {}),
         "activity_analysis": biliac.get("activity_result", {}).get("parsed_info", {}),
         "ocr_text": biliac.get("ocr_text", ""),
+        "available_games": available_games,
     }
     return f"""你是 VideoFlow 的投稿规划辅助助手。Biliac 已经完成了活动分析和投稿筛选，你只负责把已有信息整理成可供人工编辑的规划建议，不要重新判断活动是否值得参加，也不要臆造规则。
 
@@ -10132,6 +10637,7 @@ JSON 语法要求：字符串内部出现双引号时必须写成 \\\"；例如�
 返回格式：
 {{
   "reasoning": "简短说明整理依据",
+  "suggested_game": "从 available_games 中选择最相关的关联游戏；无法判断时为空字符串",
   "confidence": 0.0,
   "uncertain_items": [],
   "conflicts": [],
@@ -10160,7 +10666,8 @@ JSON 语法要求：字符串内部出现双引号时必须写成 \\\"；例如�
 4. “每周/每日投稿”才转换为 periodic；收藏、评论、点赞、分享等非投稿任务放入 remark，不要伪装成 posts。
 5. periodic 档位的 views 是整个档位在活动期的累计播放目标，不是每个周期都要重复的播放量；例如“5天×1稿/天，累计播放≥1000”应填写 period_count=5、posts=1、views=1000。
 6. 话题只输出名称和搜索关键词，不要编造 topic_id。
-7. remark 必须是短备注，只写结构化字段之外的额外执行要求，例如“单播”“指定分区”“必须带某 Tag”。posts/views 已经单独展示，严禁在 remark 重复写“X稿”“X播放”“累计播放量”等数量条件；也不要写奖励金额、奖池说明、档位解释或 OCR 原文。若没有额外要求，remark 返回空字符串。完整依据放在 evidence 字段。"""
+7. suggested_game 必须从 available_games 中原样选择一个与活动最相关的游戏；优先依据活动名称、投稿要求、话题、分区和 OCR 中的明确游戏信息。只有活动确实不限定游戏时才返回空字符串，不能编造列表外的游戏。
+8. remark 必须是短备注，只写结构化字段之外的额外执行要求，例如“单播”“指定分区”“必须带某 Tag”。posts/views 已经单独展示，严禁在 remark 重复写“X稿”“X播放”“累计播放量”等数量条件；也不要写奖励金额、奖池说明、档位解释或 OCR 原文。若没有额外要求，remark 返回空字符串。完整依据放在 evidence 字段。"""
 
 
 def _parse_llm_json(raw_text: str) -> dict:
@@ -10197,7 +10704,7 @@ async def _analyze_posting_plan_async(activity: dict, biliac: dict) -> dict:
         raise RuntimeError(f"LLM调用失败: {result.get('fail_reasons', [])}")
     text = result.get("text", "") or ""
     try:
-        return _parse_llm_json(text)
+        return _enrich_posting_plan_suggestion(activity, _parse_llm_json(text))
     except ValueError as parse_error:
         # 模型偶尔会返回带代码块或未正确转义引号的 JSON。复用刷播规划的
         # 容错策略，让模型只修复格式，不重新推断业务规则。
@@ -10222,7 +10729,7 @@ async def _analyze_posting_plan_async(activity: dict, biliac: dict) -> dict:
         if not retry.get("success"):
             raise RuntimeError(f"LLM JSON修复失败: {retry.get('fail_reasons', [])}") from parse_error
         try:
-            return _parse_llm_json(retry.get("text", ""))
+            return _enrich_posting_plan_suggestion(activity, _parse_llm_json(retry.get("text", "")))
         except ValueError as retry_error:
             logger.error(f"投稿规划 LLM JSON 修复后仍无法解析: {retry_error}; response={(retry.get('text', '') or '')[:2000]}")
             raise RuntimeError("LLM返回格式无法解析，请重试") from retry_error
@@ -10400,6 +10907,39 @@ def api_side_postings_plan_analyze():
     except Exception as exc:
         logger.exception("投稿规划分析失败")
         return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+@app.route("/api/side-postings/plan/suggested-game", methods=["POST"])
+def api_side_postings_plan_suggested_game():
+    """Resolve a linked game for an existing or newly generated plan suggestion."""
+    data = request.get_json(force=True) or {}
+    activity = _find_activity(str(data.get("activity_id", "")))
+    if not activity:
+        return jsonify({"ok": False, "error": "活动不存在"}), 404
+    with _SIDE_POSTINGS_STATUS_LOCK:
+        saved = _load_side_postings_status()
+        item = saved.get(str(activity["id"]), {})
+        if isinstance(item, str):
+            item = {"status": item}
+        if not isinstance(item, dict):
+            item = {}
+        suggestion = item.get("ai_suggestion")
+        game_names = set(load_game_types())
+        saved_game = _canonical_suggested_game(item.get("game_type"), game_names)
+        if saved_game:
+            game_type = saved_game
+            source = "saved"
+        else:
+            enriched = _enrich_posting_plan_suggestion(
+                activity, suggestion if isinstance(suggestion, dict) else {},
+            )
+            game_type = str(enriched.get("suggested_game") or "")
+            source = str(enriched.get("suggested_game_source") or "")
+            if isinstance(suggestion, dict) and game_type:
+                item["ai_suggestion"] = enriched
+                saved[str(activity["id"])] = item
+                _save_side_postings_status(saved)
+    return jsonify({"ok": True, "game_type": game_type, "source": source})
 
 
 # ── API: Sync side data from knowledge base ──────────────────────────
@@ -13670,7 +14210,7 @@ def _attributed_earnings(records):
 def _earnings_response(records):
     items, _, _ = _attributed_earnings(records)
     return {"ok": True, "total": len(items), "items": items,
-            "activities": [{k: a.get(k, "") for k in ("id", "name", "deadline")} for a in POSTINGS_DATA],
+            "activities": [{k: a.get(k, "") for k in ("id", "name", "deadline", "url")} for a in POSTINGS_DATA],
             "fetched_at": int(time.time())}
 
 

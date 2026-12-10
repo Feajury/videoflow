@@ -18,8 +18,10 @@ from videoflow.manage.earnings import attribute_earnings, match_activity, record
 
 class AttributionTests(unittest.TestCase):
     activities = [
-        {"id": "a", "name": "燕云十六声8月激励征稿", "start_time": "2026-08-01"},
-        {"id": "b", "name": "燕云十六声9月激励计划", "start_time": "2026-09-01"},
+        {"id": "a", "name": "燕云十六声8月激励征稿", "start_time": "2026-08-01",
+         "url": "https://www.bilibili.com/blackboard/era/a.html"},
+        {"id": "b", "name": "燕云十六声9月激励计划", "start_time": "2026-09-01",
+         "url": "https://www.bilibili.com/blackboard/era/b.html"},
     ]
 
     def test_keywords_punctuation_and_fuzzy_typo(self):
@@ -48,6 +50,7 @@ class AttributionTests(unittest.TestCase):
         self.assertEqual(counts, {"a": 1, "b": 1})
         self.assertEqual(items[2]["match_source"], "manual")
         self.assertEqual(items[2]["linked_activity_id"], "")
+        self.assertEqual(items[0]["linked_activity_url"], self.activities[0]["url"])
         refreshed = dict(records[1], amount=999, activity_name="平台修正名称")
         self.assertEqual(attribute_earnings([refreshed], self.activities, bindings)[0][0]["linked_activity_id"], "b")
 
@@ -88,6 +91,8 @@ class EarningsApiTests(unittest.TestCase):
     def test_cached_read_save_unlink_and_activity_totals(self):
         response = self.client.get("/api/earnings/shell").get_json()
         self.assertEqual(response["items"][0]["linked_activity_id"], "a")
+        self.assertEqual(response["items"][0]["linked_activity_url"], AttributionTests.activities[0]["url"])
+        self.assertEqual(response["activities"][0]["url"], AttributionTests.activities[0]["url"])
         self.session.assert_not_called()
         key = response["items"][0]["earning_id"]
         for activity_id, expected in (("b", {"a": 0, "b": 123}), ("", {"a": 0, "b": 0})):
@@ -96,6 +101,8 @@ class EarningsApiTests(unittest.TestCase):
             self.assertEqual(json.loads(self.bindings.read_text())[key], activity_id)
             reread = self.client.get("/api/earnings/shell").get_json()
             self.assertEqual(reread["items"][0]["linked_activity_id"], activity_id)
+            expected_url = AttributionTests.activities[1]["url"] if activity_id == "b" else ""
+            self.assertEqual(reread["items"][0]["linked_activity_url"], expected_url)
             activities = self.client.get("/api/side-postings").get_json()["activities"]
             self.assertEqual({a["id"]: a["earnings_total"] for a in activities}, expected)
 
@@ -104,6 +111,13 @@ class EarningsApiTests(unittest.TestCase):
                              ({"earning_id": "missing", "activity_id": "a"}, 404)):
             self.assertEqual(self.client.post("/api/earnings/binding", json=body).status_code, status)
         self.assertFalse(self.bindings.exists())
+
+    def test_earnings_table_exposes_safe_activity_link(self):
+        source = (Path(__file__).resolve().parents[1] / "src/videoflow/manage/web.py").read_text()
+        self.assertIn("linked_activity_url", source)
+        self.assertIn("function _earnActivityLink", source)
+        self.assertIn("打开 B站活动", source)
+        self.assertIn("rel=\"noopener noreferrer\"", source)
 
     def test_full_platform_refresh_keeps_manual_choice(self):
         key = record_id(self.record)

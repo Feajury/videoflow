@@ -66,36 +66,173 @@ class ContractTests(unittest.TestCase):
         tree = ast.parse(source)
         node = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "_apply_biliac_agent_payload")
         updates = []; sync = Mock(return_value={"ok": True, "output": "offline"})
+        record = Mock(return_value="2026-10-05T10:00:00+08:00")
         namespace = {
             "json": json, "os": os, "datetime": datetime,
+            "logger": Mock(),
             "_BILIAC_SYNC_JSON_PATH": str(self.reports / "side_data_sync.json"),
             "_set_biliac_state": lambda **values: updates.append(values),
             "validate_analysis_outputs": contract.validate_analysis_outputs,
-            "_run_side_postings_sync": sync, "_parse_sync_delta": lambda output: {"postings_added": 0}}
+            "_run_side_postings_sync": sync,
+            "_parse_sync_delta": lambda output: {"postings_added": 0},
+            "_workbench_sync_detail_names": lambda: {"new_postings": ["新活动"]},
+            "_record_workbench_activity_apply": record,
+        }
         exec(compile(ast.Module(body=[node], type_ignores=[]), str(SOURCE / "web.py"), "exec"), namespace)
         payload = dict(payload)
         if exit_code and payload.get("status") == "success":
             payload["status"] = "failed"
         namespace["_apply_biliac_agent_payload"](payload, "analyze")
-        return updates, sync
+        return updates, sync, record
 
     def test_partial_does_not_sync_and_remains_partial(self):
         self.payload.update(status="partial", error={"message": "permission denied"})
-        updates, sync = self.run_task(self.payload, 1)
+        updates, sync, record = self.run_task(self.payload, 1)
         self.assertEqual(updates[-1]["biliac_status"], "partial")
         sync.assert_not_called()
+        record.assert_not_called()
 
     def test_success_without_verified_outputs_does_not_sync(self):
         self.payload["artifacts"] = []
-        updates, sync = self.run_task(self.payload, 0)
+        updates, sync, record = self.run_task(self.payload, 0)
         self.assertEqual(updates[-1]["biliac_status"], "partial")
         sync.assert_not_called()
+        record.assert_not_called()
 
-    def test_verified_success_only_runs_dry_run_and_binds_run(self):
-        updates, sync = self.run_task(self.payload, 0)
-        sync.assert_called_once_with(dry_run=True)
+    def test_verified_success_auto_applies_and_binds_run(self):
+        updates, sync, record = self.run_task(self.payload, 0)
+        sync.assert_called_once_with(dry_run=False)
+        record.assert_called_once_with({"postings_added": 0}, posting_names=["新活动"])
         self.assertEqual(updates[-1]["biliac_status"], "success")
         self.assertEqual(updates[-2]["sync_run_id"], "run_test")
+        self.assertEqual(updates[-2]["sync_applied_at"], "2026-10-05T10:00:00+08:00")
+
+    def test_today_count_sums_successful_syncs_and_resets_after_midnight(self):
+        tree = ast.parse((SOURCE / "web.py").read_text())
+        node = next(n for n in tree.body if isinstance(n, ast.FunctionDef)
+                    and n.name == "_today_workbench_activity_count")
+        namespace = {"datetime": datetime}
+        exec(compile(ast.Module(body=[node], type_ignores=[]), "web.py", "exec"), namespace)
+        state = {"activity_sync_history": [
+            {"applied_at": "2026-10-05T09:00:00+08:00", "postings_added": 2},
+            {"applied_at": "2026-10-05T15:00:00+08:00", "postings_added": 1},
+            {"applied_at": "2026-10-04T23:00:00+08:00", "postings_added": 9},
+        ]}
+        now = datetime(2026, 10, 5, 18, 0).astimezone()
+        self.assertEqual(namespace["_today_workbench_activity_count"](state, now=now), 3)
+        tomorrow = datetime(2026, 10, 6, 0, 1).astimezone()
+        self.assertEqual(namespace["_today_workbench_activity_count"](state, now=tomorrow), 0)
+
+    def test_today_names_follow_count_and_legacy_fallback(self):
+        tree = ast.parse((SOURCE / "web.py").read_text())
+        node = next(n for n in tree.body if isinstance(n, ast.FunctionDef)
+                    and n.name == "_today_workbench_activity_names")
+        namespace = {
+            "datetime": datetime,
+            "_activity_sync_posting_names_for_date": lambda date, limit: ["回退活动"][:limit],
+        }
+        exec(compile(ast.Module(body=[node], type_ignores=[]), "web.py", "exec"), namespace)
+        state = {"activity_sync_history": [
+            {"applied_at": "2026-10-05T09:00:00+08:00", "posting_names": ["活动 A", "活动 B"]},
+            {"applied_at": "2026-10-05T15:00:00+08:00", "posting_names": ["活动 C"]},
+        ]}
+        now = datetime(2026, 10, 5, 18, 0).astimezone()
+        self.assertEqual(
+            namespace["_today_workbench_activity_names"](state, 3, now=now),
+            ["活动 A", "活动 B", "活动 C"],
+        )
+        self.assertEqual(
+            namespace["_today_workbench_activity_names"]({}, 1, now=now),
+            ["回退活动"],
+        )
+
+    def test_dashboard_has_merged_activity_card_and_no_quick_actions(self):
+        source = (SOURCE / "web.py").read_text()
+        start = source.index("async function renderDashboard()")
+        end = source.index("async function refreshWorkbenchCard", start)
+        dashboard = source[start:end]
+        self.assertIn("活动与投稿排期", dashboard)
+        self.assertIn("本日新增活动", dashboard)
+        self.assertIn("待规划活动", dashboard)
+        self.assertIn("手动查询", dashboard)
+        self.assertIn("showWorkbenchNewActivityNames()", dashboard)
+        self.assertIn("/side-postings?filter=planning", dashboard)
+        self.assertNotIn("快速操作", dashboard)
+        self.assertNotIn("确认查看并加入投稿活动", dashboard)
+        self.assertNotIn("当前列表", dashboard)
+        self.assertNotIn("投稿活动 →", dashboard)
+        self.assertNotIn("投稿排期 →", dashboard)
+
+    def test_posting_plan_prompt_requests_a_valid_linked_game(self):
+        tree = ast.parse((SOURCE / "web.py").read_text())
+        node = next(n for n in tree.body if isinstance(n, ast.FunctionDef)
+                    and n.name == "_build_posting_plan_prompt")
+        namespace = {"json": json}
+        exec(compile(ast.Module(body=[node], type_ignores=[]), "web.py", "exec"), namespace)
+        prompt = namespace["_build_posting_plan_prompt"](
+            {"id": "a1", "activity_id": "1", "name": "永劫无间赛事"},
+            {"tougao_screening": {}, "activity_result": {"parsed_info": {}}, "ocr_text": ""},
+            ["永劫无间"],
+        )
+        self.assertIn('"suggested_game"', prompt)
+        self.assertIn('"available_games"', prompt)
+        self.assertIn("永劫无间", prompt)
+        self.assertIn("必须从 available_games 中原样选择", prompt)
+
+    def test_plan_modal_auto_applies_suggestion_and_collapses_ai_details(self):
+        source = (SOURCE / "web.py").read_text()
+        render_start = source.index("function _renderAISuggestion")
+        plan_start = source.index("async function showSidePostingPlan", render_start)
+        plan_end = source.index("async function loadPlanningGameOptions", plan_start)
+        render_block = source[render_start:plan_start]
+        plan_block = source[plan_start:plan_end]
+        self.assertIn("<details", render_block)
+        self.assertNotIn("<details open", render_block)
+        self.assertNotIn("复制建议到编辑区", render_block)
+        self.assertIn("forceSuggestion || !hasSavedPlan", plan_block)
+        self.assertIn("AI建议已自动填入编辑区", plan_block)
+        self.assertIn("/api/side-postings/plan/suggested-game", plan_block)
+        self.assertIn("a.ai_suggestion.suggested_game", plan_block)
+
+    def test_game_analysis_normalizes_platform_tags_and_blocklist(self):
+        tree = ast.parse((SOURCE / "web.py").read_text())
+        names = {"_GAME_TAG_BLOCKLIST", "_normalize_game_analysis_payload"}
+        body = [n for n in tree.body if (
+            isinstance(n, ast.FunctionDef) and n.name in names
+        ) or (
+            isinstance(n, ast.Assign) and any(
+                isinstance(target, ast.Name) and target.id in names for target in n.targets
+            )
+        )]
+        namespace = {"re": __import__("re")}
+        exec(compile(ast.Module(body=body, type_ignores=[]), "web.py", "exec"), namespace)
+        result = namespace["_normalize_game_analysis_payload"]("雾影猎人", {
+            "platform": "PC 和手游",
+            "description": "  黑暗奇幻  PvPvE 搜打撤游戏  ",
+            "tags": ["#雾影猎人", "MistfallHunter", "游戏Vlog", "PvPvE", "搜打撤",
+                     "黑暗奇幻", "游戏实况", "额外Tag", "第七个Tag"],
+        })
+        self.assertEqual(result["platform"], "端游/手游")
+        self.assertEqual(result["description"], "黑暗奇幻 PvPvE 搜打撤游戏")
+        self.assertEqual(result["tags"], [
+            "雾影猎人", "MistfallHunter", "PvPvE", "搜打撤", "黑暗奇幻", "额外Tag",
+        ])
+
+    def test_planning_modal_contains_add_game_flow_and_immediate_picker_refresh(self):
+        source = (SOURCE / "web.py").read_text()
+        plan_start = source.index("async function showSidePostingPlan")
+        plan_end = source.index("async function loadPlanningGameOptions", plan_start)
+        plan_block = source[plan_start:plan_end]
+        self.assertIn("planningAddGamePanel", plan_block)
+        self.assertIn("_gameMetadataFieldsHTML('planningNewGame')", plan_block)
+        self.assertIn("savePlanningNewGame", plan_block)
+        refresh_start = source.index("function refreshAllGamePickers")
+        refresh_end = source.index("function _normalizeTopicName", refresh_start)
+        refresh_block = source[refresh_start:refresh_end]
+        self.assertIn("setGamePickerOptions", refresh_block)
+        self.assertIn("planningGameType", refresh_block)
+        self.assertIn("/api/game-types/analyze", source)
+        self.assertIn("游戏Vlog、老三带你玩、游戏实况", source)
 
     def test_new_attempt_clears_current_statistics_but_keeps_previous(self):
         import threading

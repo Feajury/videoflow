@@ -168,7 +168,7 @@ def save_config(cfg: Config):
 # ── game types ──────────────────────────────────────────────────────
 
 def load_game_types() -> dict:
-    """Return {game_name: {"default_tags": [...], "last_number": int}}."""
+    """Return {game_name: {default_tags, last_number, platform, description}}."""
     _ensure_data_dir()
     if not os.path.isfile(GAME_TYPES_PATH):
         base = {

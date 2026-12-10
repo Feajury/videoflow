@@ -72,6 +72,7 @@ def attribute_earnings(records, activities, bindings):
         activity = by_id.get(activity_id)
         item = dict(record, earning_id=key, linked_activity_id=activity_id,
                     linked_activity_name=activity["name"] if activity else "",
+                    linked_activity_url=activity.get("url", "") if activity else "",
                     match_source="manual" if manual else ("auto" if activity else ""))
         items.append(item)
         if activity:
