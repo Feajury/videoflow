@@ -1453,7 +1453,7 @@ async function analyzeGameForm(prefix){
   const button=document.getElementById(prefix+'AnalyzeBtn');
   if(!name){alert('请先填写游戏名称');return}
   if(button){button.disabled=true;button.textContent='⏳ 分析中…'}
-  if(status)status.textContent='正在调用 LLM 分析游戏平台、简介和推荐 Tag…';
+  if(status)status.textContent='正在联网搜索并让 LLM 核验游戏平台、简介和推荐 Tag…';
   try{
     const r=await api('POST','/api/game-types/analyze',{name});
     if(!r.ok)throw new Error(r.error||'分析失败');
@@ -1463,7 +1463,8 @@ async function analyzeGameForm(prefix){
     if(description)description.value=r.description||'';
     const tags=document.getElementById(prefix+'Tags');
     if(tags)tags.value=(r.tags||[]).join(',');
-    if(status)status.innerHTML='<span style="color:#087443">AI 分析完成：平台、简介和推荐 Tag 已自动填写，请核对后保存。</span>';
+    const sourceCount=Array.isArray(r.sources)?r.sources.length:0;
+    if(status)status.innerHTML=`<span style="color:#087443">AI 分析完成：已联网检索 ${sourceCount} 个来源，平台、简介和推荐 Tag 已自动填写，请核对后保存。</span>`;
   }catch(e){
     if(status)status.innerHTML='<span style="color:#b42318">分析失败：'+_escapeHtml(e.message||e)+'</span>';
   }finally{
@@ -8703,33 +8704,22 @@ def _normalize_game_analysis_payload(name: str, payload: dict) -> dict:
 
 
 def _analyze_game_metadata(name: str) -> dict:
-    """Ask the configured LLM for platform, introduction and B站 video tags."""
+    """Let the LLM search public sources, then generate grounded game metadata."""
     if _LLM_CALLER_SRC not in sys.path:
         sys.path.insert(0, _LLM_CALLER_SRC)
-    from llm_caller import call_text_llm, load_config
+    from .game_metadata import analyze_game_metadata
 
-    prompt = f"""请分析游戏「{name}」，并生成适用于 B 站游戏 Vlog 的视频 Tag。
-
-Tag 生成规则：
-1. 总数严格控制在 6 个以内。
-2. 纯文本，不带 #，每个 Tag 单独返回，不能包含逗号，末尾不加标点。
-3. 禁止生成：游戏Vlog、老三带你玩、游戏实况。这三项已经作为默认全局 Tag，不要重复。
-4. 前置位置根据具体游戏动态提取，包含游戏中文名、英文名，以及核心类型、玩法机制或风格特征（如 PvPvE、搜打撤、黑暗奇幻）。
-5. 示例：输入「雾影猎人」，可输出 ["雾影猎人","MistfallHunter","PvPvE","搜打撤","黑暗奇幻"]。
-
-同时判断游戏平台，只能是「端游」「手游」「端游/手游」「待确认」之一；并给出不超过 120 字的中文游戏简介。
-只返回严格合法的 JSON，不要 Markdown、代码块或解释：
-{{"platform":"端游|手游|端游/手游|待确认","description":"游戏简介","tags":["Tag1","Tag2"]}}"""
-    result = call_text_llm(
-        [{"role": "user", "content": prompt}],
-        load_config(),
-        temperature=0.1,
-        max_tokens=800,
+    analysis = analyze_game_metadata(
+        name,
+        llm_caller_src=_LLM_CALLER_SRC,
+        golive_dir=_GOLIVE_DIR,
+        parse_json=_parse_llm_json,
     )
-    if not result.get("success"):
-        raise RuntimeError(f"LLM调用失败: {result.get('fail_reasons', [])}")
-    parsed = _parse_llm_json(str(result.get("text") or ""))
-    return _normalize_game_analysis_payload(name, parsed)
+    normalized = _normalize_game_analysis_payload(name, analysis)
+    normalized["sources"] = analysis.get("_sources", [])
+    normalized["search_used"] = bool(analysis.get("_search_used"))
+    normalized["search_mode"] = analysis.get("_search_mode") or "none"
+    return normalized
 
 
 @app.route("/api/game-types/analyze", methods=["POST"])

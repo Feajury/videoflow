@@ -232,7 +232,8 @@ class ContractTests(unittest.TestCase):
         self.assertIn("setGamePickerOptions", refresh_block)
         self.assertIn("planningGameType", refresh_block)
         self.assertIn("/api/game-types/analyze", source)
-        self.assertIn("游戏Vlog、老三带你玩、游戏实况", source)
+        game_metadata_source = (SOURCE / "game_metadata.py").read_text()
+        self.assertIn("游戏Vlog、老三带你玩、游戏实况", game_metadata_source)
 
     def test_new_attempt_clears_current_statistics_but_keeps_previous(self):
         import threading
