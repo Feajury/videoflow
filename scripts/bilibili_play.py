@@ -8,12 +8,12 @@ ADB 连接检查 + 断连自动重连 + 固定端口 5555 流程 + 页面状态�
 用法:
   python3 scripts/bilibili_play.py \
     --urls "BV1xx:50,BV1yy:50,BV1zz:50,BV1aa:50" \
-    --mode round-robin --no-switch --device 192.168.31.123:5555
+    --mode round-robin --no-switch --device 192.168.x.x:5555
 
 --device 参数支持三种格式:
-  7eeab761           — USB 串号
-  192.168.31.123:5555 — IP:固定端口
-  192.168.31.123     — 纯 IP，程序自动执行固定端口 5555 流程
+  <usb-serial>       — USB 串号
+  192.168.x.x:5555   — IP:固定端口
+  192.168.x.x        — 纯 IP，程序自动执行固定端口 5555 流程
 """
 
 import argparse
@@ -46,7 +46,7 @@ class VideoEntry:
 
 # ── 全局状态 ──────────────────────────────────────────────────────────
 
-device_id = "192.168.31.123"
+device_id = os.environ.get("VIDEOFLOW_ADB_DEVICE", "")
 running = True
 total_completed = 0
 last_rr_index = -1
@@ -364,7 +364,7 @@ def execute_fixed_port_flow(ip):
     print("   2. 使用 adb pair 配对")
     print("   3. 获取 adb connect 命令中的随机端口号")
 
-    reader_input = input("请输入 adb connect 命令或端口号（例如: 192.168.31.123:37417 或直接输入 37417）：").strip()
+    reader_input = input("请输入 adb connect 命令或端口号（例如: 192.168.x.x:37417 或直接输入 37417）：").strip()
 
     if ":" in reader_input:
         connect_addr = reader_input
@@ -1515,7 +1515,7 @@ def main():
     parser.add_argument("--per-video", type=int, default=30, help="每个视频的播放次数（被 --urls 中的 :N 覆盖）")
     parser.add_argument("--url-file", default="", help="从文件读取视频列表")
     parser.add_argument("--mode", default="round-robin", choices=["round-robin", "random", "balanced"], help="轮询模式")
-    parser.add_argument("--device", default="192.168.31.123", help="设备 ID（USB 串号、IP:Port 或纯 IP）")
+    parser.add_argument("--device", default=os.environ.get("VIDEOFLOW_ADB_DEVICE", ""), help="设备 ID（USB 串号、IP:Port 或纯 IP）")
     parser.add_argument("--unlock-password", default=unlock_password, help="设备解锁密码")
     parser.add_argument("--play-min", type=int, default=15, help="最小播放时长（秒）")
     parser.add_argument("--base-rest", type=int, default=0, help="休息间隔 base 下限（秒），0 表示自动兜底 20s")

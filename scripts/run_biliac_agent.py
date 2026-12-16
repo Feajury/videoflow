@@ -14,7 +14,10 @@ from dataclasses import asdict
 from datetime import datetime
 
 
-GOLIVE_DIR = "/Users/springmac/code/golive"
+GOLIVE_DIR = os.environ.get(
+    "GOLIVE_DIR",
+    os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "golive")),
+)
 AGENT_DIR = os.path.join(GOLIVE_DIR, "bilibili_activity_agent")
 LOCK_PATH = os.path.join(AGENT_DIR, ".videoflow-workbench.lock")
 for path in (GOLIVE_DIR, AGENT_DIR):

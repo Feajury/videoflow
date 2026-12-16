@@ -4,7 +4,7 @@
 
 每 30 分钟运行一次（可由 web.py 后台线程调用，也可独立 `python3 xxx.py` 运行）：
 
-1. 读取 /Users/springmac/.videoflow/earnings_cache.json（list），取其中最大 createTime(毫秒) 作为基准。
+1. 读取 ~/.videoflow/earnings_cache.json（list），取其中最大 createTime(毫秒) 作为基准。
 2. 分页拉取 B站「贝壳交易记录-转入」接口，收集 createTime > 基准 的记录为「新到账」。
    - 若第一页出现 createTime <= 基准 的旧记录则停止（仅第一页）。
    - 若第一页全为新则继续翻页直到出现旧记录（安全上限 200 页）。

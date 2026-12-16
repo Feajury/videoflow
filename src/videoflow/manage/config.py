@@ -24,45 +24,43 @@ def _project_root() -> Path:
 
 def _default_data_root() -> str:
     """Data root for video storage (scan/watch/output)."""
-    if _is_windows():
-        return r"\\192.168.31.241\test"
-    # macOS: use external drive if mounted
-    external = Path("/Volumes/mycloud")
-    if external.is_dir():
-        return str(external)
+    env_root = os.environ.get("VIDEOFLOW_DATA_ROOT")
+    if env_root:
+        return env_root
+    if not _is_windows():
+        # macOS: use external drive if mounted
+        external = Path("/Volumes/mycloud")
+        if external.is_dir():
+            return str(external)
     return str(_project_root() / "data")
 
 
 def _default_local_work() -> str:
     """Local working directory for temporary processing."""
-    if _is_windows():
-        return r"D:\code\videoflow\temp"
+    env_work = os.environ.get("VIDEOFLOW_LOCAL_WORK_DIR")
+    if env_work:
+        return env_work
     return str(_project_root() / "temp")
 
 
 def _default_watch_dir() -> str:
-    if _is_windows():
-        return r"\\192.168.31.241\test\待剪辑"
-    external = Path("/Volumes/mycloud")
-    if external.is_dir():
-        return str(external / "待剪辑")
-    return str(_project_root() / "data" / "待剪辑")
+    return str(Path(_default_data_root()) / "待剪辑")
 
 
 def _default_output_dir() -> str:
-    if _is_windows():
-        return r"\\192.168.31.241\test\已剪辑"
-    external = Path("/Volumes/mycloud")
-    if external.is_dir():
-        return str(external / "已剪辑")
-    return str(_project_root() / "data" / "已剪辑")
+    return str(Path(_default_data_root()) / "已剪辑")
 
 
 def _default_archive_dir() -> str:
     """Root directory for published-video archives."""
-    if _is_windows():
-        return r"\\192.168.31.158\video\游戏记录"
-    return "/Volumes/video/游戏记录"
+    env_archive = os.environ.get("VIDEOFLOW_ARCHIVE_DIR")
+    if env_archive:
+        return env_archive
+    if not _is_windows():
+        external = Path("/Volumes/video/游戏记录")
+        if external.is_dir():
+            return str(external)
+    return str(_project_root() / "data" / "archive")
 
 
 _DEFAULT_SHARE = _default_data_root()

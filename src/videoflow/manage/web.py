@@ -55,31 +55,36 @@ from . import side_data as _side_data_module
 
 POSTINGS_DATA = _side_data_module.POSTINGS_DATA
 LIVE_DATA = _side_data_module.LIVE_DATA
-_SIDE_DATA_PATH = os.path.abspath(_side_data_module.__file__)
-_SIDE_DATA_MTIME_NS = os.stat(_SIDE_DATA_PATH).st_mtime_ns
+_SIDE_DATA_PATH = _side_data_module.resolve_side_data_path()
+_SIDE_DATA_MTIME_NS = os.stat(_SIDE_DATA_PATH).st_mtime_ns if _SIDE_DATA_PATH and os.path.isfile(_SIDE_DATA_PATH) else 0
 _SIDE_DATA_LOCK = threading.RLock()
+_DEFAULT_ADB_DEVICE = os.environ.get("VIDEOFLOW_ADB_DEVICE", "")
+_DEFAULT_ADB_FALLBACK_DEVICE = os.environ.get("VIDEOFLOW_ADB_FALLBACK_DEVICE", "")
 
 
 def _refresh_postings_data():
-    """按 side_data.py 修改时间热加载投稿活动，避免重启管理后台。"""
-    global POSTINGS_DATA, LIVE_DATA, _SIDE_DATA_MTIME_NS
-    try:
-        mtime_ns = os.stat(_SIDE_DATA_PATH).st_mtime_ns
-    except OSError as exc:
-        logger.warning(f"[投稿活动] 读取活动数据文件时间失败: {_SIDE_DATA_PATH}: {exc}")
+    """按运行时 side_data.py 修改时间热加载投稿活动，避免重启管理后台。"""
+    global POSTINGS_DATA, LIVE_DATA, _SIDE_DATA_PATH, _SIDE_DATA_MTIME_NS
+    resolved = _side_data_module.resolve_side_data_path()
+    if not resolved:
         return
-    if mtime_ns == _SIDE_DATA_MTIME_NS:
+    try:
+        mtime_ns = os.stat(resolved).st_mtime_ns
+    except OSError as exc:
+        logger.warning(f"[投稿活动] 读取活动数据文件时间失败: {resolved}: {exc}")
+        return
+    if resolved == _SIDE_DATA_PATH and mtime_ns == _SIDE_DATA_MTIME_NS:
         return
     with _SIDE_DATA_LOCK:
         try:
             # 二次检查，避免并发请求重复 reload。
-            mtime_ns = os.stat(_SIDE_DATA_PATH).st_mtime_ns
-            if mtime_ns == _SIDE_DATA_MTIME_NS:
+            mtime_ns = os.stat(resolved).st_mtime_ns
+            if resolved == _SIDE_DATA_PATH and mtime_ns == _SIDE_DATA_MTIME_NS:
                 return
-            importlib.invalidate_caches()
-            module = importlib.reload(_side_data_module)
-            POSTINGS_DATA = module.POSTINGS_DATA
-            LIVE_DATA = module.LIVE_DATA
+            postings, live = _side_data_module.load_side_data(resolved)
+            POSTINGS_DATA = postings
+            LIVE_DATA = live
+            _SIDE_DATA_PATH = resolved
             _SIDE_DATA_MTIME_NS = mtime_ns
             logger.info(f"[投稿活动] 检测到 side_data.py 更新，已热加载 {len(POSTINGS_DATA)} 个活动")
         except Exception as exc:
@@ -517,7 +522,9 @@ _manage_previous_signal_handlers = {}
 
 def _disconnect_adb_before_shutdown():
     """尽量在 macOS 重启/注销前关闭 TCP ADB 会话，避免 Android 7 留下坏 transport。"""
-    targets = {"192.168.31.128:5555"}
+    targets = set()
+    if _DEFAULT_ADB_FALLBACK_DEVICE:
+        targets.add(_DEFAULT_ADB_FALLBACK_DEVICE)
     try:
         queue_path = os.path.join(DATA_DIR, "playback_queue.json")
         with open(queue_path, encoding="utf-8") as queue_file:
@@ -4312,7 +4319,7 @@ async function showPlaybackDialog(activityId){
   html += `
       <div class="field" style="margin-top:12px">
         <label>设备</label>
-        <input id="pbDevice" value="192.168.31.123:5555" style="width:200px;padding:6px 10px;border:1px solid #d0d5dd;border-radius:6px;font-size:13px" placeholder="设备ID 或 IP:端口">
+        <input id="pbDevice" value="" style="width:200px;padding:6px 10px;border:1px solid #d0d5dd;border-radius:6px;font-size:13px" placeholder="设备ID 或 IP:端口 (如 192.168.x.x:5555)">
       </div>
       <div style="margin-top:8px;display:flex;gap:12px;flex-wrap:wrap">
         <div class="field" style="flex:0 0 auto">
@@ -4358,7 +4365,7 @@ function savePlaybackTasks(){
 async function saveAndStartPlayback(){
   const r = await savePlaybackTasks();
   if(!r.ok){ alert('保存失败'); return; }
-  const device = document.getElementById('pbDevice').value.trim() || '192.168.31.123:5555';
+  const device = document.getElementById('pbDevice').value.trim();
   const playMin = parseInt(document.getElementById('pbPlayMin').value) || 0;
   const baseRest = parseInt(document.getElementById('pbBaseRest').value) || 0;
   const startR = await api('POST','/api/side-postings/playback/'+_playbackActivityId+'/start', {device, play_min: playMin, base_rest: baseRest});
@@ -4397,7 +4404,7 @@ function _stopPlaybackPoll(){
 }
 
 // ── Playback (手动刷播) ──
-let _manualPlayback = {running:false, bvs:[], target:30, device:'192.168.31.123:5555', last_started:null};
+let _manualPlayback = {running:false, bvs:[], target:30, device:'', last_started:null};
 let _manualPlaybackPollTimer = null;
 let _manualActivities = [];   // 投稿活动列表（用于按活动填入 BV）
 let _manualPublished = [];    // 已发布视频列表
@@ -4464,7 +4471,7 @@ async function renderPlayback(){
           </label>
         </div>
       </div>
-      <div class="text-muted" style="margin-top:4px">最小播放时间默认 15s；base等待时间留空则自动计算（兜底 20s）。直接使用刷播队列页面「设备连接」中保存的设备（当前：<code>${st.device||'192.168.31.123:5555'}</code>），无需再填设备。</div>
+      <div class="text-muted" style="margin-top:4px">最小播放时间默认 15s；base等待时间留空则自动计算（兜底 20s）。直接使用刷播队列页面「设备连接」中保存的设备（当前：<code>${st.device||'未设置'}</code>），无需再填设备。</div>
       <div style="margin-top:12px;display:flex;gap:8px">
         <button class="btn btn-primary" onclick="startManualPlayback()" id="mpStartBtn">▶️ 开始刷播</button>
         <button class="btn btn-danger" onclick="stopManualPlayback()" id="mpStopBtn" style="display:none">⏹ 停止刷播</button>
@@ -4590,7 +4597,7 @@ async function startManualPlayback(){
   const playMin = parseInt(document.getElementById('mpPlayMin').value) || 0;
   const baseRest = parseInt(document.getElementById('mpBaseRest').value) || 0;
   const debug = document.getElementById('mpDebug').checked;
-  const device = _manualPlayback.device || '192.168.31.123:5555';
+  const device = _manualPlayback.device || '';
   const startR = await api('POST','/api/manual-playback/start',{bvs, target, device, play_min: playMin, base_rest: baseRest, debug});
   if(!startR.ok){ alert('启动失败：'+startR.error); return; }
   document.getElementById('mpStartBtn').style.display = 'none';
@@ -6162,7 +6169,11 @@ def _refresh_workbench_playback_views() -> int:
 
 
 _BILIAC_AGENT_LOCK = threading.Lock()
-_BILIAC_PYTHON = "/Users/springmac/miniconda3/envs/golive/bin/python"
+_DEFAULT_BILIAC_PYTHON = os.path.expanduser("~/miniconda3/envs/golive/bin/python")
+_BILIAC_PYTHON = os.environ.get(
+    "VIDEOFLOW_BILIAC_PYTHON",
+    _DEFAULT_BILIAC_PYTHON if os.path.isfile(_DEFAULT_BILIAC_PYTHON) else sys.executable,
+)
 _BILIAC_RUNNER_PATH = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", "scripts", "run_biliac_agent.py"))
 _BILIAC_TOTAL_TIMEOUT_SECONDS = 60 * 60
 _BILIAC_HEARTBEAT_STALE_SECONDS = 10 * 60
@@ -10937,8 +10948,9 @@ def api_side_postings_plan_suggested_game():
 
 def _run_side_postings_sync(*, dry_run: bool = False) -> dict:
     """Refresh local activity data from the installed Biliac sync export."""
-    script_path = "/Users/springmac/code/videoflow/scripts/sync_live_data.py"
-    python_path = "/Users/springmac/code/videoflow/.venv/bin/python3"
+    repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+    script_path = os.path.join(repo_root, "scripts", "sync_live_data.py")
+    python_path = sys.executable
     if not os.path.isfile(script_path):
         return {"ok": False, "error": f"同步脚本不存在: {script_path}"}
     if not os.path.isfile(python_path):
@@ -11875,7 +11887,7 @@ def _start_queue_task_locked(queue: dict, tasks: list[dict], device: str | None 
     if not os.path.isfile(playback_script):
         return None, f"刷播程序不存在: {playback_script}"
 
-    device = device or queue.get("device") or _load_manual_playback().get("device") or "192.168.31.123:5555"
+    device = device or queue.get("device") or _load_manual_playback().get("device") or _DEFAULT_ADB_DEVICE
     tagged_devices = _homebase_playback_devices()
     if tagged_devices is None:
         return None, "无法读取 5100 设备标签，请稍后重试"
@@ -12102,16 +12114,18 @@ def _startup_check_adb_devices():
             for item in queue.get("devices", []) or []
             if isinstance(item, dict) and _is_tcp_adb_device(item.get("id", ""))
         }
-        configured.add("192.168.31.128:5555")
+        if _DEFAULT_ADB_FALLBACK_DEVICE:
+            configured.add(_DEFAULT_ADB_FALLBACK_DEVICE)
         queue["devices"] = [
             item for item in queue.get("devices", []) or []
             if isinstance(item, dict)
         ]
-        if not any(item.get("id") == "192.168.31.128:5555" for item in queue["devices"]):
-            queue["devices"].append({"id": "192.168.31.128:5555", "enabled": False})
+        if _DEFAULT_ADB_FALLBACK_DEVICE and not any(item.get("id") == _DEFAULT_ADB_FALLBACK_DEVICE for item in queue["devices"]):
+            queue["devices"].append({"id": _DEFAULT_ADB_FALLBACK_DEVICE, "enabled": False})
+        if not configured:
+            return
         logger.info(f"[刷播监控] 启动时检查 ADB 设备: {', '.join(sorted(configured))}")
-        # 即使 128 当前被禁用，也执行一次连接状态检查；不改变设备池配置。
-        original = next((item for item in queue["devices"] if item.get("id") == "192.168.31.128:5555"), None)
+        original = next((item for item in queue["devices"] if _DEFAULT_ADB_FALLBACK_DEVICE and item.get("id") == _DEFAULT_ADB_FALLBACK_DEVICE), None)
         original_enabled = original.get("enabled", True) if original is not None else None
         if original is not None:
             original["enabled"] = True
@@ -13293,7 +13307,7 @@ def api_playback_start(activity_id):
         return jsonify({"ok": False, "error": "刷播任务已在运行"}), 400
 
     data = request.get_json(force=True) or {}
-    device = data.get("device", "192.168.31.123:5555")
+    device = data.get("device") or _DEFAULT_ADB_DEVICE
 
     pending = [t for t in entry["tasks"] if t.get("status") != "done" or (t.get("completed", 0) < t.get("target", 0))]
     if not pending:
@@ -13465,7 +13479,7 @@ def _adb_exec_with_status(args: list[str]) -> tuple[int, str]:
 
 def _usb_device_ipv4(serial: str) -> str:
     """从 USB 设备自身查询当前 WLAN IPv4，避免使用页面中可能过期的 IP。"""
-    # Android 常见输出：default via ... src 192.168.31.128；优先取路由实际源地址。
+    # Android 常见输出：default via ... src 192.168.x.x；优先取路由实际源地址。
     for args in (["-s", serial, "shell", "ip", "route"],
                  ["-s", serial, "shell", "ip", "-4", "addr", "show"]):
         return_code, output = _adb_exec_with_status(args)
@@ -13662,7 +13676,7 @@ def api_manual_playback_start():
         return jsonify({"ok": False, "error": "请填写至少一个 BV 码"}), 400
 
     if not device:
-        device = "192.168.31.123:5555"
+        device = _DEFAULT_ADB_DEVICE
 
     tagged_devices = _homebase_playback_devices()
     if tagged_devices is None:

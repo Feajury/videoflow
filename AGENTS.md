@@ -9,4 +9,4 @@
 - 管理后台由 LaunchAgent `com.videoflow.manage` 托管，重启方式:
   `launchctl kickstart -k gui/$(id -u)/com.videoflow.manage`
 - 不要直接 kill 5001 Web 子进程或再手动 `nohup` 启动，否则会与 LaunchAgent 抢端口并产生重复启动。
-- 路径: 项目根目录 /Users/springmac/code/videoflow
+- 路径: 项目根目录（`<repo-root>`）

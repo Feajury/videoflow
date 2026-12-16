@@ -20,9 +20,10 @@ from datetime import date
 from pathlib import Path
 
 # === Paths ===
-SIDE_DATA_PATH = Path("/Users/springmac/code/videoflow/src/videoflow/manage/side_data.py")
-KNOWLEDGE_LIVE = Path("/Users/springmac/code/knowledgeMap/副业/直播执行计划.md")
-SIDE_DATA_SYNC_JSON = Path("/Users/springmac/code/golive/bilibili_activity_agent/ai_analysis_reports/side_data_sync.json")
+_REPO_ROOT = Path(__file__).resolve().parents[1]
+SIDE_DATA_PATH = Path(os.environ.get("VIDEOFLOW_SIDE_DATA_PATH", str(_REPO_ROOT / "data" / "side_data.py")))
+KNOWLEDGE_LIVE = Path(os.environ.get("KNOWLEDGE_MAP_DIR", str(_REPO_ROOT.parent / "knowledgeMap"))) / "副业" / "直播执行计划.md"
+SIDE_DATA_SYNC_JSON = Path(os.environ.get("GOLIVE_DIR", str(_REPO_ROOT.parent / "golive"))) / "bilibili_activity_agent" / "ai_analysis_reports" / "side_data_sync.json"
 BACKUP_SUFFIX = date.today().strftime("%Y-%m-%d")
 
 # === Helpers: Extract game name from activity name ===

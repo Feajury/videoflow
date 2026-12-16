@@ -14,8 +14,9 @@ from datetime import date
 from pathlib import Path
 
 # === Paths ===
-SIDE_DATA_PATH = Path("/Users/springmac/code/videoflow/src/videoflow/manage/side_data.py")
-KNOWLEDGE_POSTINGS = Path("/Users/springmac/code/knowledgeMap/副业/投稿执行计划.md")
+_REPO_ROOT = Path(__file__).resolve().parents[1]
+SIDE_DATA_PATH = Path(os.environ.get("VIDEOFLOW_SIDE_DATA_PATH", str(_REPO_ROOT / "data" / "side_data.py")))
+KNOWLEDGE_POSTINGS = Path(os.environ.get("KNOWLEDGE_MAP_DIR", str(_REPO_ROOT.parent / "knowledgeMap"))) / "副业" / "投稿执行计划.md"
 STATUS_JSON_PATH = Path.home() / ".videoflow" / "side_postings_status.json"
 BACKUP_SUFFIX = date.today().strftime("%Y-%m-%d")
 
