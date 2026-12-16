@@ -24,6 +24,14 @@ from bilibili_api.utils.picture import Picture
 
 from loguru import logger
 
+from .endpoints import (
+    get_endpoint_headers,
+    get_endpoint_params,
+    get_endpoint_url,
+    get_header_group,
+    get_upos_endpoint_fallbacks,
+)
+
 
 class BilibiliUploadError(RuntimeError):
     """A stage-aware upload failure safe for user-facing notifications."""
@@ -146,14 +154,14 @@ def _is_empty_json_response_error(exc: Exception) -> bool:
 
 
 def _bilibili_space_headers(mid: int) -> dict[str, str]:
-    return {
+    headers = {
         "User-Agent": (
             "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
             "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
         ),
-        "Referer": f"https://space.bilibili.com/{mid}/upload/video",
-        "Origin": "https://space.bilibili.com",
     }
+    headers.update(get_header_group("space", mid=mid))
+    return headers
 
 
 # B站当前 WBI mixin key 的官方混淆表。这里只用于投稿/合集查询，
@@ -181,8 +189,8 @@ def _bilibili_query_session(credential: BiliCredential) -> requests.Session:
 
 def _bilibili_wbi_mixin_key(session: requests.Session) -> tuple[str, dict]:
     response = session.get(
-        "https://api.bilibili.com/x/web-interface/nav",
-        headers={"Referer": "https://www.bilibili.com/"},
+        get_endpoint_url("nav"),
+        headers=get_endpoint_headers("nav"),
         timeout=30,
     )
     response.raise_for_status()
@@ -260,9 +268,8 @@ class Credential:
         )
 
 
-# ── B站创作类型列表 (from type2/list API) ────────────────────────
-# 对应官方上传页面使用的分类体系，type_id 可直接用于投稿提交
-# 数据来源：https://member.bilibili.com/x/vupre/web/archive/human/type2/list
+# ── 创作类型列表 ────────────────────────────────────────────────
+# 对应平台上传页面使用的分类体系，type_id 可直接用于投稿提交
 
 # type_id → tid 映射（用于向后兼容的需要 tid 的场景）
 _TYPE2_TO_TID = {
@@ -376,22 +383,13 @@ def get_available_topics_sync(tid: int, credential: Credential) -> list[dict]:
 
 
 async def get_available_topics_v2(type_id: int, type_pid: int, credential: Credential) -> list[dict]:
-    """Get available topics using the v2 API, which includes activity flags.
-
-    Calls https://member.bilibili.com/x/vupre/web/topic/type/v2
-    """
-    url = "https://member.bilibili.com/x/vupre/web/topic/type/v2"
-    params = {
-        "type_id": type_id,
-        "type_pid": type_pid,
-        "pn": 0,
-        "ps": 200,
-        "platform": "pc",
-    }
+    """Get available topics using the configured v2 topic endpoint."""
+    url = get_endpoint_url("topic_v2")
+    params = get_endpoint_params("topic_v2", type_id=type_id, type_pid=type_pid)
     cookies = credential.get_cookies()
     headers = {
         "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-        "Referer": "https://member.bilibili.com/",
+        **get_endpoint_headers("topic_v2"),
     }
     async with httpx.AsyncClient(cookies=cookies) as client:
         resp = await client.get(url, params=params, headers=headers)
@@ -407,17 +405,16 @@ def get_available_topics_v2_sync(type_id: int, type_pid: int, credential: Creden
 
 
 async def search_topics(keywords: str, credential: Credential) -> list[dict]:
-    """Search topics by keywords using B站 topic search API.
+    """Search topics by keywords using the configured topic search endpoint.
 
-    Calls https://member.bilibili.com/x/vupre/web/topic/search
     Returns topics with fields: topic_id, topic_name, show_activity_icon
     """
-    url = "https://member.bilibili.com/x/vupre/web/topic/search"
-    params = {"keywords": keywords, "page_size": 50, "offset": 0}
+    url = get_endpoint_url("topic_search")
+    params = get_endpoint_params("topic_search", keywords=keywords)
     cookies = credential.get_cookies()
     headers = {
         "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-        "Referer": "https://member.bilibili.com/",
+        **get_endpoint_headers("topic_search"),
     }
     async with httpx.AsyncClient(cookies=cookies) as client:
         resp = await client.get(url, params=params, headers=headers)
@@ -527,22 +524,10 @@ async def _paced_bilibili_call(operation, state: dict, label: str, refresh_wbi=N
 
 async def _get_submitted_videos(session: requests.Session, mixin_key: str, mid: int, page: int, page_size: int) -> dict:
     """Fetch one submission page with the project's own requests.Session WBI client."""
-    params = {
-        "pn": page,
-        "ps": page_size,
-        "tid": 0,
-        "special_type": "",
-        "order": "pubdate",
-        "mid": mid,
-        "index": 0,
-        "keyword": "",
-        "order_avoided": True,
-        "platform": "web",
-        "web_location": 333.1387,
-    }
+    params = get_endpoint_params("arc_search", pn=page, ps=page_size, mid=mid)
     response = await asyncio.to_thread(
         session.get,
-        "https://api.bilibili.com/x/space/wbi/arc/search",
+        get_endpoint_url("arc_search"),
         params=_bilibili_wbi_params(params, mixin_key),
         headers=_bilibili_space_headers(mid),
         timeout=90,
@@ -556,15 +541,10 @@ async def _get_submitted_videos(session: requests.Session, mixin_key: str, mid: 
 
 async def _get_user_collections(session: requests.Session, mixin_key: str, mid: int, page: int) -> dict:
     """Fetch one seasons/series page with the project's own requests.Session WBI client."""
-    params = {
-        "mid": mid,
-        "page_num": page,
-        "page_size": 20,
-        "web_location": 333.1387,
-    }
+    params = get_endpoint_params("seasons_series_list", mid=mid, page_num=page)
     response = await asyncio.to_thread(
         session.get,
-        "https://api.bilibili.com/x/polymer/web-space/seasons_series_list",
+        get_endpoint_url("seasons_series_list"),
         params=_bilibili_wbi_params(params, mixin_key),
         headers=_bilibili_space_headers(mid),
         timeout=90,
@@ -777,9 +757,9 @@ async def scan_collection_bindings(
     while True:
         logger.info("[B站合集关联] 读取合集列表：第 {} 页", page)
         response = await asyncio.to_thread(
-            session.get, "https://member.bilibili.com/x2/creative/web/seasons",
-            params={"pn": page, "ps": 30, "order": "mtime", "sort": "desc"},
-            headers={"Referer": "https://member.bilibili.com/platform/upload/video/frame"},
+            session.get, get_endpoint_url("creative_seasons"),
+            params=get_endpoint_params("creative_seasons", pn=page),
+            headers=get_endpoint_headers("creative_seasons"),
             timeout=90,
         )
         response.raise_for_status()
@@ -817,9 +797,9 @@ async def scan_collection_bindings(
             continue
         response = await asyncio.to_thread(
             session.get,
-            "https://member.bilibili.com/x2/creative/web/season/section",
-            params={"id": section_id},
-            headers={"Referer": "https://member.bilibili.com/platform/upload/video/frame"},
+            get_endpoint_url("creative_season_section"),
+            params=get_endpoint_params("creative_season_section", id=section_id),
+            headers=get_endpoint_headers("creative_season_section"),
             timeout=90,
         )
         response.raise_for_status()
@@ -992,17 +972,10 @@ def generate_screenshots(video_path: str, output_dir: str, count: int = 10, offs
 
 _DEFAULT_COVER: Picture | None = None
 
-# B站偶尔会为 bda2 线路下发不存在的 upos-jd 节点。这里只修复已确认
-# 无法解析的精确 host，保留平台返回的路径、查询参数和 x-upos-auth。
-_BILIBILI_UPOS_ENDPOINT_FALLBACKS = {
-    "//upos-jd-upcdnbda2.bilivideo.com": "//upos-cs-upcdnbda2.bilivideo.com",
-}
-
-
 def _fallback_bilibili_upload_endpoint(endpoint: str) -> str:
-    """Replace known-invalid Bilibili UPOS hosts without changing the URI."""
+    """Replace configured broken upload hosts without changing the URI."""
     endpoint = str(endpoint or "")
-    for broken, fallback in _BILIBILI_UPOS_ENDPOINT_FALLBACKS.items():
+    for broken, fallback in get_upos_endpoint_fallbacks().items():
         if endpoint == broken or re.match(rf"^{re.escape(broken)}(?:[/?]|$)", endpoint):
             return fallback + endpoint[len(broken):]
     return endpoint

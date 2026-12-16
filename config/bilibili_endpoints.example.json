@@ -1,0 +1,97 @@
+{
+  "headers": {
+    "space": {
+      "Referer": "https://space.example.com/{mid}/upload/video",
+      "Origin": "https://space.example.com"
+    },
+    "member": {
+      "Origin": "https://member.example.com",
+      "Referer": "https://member.example.com/platform/upload/video/frame"
+    },
+    "pay": {
+      "Referer": "https://pay.example.com/",
+      "Origin": "https://pay.example.com"
+    }
+  },
+  "upos_endpoint_fallbacks": {},
+  "endpoints": {
+    "nav": {
+      "url": "https://api.example.com/nav",
+      "headers": {
+        "Referer": "https://www.example.com/"
+      }
+    },
+    "topic_v2": {
+      "url": "https://member.example.com/topic/v2",
+      "headers": {
+        "Referer": "https://member.example.com/"
+      },
+      "default_params": {
+        "pn": 0,
+        "ps": 200,
+        "platform": "pc"
+      }
+    },
+    "topic_search": {
+      "url": "https://member.example.com/topic/search",
+      "headers": {
+        "Referer": "https://member.example.com/"
+      },
+      "default_params": {
+        "page_size": 50,
+        "offset": 0
+      }
+    },
+    "arc_search": {
+      "url": "https://api.example.com/arc/search",
+      "default_params": {}
+    },
+    "seasons_series_list": {
+      "url": "https://api.example.com/seasons/list",
+      "default_params": {
+        "page_size": 20
+      }
+    },
+    "creative_seasons": {
+      "url": "https://member.example.com/seasons",
+      "headers": {
+        "Referer": "https://member.example.com/platform/upload/video/frame"
+      },
+      "default_params": {
+        "ps": 30
+      }
+    },
+    "creative_season_section": {
+      "url": "https://member.example.com/season/section",
+      "headers": {
+        "Referer": "https://member.example.com/platform/upload/video/frame"
+      }
+    },
+    "player_pagelist": {
+      "url": "https://api.example.com/player/pagelist"
+    },
+    "cover_upload": {
+      "url": "https://member.example.com/cover/upload"
+    },
+    "season_episodes_add": {
+      "url": "https://member.example.com/season/episodes/add"
+    },
+    "season_add": {
+      "url": "https://member.example.com/season/add",
+      "default_params": {
+        "season_price": 0
+      }
+    },
+    "video_view": {
+      "url": "https://api.example.com/video/view"
+    },
+    "pay_recharge_record": {
+      "url": "https://pay.example.com/recharge/records",
+      "default_params": {
+        "pageSize": 20,
+        "sdkVersion": "1.0.0",
+        "beginTime": "2020-01-01 00:00:00"
+      }
+    }
+  }
+}

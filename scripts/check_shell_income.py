@@ -23,6 +23,13 @@ import datetime as _dt
 
 import requests
 
+# 确保独立运行时也能 import videoflow
+_SRC_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src")
+if _SRC_DIR not in sys.path:
+    sys.path.insert(0, _SRC_DIR)
+
+from videoflow.publish.endpoints import get_endpoint_params, get_endpoint_url, get_header_group
+
 # ── 路径常量 ──────────────────────────────────────────────
 
 # 脚本所在目录的上级 = videoflow 根目录
@@ -31,8 +38,7 @@ GOLIVE_DIR = os.path.join(PROJECT_DIR, "..", "golive")
 COOKIES_PATH = os.path.join(GOLIVE_DIR, "cookies.json")
 CACHE_PATH = os.path.expanduser("~/.videoflow/earnings_cache.json")
 
-# 接口
-API_URL = "https://pay.bilibili.com/bk/brokerage/v2/listForRechargeRecord"
+# 接口配置通过 config/bilibili_endpoints.json 加载
 
 # 单次增量最多翻 200 页（4000 条），防止异常死循环
 MAX_PAGES = 200
@@ -64,8 +70,7 @@ def build_session():
         sess.cookies.set(k, v)
     sess.headers.update({
         "User-Agent": USER_AGENT,
-        "Referer": "https://pay.bilibili.com/",
-        "Origin": "https://pay.bilibili.com",
+        **get_header_group("pay"),
     })
     return sess
 
@@ -176,16 +181,16 @@ def fetch_new_records(sess, baseline_ms):
 
     while current_page <= MAX_PAGES:
         ts_ms = int(_dt.datetime.now().timestamp() * 1000)
-        payload = {
-            "currentPage": current_page,
-            "pageSize": PAGE_SIZE,
-            "traceId": ts_ms,
-            "timestamp": ts_ms,
-            "sdkVersion": "1.0.0",
-            "beginTime": begin_time,
-            "endTime": end_time,
-        }
-        resp = sess.post(API_URL, json=payload, timeout=15)
+        payload = get_endpoint_params(
+            "pay_recharge_record",
+            currentPage=current_page,
+            pageSize=PAGE_SIZE,
+            traceId=ts_ms,
+            timestamp=ts_ms,
+            beginTime=begin_time,
+            endTime=end_time,
+        )
+        resp = sess.post(get_endpoint_url("pay_recharge_record"), json=payload, timeout=15)
         resp.raise_for_status()
         body = resp.json()
         if body.get("code") != 0:

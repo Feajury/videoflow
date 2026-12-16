@@ -50,6 +50,11 @@ from ..publish.bilibili import (
     generate_screenshots, suggest_missing_collections_sync, scan_collection_bindings_sync,
     reconcile_collection_binding_relations,
 )
+from ..publish.endpoints import (
+    get_endpoint_params,
+    get_endpoint_url,
+    get_header_group,
+)
 from ..downloader import BiliDownloader, DownloadError, find_ffmpeg, parse_video_info, _remove_bilibili_watermark
 from . import side_data as _side_data_module
 
@@ -7730,8 +7735,7 @@ def _bilibili_manage_session() -> tuple[requests.Session, str]:
     session.cookies.update(cookies)
     session.headers.update({
         "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/152 Safari/537.36",
-        "Origin": "https://member.bilibili.com",
-        "Referer": "https://member.bilibili.com/platform/upload/video/frame",
+        **get_header_group("member"),
     })
     return session, str(cookies.get("bili_jct") or "")
 
@@ -7771,7 +7775,11 @@ def _find_local_bilibili_cover(source: dict) -> str:
 
 
 def _resolve_bilibili_video_cid(session: requests.Session, bvid: str) -> int:
-    response = session.get("https://api.bilibili.com/x/player/pagelist", params={"bvid": bvid}, timeout=60)
+    response = session.get(
+        get_endpoint_url("player_pagelist"),
+        params=get_endpoint_params("player_pagelist", bvid=bvid),
+        timeout=60,
+    )
     response.raise_for_status()
     body = response.json()
     pages = body.get("data") or []
@@ -7821,8 +7829,8 @@ def _prepare_bilibili_cover(session: requests.Session, csrf: str, source: dict) 
     with open(local_path, "wb") as cached:
         cached.write(image_bytes)
     upload = session.post(
-        "https://member.bilibili.com/x/vu/web/cover/up",
-        params={"ts": int(time.time() * 1000)},
+        get_endpoint_url("cover_upload"),
+        params=get_endpoint_params("cover_upload", ts=int(time.time() * 1000)),
         data={"csrf": csrf, "cover": cover_data},
         timeout=120,
     )
@@ -8002,8 +8010,8 @@ def api_bilibili_collection_bindings_apply():
             continue
         try:
             response = session.post(
-                "https://member.bilibili.com/x2/creative/web/season/section/episodes/add",
-                params={"csrf": csrf},
+                get_endpoint_url("season_episodes_add"),
+                params=get_endpoint_params("season_episodes_add", csrf=csrf),
                 json={"sectionId": section_id, "episodes": episodes},
                 timeout=120,
             )
@@ -8166,8 +8174,8 @@ def api_bilibili_collections_create_batch():
             body = None
             for attempt in range(1, 4):
                 response = session.post(
-                    "https://member.bilibili.com/x2/creative/web/season/add",
-                    data={"title": name, "desc": f"{name}投稿合集", "cover": item["cover_url"], "season_price": 0, "csrf": csrf},
+                    get_endpoint_url("season_add"),
+                    data=get_endpoint_params("season_add", title=name, desc=f"{name}投稿合集", cover=item["cover_url"], csrf=csrf),
                     timeout=90,
                 )
                 response.raise_for_status()
@@ -11015,7 +11023,7 @@ def api_published_stats():
     批量查询已发布视频的实时播放量。
     GET /api/published/stats?bvid=BV1xxx&bvid=BV2xxx&bvid=BV3xxx
     返回：{ "stats": { "BV1xxx": {"view": 1234, "danmaku": 56, "like": 78}, ... } }
-    使用 B 站公开 API：https://api.bilibili.com/x/web-interface/view?bvid=...
+    通过配置中的 video_view 接口查询。
     """
     import requests
     bvids = request.args.getlist("bvid")
@@ -11030,7 +11038,8 @@ def api_published_stats():
     def fetch_one(bvid):
         try:
             resp = requests.get(
-                f"https://api.bilibili.com/x/web-interface/view?bvid={bvid}",
+                get_endpoint_url("video_view"),
+                params=get_endpoint_params("video_view", bvid=bvid),
                 headers={"User-Agent": "Mozilla/5.0"},
                 timeout=5
             )
@@ -11117,7 +11126,8 @@ def _get_bilibili_view_counts(bvids: list[str]) -> dict[str, int]:
     for bvid in bvids:
         try:
             resp = requests.get(
-                f"https://api.bilibili.com/x/web-interface/view?bvid={bvid}",
+                get_endpoint_url("video_view"),
+                params=get_endpoint_params("video_view", bvid=bvid),
                 headers={"User-Agent": "Mozilla/5.0"},
                 timeout=5
             )
@@ -14117,8 +14127,7 @@ def _earnings_session():
         sess.cookies.set(k, v)
     sess.headers.update({
         "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
-        "Referer": "https://pay.bilibili.com/",
-        "Origin": "https://pay.bilibili.com",
+        **get_header_group("pay"),
     })
     return sess
 
@@ -14141,17 +14150,17 @@ def _fetch_earnings_records(sess, limit):
 
     while True:
         ts_ms = int(_dt.datetime.now().timestamp() * 1000)
-        payload = {
-            "currentPage": current_page,
-            "pageSize": page_size,
-            "traceId": ts_ms,
-            "timestamp": ts_ms,
-            "sdkVersion": "1.0.0",
-            "beginTime": begin_time,
-            "endTime": end_time,
-        }
+        payload = get_endpoint_params(
+            "pay_recharge_record",
+            currentPage=current_page,
+            pageSize=page_size,
+            traceId=ts_ms,
+            timestamp=ts_ms,
+            beginTime=begin_time,
+            endTime=end_time,
+        )
         resp = sess.post(
-            "https://pay.bilibili.com/bk/brokerage/v2/listForRechargeRecord",
+            get_endpoint_url("pay_recharge_record"),
             json=payload,
             timeout=15,
         )
@@ -14335,17 +14344,17 @@ def _earnings_full_sync(sess):
 
     while True:
         ts_ms = int(_dt.datetime.now().timestamp() * 1000)
-        payload = {
-            "currentPage": current_page,
-            "pageSize": page_size,
-            "traceId": ts_ms,
-            "timestamp": ts_ms,
-            "sdkVersion": "1.0.0",
-            "beginTime": begin_time,
-            "endTime": end_time,
-        }
+        payload = get_endpoint_params(
+            "pay_recharge_record",
+            currentPage=current_page,
+            pageSize=page_size,
+            traceId=ts_ms,
+            timestamp=ts_ms,
+            beginTime=begin_time,
+            endTime=end_time,
+        )
         resp = sess.post(
-            "https://pay.bilibili.com/bk/brokerage/v2/listForRechargeRecord",
+            get_endpoint_url("pay_recharge_record"),
             json=payload,
             timeout=15,
         )
@@ -14392,17 +14401,17 @@ def _earnings_incremental_sync(sess, cache):
 
     while current_page <= _EARNINGS_INCREMENTAL_MAX_PAGES:
         ts_ms = int(_dt.datetime.now().timestamp() * 1000)
-        payload = {
-            "currentPage": current_page,
-            "pageSize": page_size,
-            "traceId": ts_ms,
-            "timestamp": ts_ms,
-            "sdkVersion": "1.0.0",
-            "beginTime": begin_time,
-            "endTime": end_time,
-        }
+        payload = get_endpoint_params(
+            "pay_recharge_record",
+            currentPage=current_page,
+            pageSize=page_size,
+            traceId=ts_ms,
+            timestamp=ts_ms,
+            beginTime=begin_time,
+            endTime=end_time,
+        )
         resp = sess.post(
-            "https://pay.bilibili.com/bk/brokerage/v2/listForRechargeRecord",
+            get_endpoint_url("pay_recharge_record"),
             json=payload,
             timeout=15,
         )

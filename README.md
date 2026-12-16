@@ -126,6 +126,7 @@ Optional environment variables:
 | `VIDEOFLOW_LOCAL_WORK_DIR` | Override temporary local processing directory |
 | `VIDEOFLOW_ARCHIVE_DIR` | Override published-video archive directory |
 | `VIDEOFLOW_SIDE_DATA_PATH` | Path to external runtime `side_data.py` (otherwise checks `~/.videoflow/side_data.py` and gitignored `data/side_data.py`) |
+| `VIDEOFLOW_BILIBILI_ENDPOINTS_PATH` | Path to external API endpoint config JSON (copy `config/bilibili_endpoints.example.json` to `config/bilibili_endpoints.json`) |
 | `VIDEOFLOW_ADB_DEVICE` | Default ADB device address (`host:port`) for playback automation |
 
 ## Testing
